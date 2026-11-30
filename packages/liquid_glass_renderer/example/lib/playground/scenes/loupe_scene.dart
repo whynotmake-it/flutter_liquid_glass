@@ -1,5 +1,6 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/loupe/liquid_glass_loupe.dart';
 import 'package:liquid_glass_renderer_example/playground/playground_state.dart';
 import 'package:liquid_glass_renderer_example/playground/scenes/draggable_glass.dart';
@@ -31,24 +32,25 @@ class LoupeScene extends StatelessWidget {
         final center = constraints.biggest.center(Offset.zero);
         return ListenableBuilder(
           listenable: Listenable.merge([material, magnification]),
-          builder: (context, _) => Stack(
-            children: [
-              for (final loupe in loupes)
-                _DraggableLoupe(
-                  center: center,
-                  loupe: loupe,
-                  child: LiquidGlassLoupe(
-                    link: link,
-                    size: loupe.size,
-                    shape: loupe.shape,
-                    magnification: magnification.value,
-                    focalPointOffset: loupe.focalPointOffset,
-                    settings: material.value.settings,
-                    appearance: material.value.appearance,
-                    shadows: glassShadows,
+          builder: (context, _) => LiquidGlassTheme(
+            brightness: material.value.brightness,
+            child: Stack(
+              children: [
+                for (final loupe in loupes)
+                  _DraggableLoupe(
+                    center: center,
+                    loupe: loupe,
+                    child: LiquidGlassLoupe(
+                      link: link,
+                      size: loupe.size,
+                      shape: loupe.shape,
+                      magnification: magnification.value,
+                      focalPointOffset: loupe.focalPointOffset,
+                      settings: _withLoupeShadows(material.value.settings),
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },
@@ -113,3 +115,13 @@ class _DraggableLoupe extends StatelessWidget {
     );
   }
 }
+
+// [settings] for a floating loupe: custom glass casts the soft drop shadow
+// of floating glass; iOS glass casts its own.
+LiquidGlassSettings _withLoupeShadows(LiquidGlassSettings settings) =>
+    switch (settings) {
+      final LiquidGlassCustomSettings custom => custom.copyWith(
+        shadows: glassShadows,
+      ),
+      _ => settings,
+    };

@@ -1,12 +1,12 @@
 // This regression intentionally inspects the renderer's compositor counters.
 // ignore_for_file: invalid_use_of_internal_member
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
 import 'package:liquid_glass_renderer/src/rendering/consolidated_fake_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
 
 import '../../test/src/submitted_scene_binding.dart';
 import 'support/scrolling_glass.dart';
@@ -27,12 +27,17 @@ void main() {
           addTearDown(tester.view.reset);
           await tester.pumpWidget(
             CupertinoApp(
-              home: LiquidGlassLayer(
-                fake: fake,
-                settings: LiquidGlassSettings.ios27RegularLight(),
-                defaultAppearance:
-                    const LiquidGlassAppearance.ios27RegularLight(),
-                child: ScrollingGlass(blended: blended),
+              home: LiquidGlassTheme(
+                brightness: Brightness.light,
+                fallback: fake
+                    ? LiquidGlassFallback.always
+                    : LiquidGlassFallback.whereUnavailable,
+                child: LiquidGlassLayer(
+                  settings: const LiquidGlassSettings.ios27Regular(
+                    castsShadow: false,
+                  ),
+                  child: ScrollingGlass(blended: blended),
+                ),
               ),
             ),
           );
@@ -44,7 +49,7 @@ void main() {
                   .widgetList<LiquidGlassRenderScope>(
                     find.byType(LiquidGlassRenderScope),
                   )
-                  .every((s) => !s.consolidatesFakeBackdrop)) {
+                  .every((s) => !s.fake)) {
                 break;
               }
             }
@@ -59,7 +64,7 @@ void main() {
                   .widgetList<LiquidGlassRenderScope>(
                     find.byType(LiquidGlassRenderScope),
                   )
-                  .every((s) => !s.consolidatesFakeBackdrop),
+                  .every((s) => !s.fake),
               isTrue,
               reason:
                   'Real glass falls back to fake glass unless the tests run '

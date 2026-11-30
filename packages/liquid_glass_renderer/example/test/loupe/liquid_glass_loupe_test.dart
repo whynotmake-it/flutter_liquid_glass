@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/loupe/liquid_glass_loupe.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   Widget app(Widget child) => MediaQuery(
@@ -63,33 +63,31 @@ void main() {
     await tester.pumpWidget(
       app(
         Center(
-          child: LiquidGlassLoupe(
-            link: LiquidGlassLoupeLink(),
-            settings: LiquidGlassLoupe.defaultSettings.copyWith(tintAmount: 1),
-            appearance: const LiquidGlassAppearance.ios27RegularLight(),
+          child: LiquidGlassTheme(
+            sliderPosition: 1,
+            child: LiquidGlassLoupe(link: LiquidGlassLoupeLink()),
           ),
         ),
       ),
     );
-    final layer = tester.widget<LiquidGlassLayer>(
-      find.descendant(
-        of: find.byType(LiquidGlassLoupe),
-        matching: find.byType(LiquidGlassLayer),
-      ),
+    final layer = find.descendant(
+      of: find.byType(LiquidGlassLoupe),
+      matching: find.byType(LiquidGlassLayer),
     );
     expect(
-      layer.settings,
-      LiquidGlassLoupe.defaultSettings,
+      LiquidGlassTheme.of(tester.element(layer)).sliderPosition,
+      0,
       reason: 'the iOS 27 loupe is identical at every slider position',
     );
   });
 
   test('the default optics are the iOS 27 loupe fit', () {
-    const settings = LiquidGlassLoupe.defaultSettings;
+    const settings =
+        LiquidGlassLoupe.defaultSettings as LiquidGlassCustomSettings;
     expect(settings.refractionHeight, 8);
     expect(settings.refractionAmount, 34.5);
-    expect(settings.dispersion, -0.06);
-    expect(settings.frost, 0);
-    expect(settings.backdropShrink, 0);
+    expect(settings.lens.dispersion, -0.06);
+    expect(settings.blur, 0);
+    expect(settings.lens.shrink, 0);
   });
 }

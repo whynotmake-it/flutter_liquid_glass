@@ -1,20 +1,30 @@
+@Tags(['macos_pixels'])
+library;
+
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 
 void main() {
   for (final fake in [true, false]) {
     for (final kind in ['rect', 'rounded', 'superellipse', 'oval', 'path']) {
+      // A backdrop read inside a clip that saves a layer reads that layer,
+      // empty: Flutter 3.50's Impeller draws no real glass there at all.
       for (final behavior in [
         Clip.none,
         Clip.hardEdge,
-        Clip.antiAliasWithSaveLayer,
+        if (fake) Clip.antiAliasWithSaveLayer,
       ]) {
         testWidgets(
           'glass respects an intervening $kind clip $behavior (fake=$fake)',
@@ -25,22 +35,26 @@ void main() {
               ..physicalSize = const Size(400, 300)
               ..devicePixelRatio = 1;
             addTearDown(tester.view.reset);
-
             Future<Uint8List> render({required bool clipAboveLayer}) async {
               final key = GlobalKey();
               const glass = OverflowBox(
                 alignment: Alignment.topCenter,
                 minHeight: 180,
                 maxHeight: 180,
-                child: LiquidGlass(
-                  shape: LiquidRoundedRectangle(borderRadius: 20),
+                child: RawGlass(
+                  shape: LiquidRoundedRectangle(radius: 20),
                   child: SizedBox(width: 260, height: 180),
                 ),
               );
-              Widget layer(Widget child) => LiquidGlassLayer(
+              Widget layer(Widget child) => RawGlassLayer(
                 fake: fake,
-                settings: const LiquidGlassSettings(frost: 0),
-                defaultAppearance: const LiquidGlassAppearance(
+                settings: const GlassOptics(
+                  blur: 0,
+                ),
+                defaultAppearance: const GlassAppearance(
+                  colorModel: GlassColorModel.direct(
+                    brightness: Brightness.light,
+                  ),
                   tint: Color(0xC00040FF),
                 ),
                 child: child,
@@ -95,7 +109,7 @@ void main() {
                         .widgetList<LiquidGlassRenderScope>(
                           find.byType(LiquidGlassRenderScope),
                         )
-                        .every((scope) => !scope.consolidatesFakeBackdrop)) {
+                        .every((scope) => !scope.fake)) {
                   break;
                 }
               }

@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/app.dart';
@@ -14,51 +14,35 @@ import 'package:liquid_glass_renderer_example/playground/scenes/draggable_glass.
 
 void main() {
   group('GlassMaterial', () {
-    test('presets follow brightness only where Apple does', () {
+    test('the appearance changes the theme, not the glass', () {
       final light = GlassMaterial.preset(
         style: GlassStyle.regular,
         brightness: Brightness.light,
       );
       expect(
         light.settings,
-        withTestFrost(LiquidGlassSettings.ios27RegularLight()),
+        withTestFrost(const LiquidGlassSettings.ios27Regular()),
       );
-      expect(
-        light.withBrightness(Brightness.dark).settings,
-        withTestFrost(LiquidGlassSettings.ios27RegularDark()),
-      );
-
-      final clear = GlassMaterial.preset(
-        style: GlassStyle.clear,
-        brightness: Brightness.light,
-      );
-      expect(
-        clear.withBrightness(Brightness.dark).appearance,
-        clear.appearance,
-      );
+      final dark = light.withBrightness(Brightness.dark);
+      expect(dark.settings, light.settings);
+      expect(dark.brightness, Brightness.dark);
     });
 
-    test('the Liquid Glass slider keeps edits and owns the blur', () {
-      for (final (style, frost) in [
-        (GlassStyle.clear, LiquidGlassSettings.ios27ClearFrost(1)),
-        (GlassStyle.regular, LiquidGlassSettings.ios27RegularFrost(1)),
-      ]) {
+    test('the Liquid Glass slider keeps edits', () {
+      for (final style in [GlassStyle.clear, GlassStyle.regular]) {
         final preset = GlassMaterial.preset(
           style: style,
           brightness: Brightness.light,
         );
-        final tinted = preset
-            .withSettings(preset.settings.copyWith(refractionAmount: 12))
-            .withTintAmount(1);
-
-        expect(tinted.edited, isTrue);
-        expect(tinted.settings.refractionAmount, 12);
-        expect(tinted.settings.tintAmount, 1);
-        expect(
-          tinted.settings.frost,
-          withTestFrost(LiquidGlassSettings(frost: frost)).frost,
-          reason: '$style',
+        final edited = preset.withSettings(
+          preset.custom.copyWith(refractionAmount: 12),
         );
+        final tinted = edited.withSliderPosition(1);
+
+        expect(tinted.edited, isTrue, reason: '$style');
+        expect(tinted.settings, edited.settings, reason: '$style');
+        expect(tinted.drawnSliderPosition, 1, reason: '$style');
+        expect(tinted.custom.refractionAmount, 12, reason: '$style');
       }
     });
 
@@ -68,47 +52,65 @@ void main() {
         brightness: Brightness.light,
       );
       expect(GlassStyle.loupe.followsSlider, isFalse);
-      expect(loupe.withTintAmount(1).settings, loupe.settings);
-      final edited = loupe.withSettings(
-        loupe.settings.copyWith(refractionAmount: 20),
+      expect(loupe.withSliderPosition(1).drawnSliderPosition, 0);
+      expect(loupe.withSliderPosition(1).settings, loupe.settings);
+    });
+
+    test('an edit of a preset is custom glass with its face', () {
+      final clear = GlassMaterial.preset(
+        style: GlassStyle.clear,
+        brightness: Brightness.light,
+      ).withSettings(const LiquidGlassSettings.ios27Clear());
+      expect(
+        clear.custom.colorModel,
+        const LiquidGlassColorModel.ios27Clear(),
       );
-      expect(edited.withTintAmount(1).settings, edited.settings);
+      expect(clear.custom.refractionFitsShape, isFalse);
     });
 
     test('reset restores the preset at the current slider position', () {
       final material = GlassMaterial.preset(
         style: GlassStyle.regular,
         brightness: Brightness.dark,
-      ).withTintAmount(0.5).withSettings(const LiquidGlassSettings());
+      ).withSliderPosition(0.5).withSettings(loupeSettings);
 
       final reset = material.reset();
 
       expect(reset.edited, isFalse);
       expect(
         reset.settings,
-        withTestFrost(
-          LiquidGlassSettings.ios27Regular(
-            brightness: Brightness.dark,
-            tintAmount: 0.5,
-          ),
-        ),
+        withTestFrost(const LiquidGlassSettings.ios27Regular()),
       );
+      expect(reset.sliderPosition, 0.5);
     });
   });
 
   test('settingsSource lists only fields that differ from the defaults', () {
     expect(
-      settingsSource(const LiquidGlassSettings()),
-      'const LiquidGlassSettings()',
+      settingsSource(const LiquidGlassSettings.ios27Regular()),
+      'const LiquidGlassSettings.ios27Regular()',
     );
     expect(
       settingsSource(loupeSettings),
       allOf(
-        startsWith('const LiquidGlassSettings(\n'),
+        startsWith('const LiquidGlassSettings.custom(\n'),
+        contains('  colorModel: LiquidGlassColorModel.direct('),
         contains('  refractionHeight: 8.0,\n'),
         contains('  refractionAmount: 34.5,\n'),
-        contains('  dispersion: -0.06,\n'),
+        contains('dispersion: -0.06'),
       ),
+    );
+    expect(
+      settingsSource(
+        const LiquidGlassSettings.custom(
+          colorModel: LiquidGlassColorModel.ios27Clear(),
+          blur: 2,
+        ),
+      ),
+      'const LiquidGlassSettings.custom(\n'
+      '  colorModel: LiquidGlassColorModel.ios27Clear(),\n'
+      '  blur: 2.0,\n'
+      ')',
     );
   });
 
@@ -125,7 +127,8 @@ void main() {
     }
   });
 
-  testWidgets('the lighting section edits the inner shadow', (tester) async {
+  testWidgets('the lighting section edits the inner shadow of a direct '
+      'appearance', (tester) async {
     tester.view
       ..physicalSize = const Size(1280, 2400)
       ..devicePixelRatio = 1;
@@ -133,7 +136,7 @@ void main() {
 
     final material = ValueNotifier(
       GlassMaterial.preset(
-        style: GlassStyle.regular,
+        style: GlassStyle.loupe,
         brightness: Brightness.light,
       ),
     );
@@ -156,7 +159,14 @@ void main() {
     );
     tester.widget<CupertinoSlider>(slider).onChanged!(0.5);
     await tester.pump();
-    expect(material.value.settings.bevelShadowStrength, 0.5);
+    expect(
+      material.value.custom.colorModel,
+      isA<LiquidGlassDirectColorModel>().having(
+        (model) => model.bevelShadowStrength,
+        'bevelShadowStrength',
+        0.5,
+      ),
+    );
     expect(material.value.edited, isTrue);
   });
 

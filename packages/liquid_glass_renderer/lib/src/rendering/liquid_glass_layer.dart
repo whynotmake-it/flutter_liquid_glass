@@ -1,960 +1,463 @@
-// ignore_for_file: avoid_setters_without_getters, cascade_invocations
-
 import 'dart:math';
-import 'dart:ui';
 import 'dart:ui' as ui;
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter_shaders/flutter_shaders.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/ancestor_clip.dart';
-import 'package:liquid_glass_renderer/src/internal/backdrop_capture_debug.dart';
-import 'package:liquid_glass_renderer/src/internal/backdrop_seed.dart';
-import 'package:liquid_glass_renderer/src/internal/filter_pass_transform.dart';
-import 'package:liquid_glass_renderer/src/internal/flutter_gpu_geometry_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/multi_shader_builder.dart';
-import 'package:liquid_glass_renderer/src/internal/render_liquid_glass_geometry.dart';
-import 'package:liquid_glass_renderer/src/internal/rounded_superellipse_parameters.dart';
-import 'package:liquid_glass_renderer/src/internal/snap_rect_to_pixels.dart';
-import 'package:liquid_glass_renderer/src/internal/transform_tracking_repaint_boundary_mixin.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_capture.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_color_model.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_settings.dart';
-import 'package:liquid_glass_renderer/src/logging.dart';
-import 'package:liquid_glass_renderer/src/matte_scale_flag.dart';
-import 'package:liquid_glass_renderer/src/rendering/consolidated_fake_glass_layer.dart';
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:liquid_glass_renderer/painting.dart';
+import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/ios27_measures.dart';
+import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
+import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/rendering/ancestor_clip.dart';
+import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
+import 'package:liquid_glass_renderer/src/rendering/debug.dart';
+import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
+import 'package:liquid_glass_renderer/src/rendering/filter_pass_transform.dart';
+import 'package:liquid_glass_renderer/src/rendering/final_shader_variant.dart';
+import 'package:liquid_glass_renderer/src/rendering/flutter_gpu_geometry_renderer.dart';
+import 'package:liquid_glass_renderer/src/rendering/frame_shapes.dart';
+import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
+import 'package:liquid_glass_renderer/src/rendering/geometry_tiling.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_blur.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
-import 'package:liquid_glass_renderer/src/shaders.dart';
+import 'package:liquid_glass_renderer/src/rendering/shading.dart';
+import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
+import 'package:liquid_glass_renderer/src/rendering/tiling_drift.dart';
+import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
 
-/// Represents a layer of multiple [LiquidGlass] shapes or
-/// [LiquidGlassBlendGroup]s that have shared [LiquidGlassSettings] and will be
-/// rendered together.
-///
-/// If you create a [LiquidGlassLayer] with one or more [LiquidGlass] or
-/// [LiquidGlassBlendGroup] widgets, the liquid glass effect will be rendered
-/// where this layer is.
-///
-/// Make sure not to stack any other widgets between the [LiquidGlassLayer] and
-/// the [LiquidGlass] widgets, otherwise the liquid glass effect will be behind
-/// them.
-///
-/// ## Example
-///
-/// ```dart
-/// Widget build(BuildContext context) {
-///   return LiquidGlassLayer(
-///     child: Column(
-///       children: [
-///         LiquidGlass(
-///           shape: LiquidRoundedSuperellipse(
-///             borderRadius: 10,
-///           ),
-///           child: const SizedBox.square(
-///             dimension: 100,
-///           ),
-///         ),
-///         const SizedBox(height: 100),
-///         LiquidGlassBlendGroup(
-///           blend: 20,
-///           child: Row(
-///             children: [
-///               LiquidGlass.grouped(
-///                 shape: const LiquidOval(),
-///                 child: const SizedBox.square(
-///                   dimension: 100,
-///                 ),
-///               ),
-///               LiquidGlass.grouped(
-///                 shape: const LiquidRoundedSuperellipse(
-///                   borderRadius: 20,
-///                 ),
-///                 child: const SizedBox.square(
-///                   dimension: 100,
-///                 ),
-///               ),
-///             ],
-///           ),
-///         ),
-///       ],
-///     ),
-///   );
-/// }
-/// ```
-class LiquidGlassLayer extends StatefulWidget {
-  /// Creates a new [LiquidGlassLayer] with the given [child] and [settings].
-  const LiquidGlassLayer({
-    required this.child,
-    this.settings = const LiquidGlassSettings(),
-    this.defaultAppearance,
-    this.fake = false,
-    this.useBackdropGroup = false,
-    this.backdropKey,
-    super.key,
-  });
-
-  /// The subtree in which you should include at least one [LiquidGlass] widget.
-  ///
-  /// The [LiquidGlassLayer] will automatically register all [LiquidGlass]
-  /// widgets in the subtree as shapes and render them.
-  final Widget child;
-
-  /// The settings for the liquid glass effect for all shapes in this layer.
-  final LiquidGlassSettings settings;
-
-  /// Appearance inherited by shapes that do not provide an override.
-  ///
-  /// When omitted, the fitted iOS 27 regular appearance follows the ambient
-  /// platform brightness.
-  final LiquidGlassAppearance? defaultAppearance;
-
-  /// Whether to replace all liquid glass effects in this layer with
-  /// [FakeGlass] effects.
-  ///
-  /// The layer also uses [FakeGlass] when Impeller shader filters or Flutter
-  /// GPU are unavailable, for example on Skia.
-  final bool fake;
-
-  /// Whether to share a [BackdropGroup] capture for backdrop effects.
-  ///
-  /// The nearest ancestor group is used when one exists. Otherwise this layer
-  /// creates a local group so its FakeGlass shapes can share backdrop capture
-  /// work. Multiple [LiquidGlassLayer]s need a common ancestor group or an
-  /// explicit shared [backdropKey] to share across layer boundaries.
-  ///
-  /// On Impeller, each independent backdrop capture reads back the screen
-  /// before any blur or glass work. Sharing one [BackdropGroup] or
-  /// [BackdropKey] pays for that readback once, which can noticeably reduce
-  /// GPU load when several layers are on screen.
-  ///
-  /// Shared members do not see content painted between them. Group only
-  /// elements that sit over the same content plane (for example all root
-  /// chrome). Do not put a sheet and the FAB above it in one group.
-  ///
-  /// This applies consistently to real and fake glass and is independent from
-  /// [LiquidGlassBlendGroup], which only controls geometry blending.
-  /// [backdropKey] takes precedence when both are provided.
-  ///
-  /// Defaults to false.
-  final bool useBackdropGroup;
-
-  /// An explicit backdrop capture key for blur and refraction sharing.
-  ///
-  /// Multiple non-overlapping glass effects can reuse the same key to avoid
-  /// repeated backdrop captures. Effects that overlap should use different
-  /// keys because Flutter treats a shared key as a single backdrop filter.
-  final BackdropKey? backdropKey;
-
-  /// Whether there is a [LiquidGlassLayer] in the widget tree above the given
-  /// [context].
-  static bool existsIn(BuildContext context, {bool watch = true}) {
-    return LiquidGlassRenderScope.maybeOf(context, watch: watch) != null;
-  }
-
-  @override
-  State<LiquidGlassLayer> createState() => _LiquidGlassLayerState();
-}
-
-class _LiquidGlassLayerState extends State<LiquidGlassLayer>
-    with SingleTickerProviderStateMixin {
-  static final List<String> _fakeSurfaceShaderAssets = [
-    ShaderKeys.fakeGlassSurface,
-  ];
-
-  late final GeometryRenderLink _link = GeometryRenderLink();
-
-  late final logger = Logger(LgrLogNames.layer);
-
-  FlutterGpuGeometryRenderer? _gpuGeometryRenderer;
-  final List<FlutterGpuGeometryRenderer> _retiredGpuGeometryRenderers = [];
-  bool _triedGpuGeometryRenderer = false;
-  bool _gpuInitializationScheduled = false;
-  bool _loggedFallback = false;
-
-  // Fake and real subtrees never coexist, so one key keeps the user's subtree
-  // alive across a renderer swap without ever being mounted twice.
-  final _childKey = GlobalKey(debugLabel: 'LiquidGlassLayer.child');
-
-  void _logDebugFallback(String message) {
-    if (!kDebugMode || _loggedFallback) return;
-    _loggedFallback = true;
-    debugPrint('liquid_glass_renderer: $message');
-  }
-
-  void _tryCreateCachedGpuGeometryRenderer() {
-    if (widget.fake ||
-        !ImageFilter.isShaderFilterSupported ||
-        _triedGpuGeometryRenderer) {
-      return;
-    }
-    final renderer = FlutterGpuGeometryRenderer.tryCreateCached(
-      ShaderKeys.gpuGeometryShaderBundle,
-    );
-    if (renderer == null) return;
-    _gpuGeometryRenderer = renderer;
-    _triedGpuGeometryRenderer = true;
-  }
-
-  void _scheduleGpuGeometryRendererInitialization() {
-    if (_triedGpuGeometryRenderer || _gpuInitializationScheduled) return;
-    _gpuInitializationScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      _gpuInitializationScheduled = false;
-      if (!mounted || widget.fake || _triedGpuGeometryRenderer) return;
-
-      _triedGpuGeometryRenderer = true;
-      try {
-        final renderer = await FlutterGpuGeometryRenderer.fromAsset(
-          ShaderKeys.gpuGeometryShaderBundle,
-        );
-        if (!mounted || widget.fake) {
-          renderer.dispose();
-          return;
-        }
-        _gpuGeometryRenderer = renderer;
-      } on Object catch (error) {
-        if (!mounted) return;
-        _logDebugFallback(
-          'Flutter GPU is unavailable; LiquidGlassLayer is using FakeGlass. '
-          'Enable Impeller and Flutter GPU for the full glass effect. $error',
-        );
-      }
-      if (mounted) setState(() {});
-    });
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _tryCreateCachedGpuGeometryRenderer();
-  }
-
-  @override
-  void didUpdateWidget(covariant LiquidGlassLayer oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.fake && !widget.fake) {
-      _tryCreateCachedGpuGeometryRenderer();
-    }
-    if (!oldWidget.fake && widget.fake) {
-      final renderer = _gpuGeometryRenderer;
-      _gpuGeometryRenderer = null;
-      _triedGpuGeometryRenderer = false;
-      if (renderer != null) {
-        // The old real render subtree is removed during this rebuild. Retire
-        // its textures after that frame so it cannot contaminate subsequent
-        // fake-only measurements, without invalidating a sampler still used by
-        // the outgoing subtree.
-        _retiredGpuGeometryRenderers.add(renderer);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!_retiredGpuGeometryRenderers.remove(renderer)) return;
-          renderer.dispose();
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _gpuGeometryRenderer?.dispose();
-    for (final renderer in _retiredGpuGeometryRenderers) {
-      renderer.dispose();
-    }
-    _retiredGpuGeometryRenderers.clear();
-    _link.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (widget.backdropKey == null &&
-        widget.useBackdropGroup &&
-        BackdropGroup.of(context) == null) {
-      return BackdropGroup(
-        child: Builder(builder: _buildLayer),
-      );
-    }
-    return _buildLayer(context);
-  }
-
-  Widget _buildLayer(BuildContext context) {
-    final defaultAppearance =
-        widget.defaultAppearance ??
-        LiquidGlassAppearance.ios27Regular(
-          brightness: MediaQuery.platformBrightnessOf(context),
-        );
-    final backdropKey =
-        widget.backdropKey ??
-        (widget.useBackdropGroup
-            ? BackdropGroup.of(context)?.backdropKey
-            : null);
-    final shaderFiltersSupported = ImageFilter.isShaderFilterSupported;
-    if (!widget.fake && shaderFiltersSupported) {
-      // Keep uncached GPU setup out of build: acquiring the engine's context
-      // may take startup time. Explicit precaching can load these resources
-      // before any frame; rendering a frame is not a prerequisite.
-      _scheduleGpuGeometryRendererInitialization();
-    }
-    final gpuRenderer = _gpuGeometryRenderer;
-    final useFake =
-        widget.fake || !shaderFiltersSupported || gpuRenderer == null;
-    // Each layer picks its own matte scale from its device pixel ratio.
-    final matteScale = resolveMatteScale(
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-    );
-    if (useFake) {
-      if (!widget.fake && !shaderFiltersSupported && kDebugMode) {
-        _logDebugFallback(
-          'Impeller shader filters are unavailable; LiquidGlassLayer is using '
-          'FakeGlass. Enable Impeller and Flutter GPU for the full effect.',
-        );
-      }
-
-      return _buildFakeLayer(
-        backdropKey: backdropKey,
-        defaultAppearance: defaultAppearance,
-        settings: widget.settings,
-        child: KeyedSubtree(key: _childKey, child: widget.child),
-      );
-    }
-
-    return RepaintBoundary(
-      child: LiquidGlassRenderScope(
-        settings: widget.settings,
-        defaultAppearance: defaultAppearance,
-        backdropKey: backdropKey,
-        child: InheritedGeometryRenderLink(
-          link: _link,
-          child: MultiShaderBuilder(
-            assetKeys: [
-              ShaderKeys.liquidGlassRender,
-              ShaderKeys.liquidGlassMaterialRender,
-              ShaderKeys.liquidGlassTintRender,
-            ],
-            (context, shaders, child) {
-              return _RawShapes(
-                defaultRenderShader: shaders[0],
-                materialRenderShader: shaders[1],
-                tintRenderShader: shaders[2],
-                backdropKey: backdropKey,
-                settings: widget.settings,
-                defaultAppearance: defaultAppearance,
-                link: _link,
-                gpuGeometryRenderer: gpuRenderer,
-                matteScale: matteScale,
-                child: child!,
-              );
-            },
-            child: KeyedSubtree(key: _childKey, child: widget.child),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildFakeLayer({
-    required BackdropKey? backdropKey,
-    required LiquidGlassAppearance defaultAppearance,
-    required LiquidGlassSettings settings,
-    required Widget child,
-  }) {
-    // Match the full renderer's retained subtree boundary. FakeGlass paints
-    // several contour-following canvas bands; without this boundary an
-    // ancestor/compositor transform can make every band record again even
-    // though neither the shape nor material changed.
-    Widget buildFakeSurfaceLayer(
-      FragmentShader? surfaceShader,
-    ) {
-      return RepaintBoundary(
-        child: LiquidGlassRenderScope(
-          settings: settings,
-          defaultAppearance: defaultAppearance,
-          consolidatesFakeBackdrop: true,
-          consolidatesFakeSurface: true,
-          backdropKey: backdropKey,
-          child: InheritedGeometryRenderLink(
-            link: _link,
-            child: ConsolidatedFakeGlassLayer(
-              link: _link,
-              settings: settings,
-              defaultAppearance: defaultAppearance,
-              backdropKey: backdropKey,
-              surfaceShader: surfaceShader,
-              child: child,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return MultiShaderBuilder(
-      assetKeys: _fakeSurfaceShaderAssets,
-      (_, shaders, _) => buildFakeSurfaceLayer(shaders.firstOrNull),
-      child: buildFakeSurfaceLayer(null),
-    );
-  }
-}
-
-class _RawShapes extends SingleChildRenderObjectWidget {
-  const _RawShapes({
-    required this.defaultRenderShader,
-    required this.materialRenderShader,
-    required this.tintRenderShader,
-    required this.backdropKey,
-    required this.settings,
-    required this.defaultAppearance,
-    required Widget super.child,
-    required this.link,
-    this.gpuGeometryRenderer,
-    this.matteScale = 2,
-  });
-
-  final FragmentShader defaultRenderShader;
-  final FragmentShader materialRenderShader;
-  final FragmentShader tintRenderShader;
-  final BackdropKey? backdropKey;
-  final LiquidGlassSettings settings;
-  final LiquidGlassAppearance defaultAppearance;
-  final GeometryRenderLink link;
-  final FlutterGpuGeometryRenderer? gpuGeometryRenderer;
-
-  /// How many matte pixels one low-res matte texel covers in each direction
-  /// (see `liquidGlassMatteScale`).
-  final int matteScale;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) {
-    return RenderLiquidGlassLayer(
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-      defaultRenderShader: defaultRenderShader,
-      materialRenderShader: materialRenderShader,
-      tintRenderShader: tintRenderShader,
-      backdropKey: backdropKey,
-      settings: settings,
-      defaultAppearance: defaultAppearance,
-      link: link,
-      gpuGeometryRenderer: gpuGeometryRenderer,
-      matteScale: matteScale,
-    );
-  }
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    RenderLiquidGlassLayer renderObject,
-  ) {
-    renderObject
-      ..link = link
-      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
-      ..settings = settings
-      ..defaultAppearance = defaultAppearance
-      ..backdropKey = backdropKey
-      ..gpuGeometryRenderer = gpuGeometryRenderer
-      ..matteScale = matteScale;
-  }
-}
-
-/// The real glass layer: renders the shared shape geometry into a GPU matte
-/// and paints the final shader filter over it. All shared machinery — shape
-/// registration, transform and compositor-translation polling, retained
-/// ancestor clips, shadows, bounds and the frame state — lives in
-/// [LiquidGlassRenderObject]; this class implements only the effect.
-@internal
+/// The real glass layer: encodes its shapes' geometry (an atlas, or one
+/// shape the final shader works out) and paints the final shader filter
+/// over it.
 class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     with TransformTrackingRenderObjectMixin {
+  /// Creates a glass layer that draws with the final shaders and builds its
+  /// geometry with a renderer [glass] gives it, which it owns.
   RenderLiquidGlassLayer({
-    required this.defaultRenderShader,
-    required this.materialRenderShader,
-    required this.tintRenderShader,
-    required super.backdropKey,
+    required FullGlassReady glass,
     required super.devicePixelRatio,
     required super.settings,
     required super.defaultAppearance,
     required super.link,
-    this._gpuGeometryRenderer,
-    int matteScale = 2,
-  }) : _matteScale = matteScale {
-    _updateShaderSettings();
-  }
+    super.defaultShadows,
+  }) : finalShaders = glass.finalShaders(),
+       _gpuGeometryRenderer = glass.geometryRenderer();
 
-  final FragmentShader defaultRenderShader;
-  final FragmentShader materialRenderShader;
-  final FragmentShader tintRenderShader;
+  /// The final shaders, one per [FinalShaderVariant.all]; each draw takes
+  /// the cheapest that shades it ([debugBackdropShader]).
+  final List<FragmentShader> finalShaders;
 
-  /// How many matte pixels one low-res matte texel covers in each direction:
-  /// 2 or 4 (see `liquidGlassMatteScale`). The final shaders work for both,
-  /// because the scale is passed in as a uniform.
-  int _matteScale;
-  int get matteScale => _matteScale;
-  set matteScale(int value) {
-    if (_matteScale == value) return;
-    _matteScale = value;
-    needsGeometryUpdate = true;
-    markNeedsPaint();
-  }
+  late final GlassShading _shading = GlassShading(finalShaders);
 
-  bool _debugWarnedShapeLimit = false;
+  final Set<String> _debugWarnings = {};
 
-  void _debugWarnShapeLimitExceeded() {
-    if (!kDebugMode || _debugWarnedShapeLimit) return;
-    _debugWarnedShapeLimit = true;
-    const message =
-        'a LiquidGlassLayer has more than '
-        '${LiquidGlassBlendGroup.maxShapesPerLayer} glass shapes; the extra '
-        'shapes are not drawn. Split the glass across several layers.';
-    LiquidGlassRenderObject.logger.warning(message);
+  void _debugWarn(String message) {
+    if (!kDebugMode || !_debugWarnings.add(message)) return;
     debugPrint('liquid_glass_renderer: $message');
   }
 
-  FragmentShader get renderShader => switch ((
-    _usesShapeAppearances,
-    _usesTintOnlyAppearance,
-  )) {
-    (false, _) => defaultRenderShader,
-    (true, true) => tintRenderShader,
-    (true, false) => materialRenderShader,
-  };
+  void _debugWarnShapeLimitExceeded() => _debugWarn(
+    'a LiquidGlassLayer has more than '
+    '$geometryMaxShapesPerDraw glass shapes that '
+    'blend, lie within reach of each other, or carry their own '
+    'appearances; the extra shapes are not drawn. Split the glass across '
+    'several layers.',
+  );
 
-  FlutterGpuGeometryRenderer? _gpuGeometryRenderer;
-  FlutterGpuGeometryRenderer? get gpuGeometryRenderer => _gpuGeometryRenderer;
-  set gpuGeometryRenderer(FlutterGpuGeometryRenderer? value) {
-    if (_gpuGeometryRenderer == value) return;
-    _gpuGeometryRenderer = value;
-    markNeedsPaint();
+  void _debugWarnLookLimitExceeded() => _debugWarn(
+    'a LiquidGlassLayer draws glass in more than $colorModelSlotCount '
+    'iOS 27 looks; the glass past them draws with the look nearest its '
+    "own. A look is the glass's kind and its size, which changes the look "
+    'between ${ios27SizeRamp.control.round()} and '
+    '${ios27SizeRamp.panel.round()} points. Split the glass across several '
+    'layers.',
+  );
+
+  FinalShaderKind _kind({bool groupTints = false}) =>
+      groupTints ? FinalShaderKind.tint : _appearances.kind;
+
+  int? _bandVariant(GlassGeometry geometry, {bool groupTints = false}) =>
+      FinalShaderVariant.bandIndexOf(
+        _kind(groupTints: groupTints),
+        _colorModelFamily,
+        shape: geometry is ComputedGeometry,
+        aberrates: _aberrates,
+      );
+
+  int _variant(
+    GlassGeometry geometry, {
+    bool band = false,
+    bool groupTints = false,
+  }) {
+    if (band) {
+      final index = _bandVariant(geometry, groupTints: groupTints);
+      assert(index != null, 'Glass joined a band it has no shader to draw.');
+      if (index != null) return index;
+    }
+    return FinalShaderVariant.indexOf(
+      _kind(groupTints: groupTints),
+      _colorModelFamily,
+      shape: geometry is ComputedGeometry,
+      aberrates: _aberrates,
+    );
   }
+
+  bool get _aberrates => settings.lens.drawnAberration != 0;
+
+  /// The shader the backdrop filter draws with.
+  @visibleForTesting
+  FragmentShader get debugBackdropShader =>
+      finalShaders[debugBackdropDraw.variant];
+
+  // Whether the glass blurs what it shows anywhere.
+  bool get _blurs => settings.blurBy.blursWearing(_blurModel);
+
+  // The color model whose blur the glass takes: its own, or its first
+  // shape's.
+  WornColorModel get _blurModel => _appearances.shaded.first.colorModel;
+
+  // The rim the glass's direct models light: the first one's among its
+  // shapes, which the face holds for all of them.
+  DirectRim get _rim {
+    for (final appearance in _appearances.shaded) {
+      if (appearance.colorModel case WornDirect(:final rim)) return rim;
+    }
+    return DirectRim.none;
+  }
+
+  /// The color models the layer shades: the direct model alone, one iOS
+  /// 27 model in the first slot, or any.
+  FinalShaderModels get _colorModelFamily {
+    if (!debugGlassShaderVariants) return FinalShaderModels.all;
+    return colorModelFamily(_appearances.shaded);
+  }
+
+  final FlutterGpuGeometryRenderer _gpuGeometryRenderer;
+
+  /// The renderer that draws the layer's geometry.
+  @visibleForTesting
+  FlutterGpuGeometryRenderer get gpuGeometryRenderer => _gpuGeometryRenderer;
 
   // MARK: Shader inputs
 
-  LiquidGlassAppearance? _uniformAppearance;
-  List<LiquidGlassAppearance> _shapeAppearances = const [];
-  bool _usesShapeAppearances = false;
-  bool _usesTintOnlyAppearance = false;
-  bool _needsMaterialUpdate = false;
-
-  /// Whether the latest geometry pass writes per-shape contributor data.
-  @visibleForTesting
-  bool get debugUsesShapeAppearances => _usesShapeAppearances;
-
-  /// Whether only tint differs, allowing one filtered appearance lookup.
-  @visibleForTesting
-  bool get debugUsesTintOnlyAppearance => _usesTintOnlyAppearance;
-
-  /// The optional contributor texture sampled by the final material pass.
-  @visibleForTesting
-  ui.Image? get debugMaterialImage => _materialImage;
-
-  bool _shaderInputsChanged = true;
-
-  /// Whether a uniform or sampler of [renderShader] changed since the last
-  /// call, which also resets it.
-  ///
-  /// The engine copies a shader's uniforms into the native image filter when
-  /// that filter is first converted (see
-  /// `ReusableFragmentShader::as_image_filter`), so a filter wrapping this
-  /// shader may only be reused while this stays false.
-  @protected
-  bool takeShaderInputsChanged() {
-    final changed = _shaderInputsChanged;
-    _shaderInputsChanged = false;
-    return changed;
-  }
-
-  void _updateShaderSettings() {
-    _shaderInputsChanged = true;
-    final appearance = _uniformAppearance ?? defaultAppearance;
-    final colorModels = _colorModelSlots(_shapeAppearances);
-    _writeCommonShaderUniforms(
-      defaultRenderShader,
-      appearance,
-      _materialCenterInMatte,
-      colorModels,
-    );
-    _writeCommonShaderUniforms(
-      materialRenderShader,
-      appearance,
-      _materialCenterInMatte,
-      colorModels,
-    );
-    _writeCommonShaderUniforms(
-      tintRenderShader,
-      appearance,
-      _materialCenterInMatte,
-      colorModels,
-    );
-  }
-
-  /// The layer's adaptive color models in shader slot order.
-  ///
-  /// `uColorModelParams` holds at most three distinct models; extra models
-  /// fold onto the first slot. The direct model needs no slot — it always
-  /// takes code 0.
-  List<GlassColorParameters> _colorModelSlots(
-    List<LiquidGlassAppearance> appearances,
-  ) {
-    final slots = <GlassColorParameters>[];
-    void add(LiquidGlassAppearance appearance) {
-      final parameters = appearance.colorModel.parameters;
-      if (parameters != null &&
-          !slots.contains(parameters) &&
-          slots.length < 3) {
-        slots.add(parameters);
-      }
-    }
-
-    add(defaultAppearance);
-    appearances.forEach(add);
-    return List.unmodifiable(slots);
-  }
-
-  /// The shader's model code for [model]: 0 direct, 1..3 slot index.
-  double _colorModelCode(
-    LiquidGlassColorModel model,
-    List<GlassColorParameters> slots,
-  ) {
-    final parameters = model.parameters;
-    if (parameters == null) return 0;
-    // Models beyond the third fold onto the first slot.
-    return (slots.indexOf(parameters).clamp(0, 2) + 1).toDouble();
-  }
-
-  void _writeCommonShaderUniforms(
-    FragmentShader shader,
-    LiquidGlassAppearance appearance,
-    Offset materialCenter,
-    List<GlassColorParameters> colorModels,
-  ) {
-    // The final shader fades the whole material with visibility, so the
-    // color factors are written at full strength.
-    shader.setFloatUniforms(initialIndex: 6, (value) {
-      value
-        ..setColor(appearance.tint)
-        ..setFloats([
-          settings.effectiveDisplacementScale * devicePixelRatio,
-          settings.dispersion,
-          settings.effectiveEdgeDistanceRange * devicePixelRatio,
-          settings.highlight,
-          1 - settings.effectiveBackdropShrink,
-          appearance.colorModel.saturation,
-        ])
-        ..setOffset(
-          const Offset(0, 1),
-        )
-        ..setColor(const Color.fromARGB(255, 255, 255, 255))
-        ..setColor(
-          Color.fromARGB(
-            (settings.contourStrength.clamp(0.0, 1.0) * 255).round(),
-            0,
-            0,
-            0,
-          ),
-        )
-        // Rim geometry the presets share; see [GlassRim].
-        ..setFloats([
-          GlassRim.bevelShadowDirectionality,
-          0, // bevel shadow size response
-          GlassRim.highlightWidth * devicePixelRatio,
-          GlassRim.highlightOppositeStrength,
-        ])
-        ..setFloats([
-          settings.contourWidth * devicePixelRatio,
-          0, // contour transmittance
-          settings.contourDirectionality,
-        ])
-        ..setFloats([
-          0, // contour offset
-          materialCenter.dx * devicePixelRatio,
-          materialCenter.dy * devicePixelRatio,
-          GlassRim.highlightWrap,
-        ])
-        ..setFloats([
-          appearance.colorModel.transmissionGamma,
-          appearance.colorModel.vibrancy,
-          settings.effectiveTintAmount,
-        ])
-        ..setFloats([
-          settings.bevelShadowStrength,
-          GlassRim.bevelShadowDepth * devicePixelRatio,
-          GlassRim.bevelShadowOffset * devicePixelRatio,
-        ])
-        ..setFloats([
-          _colorModelCode(appearance.colorModel, colorModels),
-          appearance.visibility,
-          FlutterGpuGeometryRenderer.materialRasterScale.toDouble(),
-        ]);
-    });
-    // Float index 52, after the 46-float common block and the 6-float
-    // filter->matte mapping: frosted glass cross-fades its blur away, while
-    // unfrosted glass stays alpha-1 and cross-fades its material in the
-    // shader, so both match the backdrop exactly at visibility 0.
-    shader.setFloat(52, blurPassSigma > 0 ? 1 : 0);
-    // Float index 61, after the geometry/material texture sizes: the three
-    // adaptive color-model slots (six vec4 each), zero-filled when fewer
-    // than three distinct models are in use.
-    shader.setFloatUniforms(initialIndex: 61, (value) {
-      value.setFloats([
-        for (var i = 0; i < 3; i++)
-          ...i < colorModels.length
-              ? colorModels[i].toShaderParameters()
-              : GlassColorParameters.ios27Light.toShaderParameters(),
-      ]);
-    });
-  }
-
-  /// Logical short side of the smallest live shape, measured when geometry is
-  /// bound. Used by the blur's size response. Groups use their smallest
-  /// shape; a mixed-size group has one layer-wide blur.
-  ///
-  /// Starts at the largest fitted size so a pre-paint effect-bounds query
-  /// over-allocates rather than clips the blur on its first frame.
-  double _shapeShortSide = 150;
-
-  double _measureShapeShortSide() {
-    double? shortest;
-    for (final (_, geometry, geometryToLayer) in shapesWithGeometry) {
-      for (final shape in geometry.shapes) {
-        if (shape.appearance.visibility <= 0) continue;
-        // shapeBounds is already in the geometry's local space.
-        final side = MatrixUtils.transformRect(
-          geometryToLayer,
-          shape.shapeBounds,
-        ).shortestSide;
-        if (side <= 0) continue;
-        shortest = shortest == null ? side : min(shortest, side);
-      }
-    }
-    return shortest == null ? 150 : max(1, shortest);
-  }
-
-  /// Sigma of the separate backdrop blur pass; `0` when there is none.
-  ///
-  /// This is the unscaled toolbar-size value; painting uses
-  /// [_frostSigmaForCurrentShapes], which applies the shape-size response.
-  double get blurPassSigma => _frostSigma;
-
-  double get _frostSigma => settings.frostSigmaAt(devicePixelRatio);
-
-  double _frostSigmaForCurrentShapes() => settings.frostSigmaAt(
-    devicePixelRatio,
-    shapeShortSide: _shapeShortSide,
+  late ShapeAppearances _appearances = ShapeAppearances.of(
+    const [],
+    defaultWornByNone,
   );
 
-  List<double> _appearanceLookupData(
-    List<LiquidGlassAppearance> appearances,
-  ) {
-    // This is used only for mixed frames; unused lookup rows must not depend
-    // on the owner's active (possibly different) uniform frame.
-    final fallback = defaultAppearance;
-    final colorModels = _colorModelSlots(appearances);
-    LiquidGlassAppearance at(int index) =>
-        index < appearances.length ? appearances[index] : fallback;
-    return <double>[
-      for (var i = 0; i < 16; i++) ...<double>[
-        at(i).tint.r,
-        at(i).tint.g,
-        at(i).tint.b,
-        at(i).tint.a,
-      ],
-      for (var i = 0; i < 16; i++) ...<double>[
-        at(i).colorModel.saturation / 4,
-        at(i).colorModel.transmissionGamma / 4,
-        at(i).colorModel.vibrancy / 4,
-        (at(i).visibility +
-                _colorModelCode(at(i).colorModel, colorModels) * 2) /
-            7,
-      ],
-    ];
+  /// Whether the shapes' appearances differ, so the atlas carries their
+  /// looks.
+  @visibleForTesting
+  bool get debugUsesShapeAppearances => _appearances is! OneAppearance;
+
+  /// Whether only the shapes' tints differ, so the atlas carries the tint
+  /// alone.
+  @visibleForTesting
+  bool get debugUsesTintOnlyAppearance => _appearances is TintedAppearances;
+
+  /// The looks beside the atlas, where the shapes' appearances differ.
+  @visibleForTesting
+  List<ui.Image> get debugLookImages => switch (debugGeometry) {
+    AtlasGeometry(:final lease) => lease.looks,
+    _ => const [],
+  };
+
+  // The material and glow the glass draws with, made again after their
+  // inputs change.
+  GlassFace? _face;
+  GlassFace? _fadedFace;
+  GlowUniforms? _glowUniforms;
+
+  void _shadingChanged() {
+    _face = null;
+    _fadedFace = null;
   }
 
-  void _setShapeAppearances(List<LiquidGlassAppearance> appearances) {
-    final (usesShapeAppearances, usesTintOnlyAppearance, uniformAppearance) =
-        _classifyShapeAppearances(appearances, defaultAppearance);
-    if (_usesShapeAppearances == usesShapeAppearances &&
-        _usesTintOnlyAppearance == usesTintOnlyAppearance &&
-        _uniformAppearance == uniformAppearance &&
-        listEquals(_shapeAppearances, appearances)) {
-      return;
+  GlassFace get _glassFace {
+    if (_face case final face?) return face;
+    final appearance = _appearances.face;
+    final slots = colorModelSlots(_appearances.all, defaultWornByNone);
+    return _face = GlassFace.of(
+      settings: settings,
+      appearance: appearance,
+      colorModels: slots,
+      devicePixelRatio: devicePixelRatio,
+      blurs: _blurs,
+      rim: _rim,
+      edges: _recipeEdges,
+    );
+  }
+
+  GlowUniforms get _glowNow => _glowUniforms ??= _litGlow();
+
+  GlowUniforms _litGlow() {
+    if (frameShapes.drawnOf(link.lit)
+        case FrameShape(:final glow?) && final lit) {
+      final fencesNeighbors = frameShapes.drawn.length > 1;
+      return glowUniforms(
+        glow,
+        toLayer: lit.toLayer,
+        box: fencesNeighbors
+            ? Offset.zero & lit.shape.renderObject.paintSize
+            : null,
+        devicePixelRatio: devicePixelRatio,
+      );
     }
-    _usesShapeAppearances = usesShapeAppearances;
-    _usesTintOnlyAppearance = usesTintOnlyAppearance;
-    _uniformAppearance = uniformAppearance;
-    _shapeAppearances = List.unmodifiable(appearances);
-    _updateShaderSettings();
+    return noGlowUniforms;
+  }
+
+  static void _keepsRetainedEffect(PaintingContext _, Offset _) {}
+
+  double _blurSigmaForCurrentShapes() {
+    final model = _blurModel;
+    final inputs = (
+      settings,
+      devicePixelRatio,
+      frameShapes.wornShortSide,
+      model,
+    );
+    if (inputs == _heldBlurInputs) return _heldBlurSigma;
+    _heldBlurInputs = inputs;
+    return _heldBlurSigma = settings.blurBy.blurSigmaAt(
+      model,
+      devicePixelRatio,
+      shapeShortSide: frameShapes.wornShortSide,
+    );
+  }
+
+  (GlassOptics, double, double, WornColorModel)? _heldBlurInputs;
+  double _heldBlurSigma = 0;
+
+  /// The color of a [LiquidGlassBackdrop.solid], or null to read the
+  /// backdrop; only an opaque color is painted over.
+  Color? get solidBackdrop => _solidBackdrop;
+  Color? _solidBackdrop;
+  set solidBackdrop(Color? value) {
+    if (_solidBackdrop == value) return;
+    _solidBackdrop = value;
+    markNeedsPaint();
+  }
+
+  bool get _drawsOverSolid => (_solidBackdrop?.a ?? 0) == 1;
+
+  /// The backdrop of the nearest [BackdropGroup]: glass that reads its
+  /// backdrop with no frame's plan to group the read, as where glass reads
+  /// no copies, shares it with every other read of the group.
+  ///
+  /// A group captures its backdrop once, at its first read, so glass of the
+  /// group does not show what is painted after that read, other glass of the
+  /// group included.
+  BackdropKey? get backdropGroup => _backdropGroup;
+  BackdropKey? _backdropGroup;
+  set backdropGroup(BackdropKey? value) {
+    if (_backdropGroup == value) return;
+    _backdropGroup = value;
+    if (!plannerReadsCopies) markNeedsPaint();
+  }
+
+  @override
+  @protected
+  bool get readsInSlot => plannerReadsCopies;
+
+  @override
+  void glowChanged() {
+    _glowUniforms = null;
+    if (!_refreshRetainedFilter()) markNeedsPaint();
+  }
+
+  /// Hands the final pass's current uniforms to the retained filter layer
+  /// and schedules a frame to composite it; false when there is no
+  /// retained pass to update, so the layer has to paint.
+  bool _refreshRetainedFilter() {
+    if (!attached || drawableEmpty || !hasReusableGeometry) return false;
+    if (readsBackdrop) {
+      if (!_rebindsBackdropFilter) return false;
+      _bindFilter();
+    } else if (!_rig.hasSlot) {
+      return false;
+    }
+    SchedulerBinding.instance.ensureVisualUpdate();
+    return true;
+  }
+
+  @override
+  void onFieldChanged() => needsGeometryUpdate = true;
+
+  void _setShapeAppearances(List<WornAppearance> appearances) {
+    final next = ShapeAppearances.of(appearances, defaultWornByNone);
+    if (next == _appearances) return;
+    _appearances = next;
+    if (kDebugMode && overflowsColorModelSlots(next.all)) {
+      _debugWarnLookLimitExceeded();
+    }
+    _materialChanged();
   }
 
   // MARK: Retained frame hooks
 
-  /// Whether the committed shapes exist but none can be drawn by this
-  /// effect — a function of the committed geometry, so it stays correct
-  /// when a retained refresh commits new shapes between paints.
+  /// Whether the committed shapes exist but none is drawn.
   bool get drawableEmpty =>
-      shapesWithGeometry.isNotEmpty && !hasDrawableGlass(shapesWithGeometry);
+      frameShapes.geometries.isNotEmpty && frameShapes.drawn.isEmpty;
+
+  @override
+  void onFrameGeometryCommitted() => _glowUniforms = null;
 
   /// True once geometry has been encoded, so ancestor motion can stay on the
   /// compositor without crossing this layer's repaint boundary.
-  @protected
-  bool get hasReusableGeometry => _geometryImage != null;
+  bool get hasReusableGeometry => _geometry != null;
+
+  bool get _bindsBackdropFilter =>
+      readsBackdrop && !drawableEmpty && hasReusableGeometry;
+
+  bool get _rebindsBackdropFilter =>
+      _bindsBackdropFilter && _rig.filterLayer != null;
 
   @override
-  GlassFrameState get hiddenFrameState => GlassFrameState.idle;
+  bool get encodesGeometry => true;
 
   @override
-  bool hasDrawableGlass(
-    List<(RenderLiquidGlassGeometry, GeometryCache, Matrix4)> geometries,
-  ) => geometries.any(
-    (entry) => entry.$2.shapes.any(
-      (shape) =>
-          _matteShapeBasis(entry.$3, shape.shapeToGeometry ?? _identity) !=
-          null,
-    ),
-  );
+  void onSettingsChanged(GlassOptics old) => _materialChanged();
 
   @override
-  bool isSnapshotCurrent(
-    RenderLiquidGlassGeometry geometry,
-    GeometryCache snapshot,
-  ) => geometry.hasCurrentMatteRevision(snapshot.matteRevision);
+  void onAppearanceChanged() => _materialChanged();
 
-  @override
-  void onSettingsChanged(LiquidGlassSettings old) {
-    final geometryInputsChanged =
-        old.effectiveRefractionHeight != settings.effectiveRefractionHeight ||
-        old.effectiveRefractionAmount != settings.effectiveRefractionAmount ||
-        old.refractionFitsShape != settings.refractionFitsShape ||
-        old.contourWidth != settings.contourWidth;
-    _updateShaderSettings();
-    if (geometryInputsChanged) needsGeometryUpdate = true;
+  void _materialChanged() {
+    _shadingChanged();
+    if (_encodedNeed case final encoded? when !encoded.covers(_need)) {
+      needsGeometryUpdate = true;
+    }
   }
 
-  @override
-  void onAppearanceChanged() => _updateShaderSettings();
+  GeometryNeed get _need => GeometryNeed.of(
+    settings,
+    devicePixelRatio: devicePixelRatio,
+    rim: _rim,
+    edges: _recipeEdges,
+  );
+
+  ({double inward, double outward}) get _recipeEdges => recipeEdges(
+    drawnRecipes(_appearances.all, defaultWornByNone),
+    settings.drawnSystem,
+  );
+  GeometryNeed? _encodedNeed;
 
   @override
   void onDevicePixelRatioChanged() {
-    _updateShaderSettings();
+    _shadingChanged();
+    _glowUniforms = null;
     needsGeometryUpdate = true;
   }
 
-  // MARK: Retained matte
+  GlassGeometry? _geometry;
 
-  /// Pre-rendered geometry texture in screen space
-  ui.Image? _geometryImage;
-  ui.Image? _materialImage;
-  bool _ownsGeometryImages = false;
+  Tiling? _atlasToPlace;
+  int _encodes = 0;
 
-  /// The bounding box of the geometry matte in the coordinate space of the
-  /// shader
-  Rect _geometryMatteBounds = Rect.zero;
-  Offset _materialCenterInMatte = Offset.zero;
-  // The matte and material map fill the top-left of textures that only grow.
-  Size _geometryTextureSize = Size.zero;
-  Size _materialTextureSize = const Size(1, 1);
+  void _placeAtlas() {
+    final tiling = _atlasToPlace;
+    if (tiling == null) return;
+    _atlasToPlace = null;
+    _geometry = AtlasGeometry(_gpuGeometryRenderer.renderAtlas(tiling));
+  }
 
-  /// The pre-rendered geometry texture in screen space.
-  @protected
-  ui.Image? get geometryImage => _geometryImage;
-
+  /// How many times the glass's geometry was encoded, as an atlas or as one
+  /// shape for the shader.
   @visibleForTesting
-  ui.Image? get debugGeometryImage => _geometryImage;
+  int get debugEncodeCount => _encodes;
 
-  /// The bounding box of the geometry matte in screen space.
-  @protected
-  Rect get geometryMatteBounds => _geometryMatteBounds;
+  Rect _bufferBounds = Rect.zero;
+  Offset _materialCenter = Offset.zero;
+  Size _materialSize = Size.zero;
 
-  /// Layer-local bounds of the geometry matte. Ancestor transforms must not
-  /// change this: they are applied by the compositor, not the shader.
+  /// The page holding the glass's atlas, where its geometry is one.
   @visibleForTesting
-  Rect get debugGeometryMatteBounds => _geometryMatteBounds;
+  ui.Image? get debugPageImage => switch (debugGeometry) {
+    AtlasGeometry(:final lease) => lease.image,
+    _ => null,
+  };
 
-  /// Refreshes already recorded contributors before layer-tree descent.
-  /// No child painting occurs here, and the unchanged/translation paths do
-  /// not call this method or evaluate geometry.
-  @protected
-  bool refreshRetainedGeometry(
-    void Function(
-      List<(RenderLiquidGlassGeometry, GeometryCache, Matrix4)>,
-      Rect,
-      Offset,
-    )
-    updateMaterial,
-  ) {
-    if ((_geometryImage == null && !drawableEmpty) ||
-        frameState == GlassFrameState.idle ||
-        debugPaintLiquidGlassGeometry) {
-      return false;
-    }
-    final candidate = <(RenderLiquidGlassGeometry, GeometryCache, Matrix4)>[];
+  /// The bounds of the last buffer it drew.
+  @visibleForTesting
+  Rect get debugBufferBounds => _bufferBounds;
+
+  // Whether [_refreshRetainedGeometry] can take the shapes as they are now
+  // in place of a paint: the retained frame has a clip and a filter to
+  // re-sync or a slot the plan fills (the ask changes with what the glass
+  // paints), or draws nothing, and the same structure. Topology changes need
+  // normal painting to rebuild clip ancestry. It records nothing.
+  bool get _refreshTakesFrame =>
+      (_rig.filterLayer != null || _rig.hasSlot || drawableEmpty) &&
+      _rig.hasClip &&
+      (_geometry != null || drawableEmpty) &&
+      frameState != GlassFrameState.idle &&
+      !debugPaintLiquidGlassGeometry &&
+      retainedStructureHolds();
+
+  /// Re-encodes the committed shapes before the layer tree is built, without
+  /// painting children; false when the frame needs a normal paint.
+  bool _refreshRetainedGeometry() {
+    if (!_refreshTakesFrame) return false;
+    final candidate = <CommittedGeometry>[];
     final bounds = collectFrameGeometry(candidate);
-    // Topology changes need normal painting to rebuild clip ancestry.
-    if (bounds == null ||
-        !listEquals(retainedStructure, geometryStructure(candidate))) {
-      return false;
-    }
+    // Collecting sorts the shapes into paint order, which the question above
+    // read as the link held it.
+    if (bounds == null || !retainedStructureHolds()) return false;
     commitFrameGeometry(candidate);
     final materialBounds = _prepareGeometryAppearance(bounds);
     // A drawable-empty refresh encodes nothing; the committed list alone
     // is the compositor-translation poll's baseline.
-    if (hasDrawableGlass(shapesWithGeometry)) {
-      final reuseMatte =
-          !needsGeometryUpdate &&
-          _geometryImage != null &&
-          _reuseUniformlyTranslatedGeometry(bounds);
-      if (!reuseMatte || _needsMaterialUpdate) {
-        // Keep old borrowed handles valid until the replacement is installed.
-        if (!_ownsGeometryImages && _geometryImage != null) {
-          final geometry = _geometryImage!.clone();
-          ui.Image? material;
-          try {
-            material = _materialImage?.clone();
-          } catch (_) {
-            geometry.dispose();
-            rethrow;
-          }
-          _geometryImage = geometry;
-          _materialImage = material;
-          _ownsGeometryImages = true;
-        }
-        final result = _buildGpuGeometryImage(
-          shapesWithGeometry,
-          bounds,
-          writeMatte: !reuseMatte,
-        );
-        _releaseGeometryImageHandles();
-        _geometryImage = result.image;
-        _materialImage = result.materialImage;
-        _geometryMatteBounds = result.matteBounds;
-        _geometryTextureSize = result.textureSize;
-        _materialTextureSize = result.materialTextureSize;
-        _materialCenterInMatte = result.materialCenter;
-        _setShapeAppearances(result.appearances);
-        _rememberEncodedGeometry(bounds);
+    if (frameShapes.drawn.isNotEmpty) {
+      if (!_reusesGeometry(bounds, marked: needsGeometryUpdate)) {
+        _encodeGeometry(bounds);
       }
-      _bindGeometryShader(_geometryImage!);
     }
-    needsGeometryUpdate = false;
-    link
-      ..updateAllGeometries()
-      ..markClean();
+    _markGeometryCurrent();
     recordGlassShadows(retainedPaintOffset);
-    updateMaterial(shapesWithGeometry, materialBounds, retainedPaintOffset);
+    _syncMaterialFilter(materialBounds, retainedPaintOffset);
     syncAncestorClips();
     return true;
   }
 
-  void _clearGeometryImage() {
-    clearGlassShadows();
-    _releaseGeometryImageHandles();
-    clearFrameInputs();
+  // Whether the shapes or what is encoded beside them changed since the
+  // geometry was last encoded.
+  bool get _geometryStale => needsGeometryUpdate || link.isDirty;
+
+  // The one place both marks clear once the encoded geometry holds the
+  // committed shapes; the shapes rebuild their caches before the link's mark
+  // clears, as a rebuild marks it again.
+  void _markGeometryCurrent() {
+    needsGeometryUpdate = false;
+    link
+      ..updateAllGeometries(defaults)
+      ..markClean();
   }
 
-  void _releaseGeometryImageHandles() {
-    if (_ownsGeometryImages) {
-      _geometryImage?.dispose();
-      _materialImage?.dispose();
-      _ownsGeometryImages = false;
-    }
-    _geometryImage = null;
-    _materialImage = null;
+  // [marked] is [needsGeometryUpdate] as it stood before the frame cleared it.
+  bool _reusesGeometry(Rect bounds, {required bool marked}) =>
+      !marked && _geometry != null && _reuseUniformlyTranslatedGeometry(bounds);
+
+  void _encodeGeometry(Rect bounds) {
+    final result = _buildGeometry(frameShapes.drawn, bounds);
+    _encodes++;
+    _geometry = result.geometry;
+    _bufferBounds = result.bufferBounds;
+    _materialCenter = bounds.center;
+    _materialSize = bounds.size;
+    _rememberEncodedGeometry(bounds);
+  }
+
+  void _clearGeometry() {
+    clearGlassShadows();
+    // A page is drawn over only once nothing holds an atlas in it.
+    _gpuGeometryRenderer.releaseAtlas();
+    _geometry = null;
+    _atlasToPlace = null;
+    clearFrameInputs();
   }
 
   void _rememberEncodedGeometry(Rect bounds) {
@@ -963,10 +466,10 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   }
 
   bool _reuseUniformlyTranslatedGeometry(Rect bounds) {
-    final delta = encodedMatteDelta(bounds);
+    final delta = encodedGeometryDelta(bounds);
     if (delta == null) return false;
-    _geometryMatteBounds = _geometryMatteBounds.shift(delta);
-    _materialCenterInMatte += delta;
+    _bufferBounds = _bufferBounds.shift(delta);
+    _materialCenter += delta;
     _rememberEncodedGeometry(bounds);
     return true;
   }
@@ -979,233 +482,134 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     Offset offset,
     Rect? geometryBounds,
   ) {
+    // Set again where the frame paints its material.
+    _rig.releaseSlot();
     if (geometryBounds == null) {
-      _clearGeometryImage();
+      _clearGeometry();
       _releaseCompositorFilter();
       releaseRetainedEffectLayer();
       return;
     }
     final materialPaintBounds = _prepareGeometryAppearance(geometryBounds);
-    switch (frameState) {
-      case GlassFrameState.empty:
-        _clearGeometryImage();
-        _releaseCompositorFilter();
-        if (shapesWithGeometry.isEmpty) {
-          releaseRetainedEffectLayer();
-          return;
-        }
-        needsGeometryUpdate = false;
-        link.markClean();
-        paintRetainedEffect(context, offset, (effectContext, effectOffset) {
-          _paintMaterialFilter(
-            effectContext,
-            effectOffset,
-            materialPaintBounds,
-          );
-          if (recordGlassShadows(effectOffset) case final shadows?) {
-            effectContext.addLayer(shadows);
-          }
-        });
-      case GlassFrameState.idle:
-        // Keep the last matte and its encode snapshot; ancestor motion
-        // stays compositor-only while hidden because the translation poll
-        // rebaselines on the committed frame, not on that snapshot. Skip
-        // the backdrop filter so idle glass does not sample.
-        updateIdleAncestorClips();
-        _releaseCompositorFilter();
-        paintRetainedEffect(context, offset, (effectContext, effectOffset) {});
-      case GlassFrameState.active:
-        if (needsGeometryUpdate ||
-            _geometryImage == null ||
-            link.isDirty ||
-            _needsMaterialUpdate) {
-          link
-            ..updateAllGeometries()
-            ..markClean();
-
-          final canReuseTranslatedGeometry =
-              !needsGeometryUpdate &&
-              _geometryImage != null &&
-              _reuseUniformlyTranslatedGeometry(geometryBounds);
-          needsGeometryUpdate = false;
-
-          if (!canReuseTranslatedGeometry || _needsMaterialUpdate) {
-            if (!canReuseTranslatedGeometry) _clearGeometryImage();
-            final gpuResult = _buildGpuGeometryImage(
-              shapesWithGeometry,
-              geometryBounds,
-              writeMatte: !canReuseTranslatedGeometry,
-            );
-            _releaseGeometryImageHandles();
-            _geometryImage = gpuResult.image;
-            _materialImage = gpuResult.materialImage;
-            _geometryMatteBounds = gpuResult.matteBounds;
-            _geometryTextureSize = gpuResult.textureSize;
-            _materialTextureSize = gpuResult.materialTextureSize;
-            _materialCenterInMatte = gpuResult.materialCenter;
-            _setShapeAppearances(gpuResult.appearances);
-            _rememberEncodedGeometry(geometryBounds);
-          }
-        }
-
-        paintRetainedEffect(context, offset, (effectContext, effectOffset) {
-          if (debugPaintLiquidGlassGeometry) {
-            _debugPaintGeometry(effectContext, effectOffset);
-          } else if (_geometryImage != null) {
-            _bindGeometryShader(_geometryImage!);
-            _paintMaterialFilter(
-              effectContext,
-              effectOffset,
-              materialPaintBounds,
-            );
-            if (recordGlassShadows(effectOffset) case final shadows?) {
-              effectContext.addLayer(shadows);
-            }
-          }
-        });
+    if (frameState == GlassFrameState.idle) {
+      updateIdleAncestorClips();
+      _releaseCompositorFilter();
+      paintRetainedEffect(context, offset, _keepsRetainedEffect);
+      return;
     }
+    if (_geometryStale || _geometry == null) {
+      final marked = needsGeometryUpdate;
+      _markGeometryCurrent();
+      if (!_reusesGeometry(geometryBounds, marked: marked)) {
+        _clearGeometry();
+        _encodeGeometry(geometryBounds);
+      }
+    }
+
+    paintRetainedEffect(context, offset, (effectContext, effectOffset) {
+      if (debugPaintLiquidGlassGeometry) {
+        _debugPaintGeometry(effectContext, effectOffset);
+      } else if (_geometry != null) {
+        _paintMaterialFilter(effectContext, effectOffset, materialPaintBounds);
+        if (recordGlassShadows(effectOffset) case final shadows?) {
+          effectContext.addLayer(shadows);
+        }
+      }
+    });
   }
 
   Rect _prepareGeometryAppearance(Rect boundingBox) {
-    _shapeShortSide = _measureShapeShortSide();
-    final usedShapeAppearances = _usesShapeAppearances;
-    final usedTintOnlyAppearance = _usesTintOnlyAppearance;
-    final appearances = [
-      for (final (_, geometry, _) in shapesWithGeometry)
-        for (final shape in geometry.shapes) shape.appearance,
-    ];
-    final appearanceValuesChanged = !listEquals(
-      _shapeAppearances,
-      appearances,
+    final before = _appearances;
+    _setShapeAppearances([
+      for (final drawn in frameShapes.drawn) drawn.shape.appearance,
+    ]);
+    final now = _appearances;
+    if (now is! OneAppearance &&
+        (now.kind != before.kind || !listEquals(now.all, before.all))) {
+      // The atlas pass writes the looks beside the geometry.
+      needsGeometryUpdate = true;
+    }
+    effectPaintBounds = expandEffectBounds(boundingBox);
+    return boundingBox.inflate(materialOutset);
+  }
+
+  GeometryBinding get _ownBinding {
+    assert(
+      _atlasToPlace == null,
+      "A draw of the glass's own geometry comes after its atlas is placed.",
     );
-    _setShapeAppearances(appearances);
-    if (usedShapeAppearances != _usesShapeAppearances ||
-        usedTintOnlyAppearance != _usesTintOnlyAppearance ||
-        (_usesShapeAppearances && appearanceValuesChanged)) {
-      // Appearance maps have their own output. Matte validity is decided by
-      // the encoded geometry snapshot, including visibility zero crossings.
-      _needsMaterialUpdate = true;
-    }
-    final materialBounds = boundingBox.inflate(_contourOutset);
-    effectPaintBounds = expandBoundsForShadows(materialBounds);
-    return materialBounds;
+    return _bindingOf(
+      switch (_geometry) {
+        null => AtlasGeometry.none,
+        AtlasGeometry(:final lease) when _appearances is OneAppearance =>
+          AtlasGeometry(lease.withoutLooks),
+        final geometry => geometry,
+      },
+      bounds: _bufferBounds,
+    );
   }
 
-  // Resource binding is separate from recording/painting children so a
-  // changed geometry frame can be prepared without invoking child paint.
-  void _bindGeometryShader(ui.Image geometryImage) {
-    syncCoordinateMapping();
-    final activeRenderShader = renderShader;
-    activeRenderShader
-      // Float index 133, after the shared uniforms: the matte scale and the
-      // texture size, then the two values that set the bevel.
-      ..setFloatUniforms(initialIndex: 133, (value) {
-        value.setFloats([
-          _matteScale.toDouble(),
-          _geometryTextureSize.width,
-          _geometryTextureSize.height,
-          0,
-          settings.effectiveRefractionHeight * devicePixelRatio,
-          settings.refractionFitsShape ? 1 : 0,
-        ]);
-      })
-      ..setFloatUniforms(initialIndex: 2, (value) {
-        value
-          ..setOffset(_geometryMatteBounds.topLeft * devicePixelRatio)
-          ..setSize(_geometryMatteBounds.size * devicePixelRatio);
-      })
-      ..setFloatUniforms(initialIndex: 34, (value) {
-        value.setOffset(_materialCenterInMatte * devicePixelRatio);
-      })
-      // Float index 57, after uBackdropBounds.
-      ..setFloatUniforms(initialIndex: 57, (value) {
-        final matteSize = _geometryMatteBounds.size * devicePixelRatio;
-        value.setFloats([
-          if (_geometryTextureSize.isEmpty) ...[
-            1,
-            1,
-          ] else ...[
-            matteSize.width / _geometryTextureSize.width,
-            matteSize.height / _geometryTextureSize.height,
-          ],
-          _materialTextureSize.width,
-          _materialTextureSize.height,
-        ]);
-      })
-      // Sampler 0 is the image-filter input. The engine replaces its texture
-      // with the backdrop but keeps the sampling set here, so any bound image
-      // selects bilinear or nearest backdrop sampling at no cost.
-      ..setImageSampler(
-        0,
-        geometryImage,
-        filterQuality: FilterQuality.low,
-      )
-      // Linear filtering: the shader relies on each read blending the four
-      // nearest texels of the low-res matte.
-      ..setImageSampler(1, geometryImage, filterQuality: FilterQuality.low);
-    if (_materialImage case final materialImage? when _usesShapeAppearances) {
-      if (_usesTintOnlyAppearance) {
-        activeRenderShader.setImageSampler(
-          2,
-          materialImage,
-          filterQuality: FilterQuality.low,
-        );
-      } else {
-        activeRenderShader
-          ..setImageSampler(2, materialImage)
-          ..setImageSampler(3, materialImage, filterQuality: FilterQuality.low);
-      }
-    }
-    if (!identical(activeRenderShader, _boundRenderShader) ||
-        !identical(geometryImage, _boundGeometryImage) ||
-        !identical(_materialImage, _boundMaterialImage) ||
-        _geometryMatteBounds != _boundMatteBounds) {
-      _boundRenderShader = activeRenderShader;
-      _boundGeometryImage = geometryImage;
-      _boundMaterialImage = _materialImage;
-      _boundMatteBounds = _geometryMatteBounds;
-      _shaderInputsChanged = true;
-    }
+  GeometryBinding _bindingOf(GlassGeometry geometry, {required Rect bounds}) {
+    final dpr = devicePixelRatio;
+    final alongX = _materialSize.width >= _materialSize.height;
+    final pull = settings.lens.drawnPull;
+    final aberration = settings.lens.drawnAberration;
+    final line =
+        (_materialSize.longestSide - _materialSize.shortestSide) / 2 * dpr;
+    return GeometryBinding(
+      source: geometry,
+      origin: bounds.topLeft * dpr,
+      size: bounds.size * dpr,
+      refractionHeight: settings.drawnRefractionHeight * dpr,
+      fitsShape: settings.refractionFitsShape,
+      materialCenter: _materialCenter * dpr,
+      edge: pull == 0 && aberration == 0
+          ? GeometryBinding.plainEdge
+          : (
+              pull: pull * dpr,
+              pullDepth: settings.lens.pullDepth * dpr,
+              // A square's line is a point, and either sign keeps it one.
+              line: alongX ? line : -line,
+              halfMinor: _materialSize.shortestSide / 2 * dpr,
+              aberration: aberration * dpr,
+              aberrationDepth: settings.lens.aberrationDepth * dpr,
+            ),
+    );
   }
-
-  FragmentShader? _boundRenderShader;
-  ui.Image? _boundGeometryImage;
-  ui.Image? _boundMaterialImage;
-  Rect? _boundMatteBounds;
 
   // MARK: Coordinate mapping
 
+  /// The transform from the layer's coordinates to those its final shader draws
+  /// in.
   Matrix4 get shaderCoordinateTransform => filterPassTransform(
     this,
-    seeding: compositionProbeSeeding,
+    insideOpacityPass: insideOpacityPass,
     devicePixelRatio: devicePixelRatio,
     translation: compositorTranslation,
-    passOrigin: _passPlan.globalOrigin,
   );
 
-  (double, double, double, double, double, double)? _coordinateMapping;
+  MatteMapping _backdropMapping = MatteMapping.none;
   Rect? _backdropBounds;
+  bool _mappingMoved = true;
+  Object? _mappingInputs;
 
   /// Layer-local rect the native filter captures backdrop for, or `null`
   /// when it is unbounded. Refraction mirrors samples that would leave it:
   /// outside the clip the filter input is transparent.
-  @protected
   Rect? get backdropSampleBounds {
     final clip = _filterClip;
     if (clip == null) return null;
     final translation = compositorTranslation;
-    // The backdrop the filter reads is the seeded pass, which holds nothing
-    // outside its rect.
-    final pass = _passPlan.frameLocalRect;
-    if (blurPassSigma <= 0) return pass == null ? clip : clip.intersect(pass);
+    // Unblurred, the filter input is the backdrop inside the filter's own
+    // clip. With a blur pass, Impeller re-rasterizes the blurred input into
+    // the filter's coverage, which every clip around the filter narrows: the
+    // retained clips between this layer and its shapes, and the clips above
+    // this layer up to its pass. The texture is transparent outside it.
+    if (!_blurs) return clip;
     var captured = clip.shift(translation);
-    if (pass != null) captured = captured.intersect(pass.shift(translation));
     final ancestorClips = [
       retainedClipBounds,
-      localPaintClipAbove(
-        this,
-        stopAt: (ancestor) => ancestor is RenderLiquidGlassCapture,
-      ),
+      localPaintClipAbove(this),
     ];
     for (final ancestorClip in ancestorClips) {
       if (ancestorClip != null) captured = captured.intersect(ancestorClip);
@@ -1213,180 +617,34 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     return captured.shift(-translation);
   }
 
-  /// The [backdropSampleBounds] last written to the shader.
-  @visibleForTesting
-  Rect? get debugBackdropSampleBounds => _backdropBounds;
-
-  @protected
-  bool syncCoordinateMapping() {
-    // The pass origin is part of the mapping, so it is placed first.
-    _syncBackdropPass();
-    final mapping = _currentCoordinateMapping();
+  bool _remap() {
+    // Scaled to nothing, it draws nothing: the last mapping holds.
+    final toGlass = Matrix4.tryInvert(shaderCoordinateTransform);
+    if (toGlass == null) return false;
     final backdropBounds = backdropSampleBounds;
-    final changed =
-        mapping != _coordinateMapping || backdropBounds != _backdropBounds;
-    _coordinateMapping = mapping;
-    _backdropBounds = backdropBounds;
-    if (changed) _shaderInputsChanged = true;
-    _writeCoordinateMapping(renderShader, mapping, backdropBounds);
-    return changed;
-  }
-
-  (double, double, double, double, double, double) _currentCoordinateMapping() {
-    final globalToMatte = Matrix4.inverted(shaderCoordinateTransform);
-    final origin = MatrixUtils.transformPoint(globalToMatte, Offset.zero);
-    final axisX = MatrixUtils.transformPoint(globalToMatte, const Offset(1, 0));
-    final axisY = MatrixUtils.transformPoint(globalToMatte, const Offset(0, 1));
-    return (
-      axisX.dx - origin.dx,
-      axisY.dx - origin.dx,
-      axisX.dy - origin.dy,
-      axisY.dy - origin.dy,
-      origin.dx * devicePixelRatio,
-      origin.dy * devicePixelRatio,
+    final mapping = MatteMapping.of(
+      toGlass,
+      devicePixelRatio: devicePixelRatio,
+      backdropBounds: backdropBounds,
     );
-  }
-
-  void _writeCoordinateMapping(
-    FragmentShader shader,
-    (double, double, double, double, double, double) mapping,
-    Rect? backdropBounds,
-  ) {
-    shader.setFloatUniforms(initialIndex: 46, (value) {
-      value.setFloats([
-        mapping.$1,
-        mapping.$2,
-        mapping.$3,
-        mapping.$4,
-        mapping.$5,
-        mapping.$6,
-      ]);
-    });
-    // Float index 53, after uBlurFade.
-    final matteBounds = backdropBounds ?? Rect.largest;
-    shader.setFloatUniforms(initialIndex: 53, (value) {
-      value.setFloats([
-        matteBounds.left * devicePixelRatio,
-        matteBounds.top * devicePixelRatio,
-        matteBounds.right * devicePixelRatio,
-        matteBounds.bottom * devicePixelRatio,
-      ]);
-    });
+    final changed = mapping != _backdropMapping;
+    _backdropMapping = mapping;
+    _backdropBounds = backdropBounds;
+    return changed;
   }
 
   // MARK: Native filter
 
-  final _shaderHandle = LayerHandle<BackdropFilterLayer>();
-  final _clipRectLayerHandle = LayerHandle<ClipRectLayer>();
+  final _rig = BackdropRig();
 
-  // The pass the filter renders in. It is always the parent of the clip, and
-  // starts a pass at the same origin whether it is seeded or reads the
-  // backdrop itself, so the coordinate mapping never depends on that choice.
-  final _passHandle = LayerHandle<SeededBackdropPassLayer>();
-  BackdropPassPlan _passPlan = BackdropPassPlan.unsupported;
-
-  // The clip around the filter in the coordinates of the layer holding the
-  // pass; the area the filter can change.
-  Rect? _innerClipLayerRect;
-
+  /// The backdrop filter layer it last drew through.
   @visibleForTesting
-  SeededBackdropPassLayer? get debugBackdropPassLayer => _passHandle.layer;
+  BackdropFilterLayer? get debugBackdropFilterLayer => _rig.filterLayer;
 
+  /// The layer-local clip of the native glass filter, without the exterior
+  /// shadows.
   @visibleForTesting
-  BackdropPassPlan get debugBackdropPassPlan => _passPlan;
-
-  /// How far the blur reads past the filter's clip: three sigma plus one
-  /// logical pixel, or nothing without a blur.
-  double get _passReach {
-    final sigma = _frostSigmaForCurrentShapes();
-    return sigma > 0 ? sigma * 3 + 1 : 0;
-  }
-
-  // Plans the pass and hands it to the pass layer as a request. Whether the
-  // pass is in effect is the layer's decision, made when the scene is
-  // prepared (see SeededBackdropPassLayer), so the plan that shaders map
-  // coordinates by is the requested one only while the layer says so.
-  void _syncBackdropPass() {
-    final pass = _passHandle.layer;
-    final inner = _innerClipLayerRect;
-    final plan = pass == null || drawableEmpty || inner == null
-        ? BackdropPassPlan.unsupported
-        : planBackdropPass(inner, _filterPaintOffset, _passReach);
-    // The shader writes transparent outside the material, and the filter
-    // composites source-over, so only the material can change pixels.
-    final material = _filterMaterialBounds?.shift(_filterPaintOffset);
-    pass?.apply(plan, material?.intersect(inner ?? material) ?? inner);
-    _passPlan = pass != null && pass.passRect != null
-        ? plan
-        : BackdropPassPlan.unsupported;
-    _syncChildClip();
-  }
-
-  Rect? _silhouetteRect;
-  Path? _silhouettePath;
-
-  /// Pins the clip around the filter to the pass while the pass is in effect.
-  ///
-  /// The filter's saveLayer takes the size of its clip, Impeller crops it at
-  /// the screen edge, and it reuses an offscreen target only at exactly the
-  /// same size. The clip is bucketed in layer-local coordinates, so for a
-  /// glass that grows from a screen edge the cropped size changes nearly every
-  /// frame and every change allocates and frees a target. The pass rect is
-  /// bucketed on a global grid and already cut to the screen, so the filter
-  /// paints the whole of it and the pass clears everything outside the
-  /// original clip ([SeededBackdropPassLayer.silhouette]), which keeps the
-  /// output exactly what the smaller clip produced. Without a pass, the clip
-  /// is the bucketed material bounds, as before.
-  ///
-  /// Nothing the shader reads depends on the clip's size:
-  /// [backdropSampleBounds] is derived from the bucketed bounds, not from this
-  /// layer, and the coordinate mapping depends only on the pass origin.
-  void _syncChildClip() {
-    final clip = _clipRectLayerHandle.layer;
-    final inner = _innerClipLayerRect;
-    if (clip == null || inner == null) return;
-    final pass = _passHandle.layer;
-    final rect = pass?.passRect;
-    if (pass == null || rect == null) {
-      pass?.silhouette = null;
-      if (clip.clipRect != inner) clip.clipRect = inner;
-      return;
-    }
-    if (_silhouetteRect != inner || _silhouettePath == null) {
-      _silhouetteRect = inner;
-      _silhouettePath = Path()..addRect(inner);
-    }
-    pass.silhouette = _silhouettePath;
-    if (clip.clipRect != rect) clip.clipRect = rect;
-  }
-
-  // The pass layer switched between seeding and painting without a pass while
-  // the scene was being prepared: map coordinates for the one that
-  // will be built, before the filter is added to the scene.
-  void _onPassActiveChanged() {
-    if (attached) _resyncMappingIntoFilter();
-  }
-
-  // Re-syncs the coordinate mapping into the retained filter, or repaints
-  // when its inputs cannot be reused.
-  void _resyncMappingIntoFilter() {
-    if (!syncCoordinateMapping()) return;
-    if (!drawableEmpty && hasReusableGeometry && _shaderHandle.layer != null) {
-      _bindFilter(_shaderHandle.layer!);
-    } else {
-      markNeedsPaint();
-    }
-  }
-
-  @visibleForTesting
-  BackdropFilterLayer? get debugBackdropFilterLayer => _shaderHandle.layer;
-
-  /// The most recent layer-local clip used by the native glass filter.
-  ///
-  /// This intentionally excludes exterior-shadow support, which is painted in
-  /// a separate canvas layer before the clipped filter pass.
-  @visibleForTesting
-  Rect? debugFilterBounds;
+  Rect? get debugFilterBounds => _filterClip;
   Rect? _filterMaterialBounds;
   Offset _filterPaintOffset = Offset.zero;
 
@@ -1396,104 +654,52 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     final bounds = _filterMaterialBounds;
     if (bounds == null) return null;
     final translation = compositorTranslation;
-    return bounds
-        .shift(translation)
-        .expandToPixelBuckets(devicePixelRatio)
-        .shift(-translation);
+    return ViewPixels(
+      devicePixelRatio,
+    ).bucket(bounds.shift(translation)).shift(-translation);
   }
 
-  // Unblurred, the filter input is the backdrop inside the filter's own clip.
-  // With a blur pass, Impeller re-rasterizes the blurred input into the
-  // filter's coverage, which every clip around the filter narrows: the
-  // retained clips between this layer and its shapes, and the clips above
-  // this layer up to its pass. The texture is transparent outside it.
-  ImageFilter? _cachedFilter;
-  ImageFilter? _cachedShaderFilter;
-  double? _filterFrostSigma;
+  GlassDraw get _backdropDraw => _backdropDrawOver(_ownBinding);
 
-  // Hands the filter to its layer. A seeded pass may take the blur over and
-  // keep only the shader (see SeededBackdropPassLayer.bindFilter): the shader
-  // inputs it sees are the same either way, because the blurred pass is what
-  // the filter would have produced, so uBlurFade and the sample bounds stay
-  // those of a blurred filter.
-  void _bindFilter(BackdropFilterLayer layer) {
-    final full = _updateShaderFilter();
-    layer.filter = full;
-    final sigma = _filterFrostSigma ?? 0;
-    final pass = _passHandle.layer;
-    if (pass != null) {
-      pass.bindFilter(
-        layer,
-        backdropKey,
-        full: full,
-        blur: sigma > 0
-            ? PassBlur(
-                sigma: sigma,
-                tileMode: _blurTileMode,
-                withoutBlur: _cachedShaderFilter!,
-              )
-            : null,
-      );
-    } else {
-      layer.backdropKey = backdropKey;
-    }
+  GlassDraw _backdropDrawOver(GeometryBinding binding) =>
+      drawOver(binding, mapping: _backdropMapping);
+
+  (GlassDraw, double, ImageFilter)? _backdropFilter;
+
+  void _bindFilter() {
+    _placeAtlas();
+    _rig.bindFilter(_backdropFilterNow());
+    // Glass that no plan groups shares its own group's backdrop.
+    if (!plannerReadsCopies) _rig.shareBackdrop(_backdropGroup);
   }
 
-  // What the frost blur reads past the backdrop's edge; a seeded pass blurs
-  // with the same.
-  static const _blurTileMode = TileMode.mirror;
-
-  ImageFilter _updateShaderFilter() {
-    final inputsChanged = takeShaderInputsChanged();
-    final frostSigma = _frostSigmaForCurrentShapes();
-    if (_cachedFilter != null &&
-        !inputsChanged &&
-        frostSigma == _filterFrostSigma) {
-      return _cachedFilter!;
+  ImageFilter _backdropFilterNow() {
+    final draw = _backdropDraw;
+    final sigma = _blurSigmaForCurrentShapes();
+    if (_backdropFilter case (final held, final heldSigma, final filter)
+        when heldSigma == sigma && held == draw) {
+      return filter;
     }
-    final shader = ImageFilter.shader(renderShader);
-    final filter = frostSigma > 0
-        ? ImageFilter.compose(
-            inner: ImageFilter.blur(
-              tileMode: _blurTileMode,
-              sigmaX: frostSigma,
-              sigmaY: frostSigma,
-            ),
-            outer: shader,
-          )
-        : shader;
-    _cachedFilter = filter;
-    _cachedShaderFilter = shader;
-    _filterFrostSigma = frostSigma;
+    final filter = glassBackdropFilter(_shading.filter(draw), sigma);
+    _backdropFilter = (draw, sigma, filter);
     return filter;
   }
 
-  // Both painting and retained geometry updates need the same native filter
-  // bounds. This only updates existing handles; it never paints children.
+  void _dropFilterCache() => _backdropFilter = null;
+
+  // Shared by paint and the retained geometry refresh; it never paints
+  // children.
   Rect _syncMaterialFilter(Rect materialBounds, Offset offset) {
-    final filterBounds = materialBounds.expandToPixelBuckets(devicePixelRatio);
     _filterMaterialBounds = materialBounds;
     _filterPaintOffset = offset;
-    debugFilterBounds = filterBounds;
-    _innerClipLayerRect = filterBounds.shift(offset);
+    final filterBounds = _filterClip!;
+    _rig.clipTo(filterBounds.shift(offset));
     if (drawableEmpty) {
-      _shaderHandle.layer?.remove();
-      _shaderHandle.layer = null;
-      _cachedFilter = null;
-      _cachedShaderFilter = null;
-      _syncBackdropPass();
+      _rig.releaseFilter();
+      _dropFilterCache();
     } else {
-      syncCoordinateMapping();
-      final shader = _shaderHandle.layer ??= BackdropFilterLayer();
-      // A filter inside a seeded pass reads that pass, not the backdrop the
-      // key names: sharing it would hand every glass the first one's pass.
-      _bindFilter(shader);
-      if (_clipRectLayerHandle.layer case final clip?) {
-        if (!identical(shader.parent, clip)) {
-          shader.remove();
-          clip.append(shader);
-        }
-      }
+      _remap();
+      if (_bindsBackdropFilter) _bindFilter();
     }
     return filterBounds;
   }
@@ -1504,477 +710,343 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     Rect materialBounds,
   ) {
     if (!attached) return;
-    // The engine snapshots this shader's uniforms into the native image
-    // filter at creation, so the composed filter can only be reused while
-    // every snapshotted input is unchanged. Repaints with identical shader
-    // inputs (for example a static layer invalidated by foreground content)
-    // skip all Dart and native filter allocation.
-    final SeededBackdropPassLayer? pass;
-    if (seedsBackdrop && _passReach > 0) {
-      pass = _passHandle.layer ??= SeededBackdropPassLayer()
-        ..onActiveChanged = _onPassActiveChanged;
-    } else {
-      // Exactly the painting there was before seeds existed.
-      pass = null;
-      if (_passHandle.layer != null) {
-        _passHandle.layer = null;
-        _passPlan = BackdropPassPlan.unsupported;
-      }
+    if (_drawsOverSolid) {
+      _placeShadows(under: false);
+      _paintOverSolid(context, offset, materialBounds);
+      return;
     }
     final filterBounds = _syncMaterialFilter(materialBounds, offset);
-    final shaderLayer = _shaderHandle.layer;
-    assert(() {
-      if (!drawableEmpty && shaderLayer != null) {
-        debugRegisterBackdropCapture(this, backdropKey);
-      }
-      return true;
-    }(), 'Count independent backdrop captures in debug builds.');
+    final copies = readsInSlot && !drawableEmpty;
+    if (!copies) _placeShadows(under: false);
 
-    void paintClipped(PaintingContext context, Offset offset) {
-      _clipRectLayerHandle.layer = context.pushClipRect(
-        needsCompositing,
+    void paintBackdrop(PaintingContext context, Offset offset) {
+      _rig.paintBackdrop(
+        context,
         offset,
-        filterBounds,
-        (context, offset) {
-          if (drawableEmpty) return;
-          context.pushLayer(shaderLayer!, (context, offset) {}, offset);
-        },
-        oldLayer: _clipRectLayerHandle.layer,
+        bounds: filterBounds,
+        drawsFilter: !drawableEmpty,
       );
-      _syncChildClip();
     }
 
-    if (pass == null) {
-      paintClipped(context, offset);
-    } else {
-      context.pushLayer(pass, paintClipped, offset);
-    }
+    _rig.paintBackdropRead(
+      context,
+      offset,
+      slotFor: copies ? layer : null,
+      backdrop: paintBackdrop,
+    );
   }
 
-  /// Drops native backdrop-filter state while this sample is idle.
+  // Over a solid backdrop the glass is a rect painted with the final shader.
+  // A paint's fragment coordinates are the logical canvas coordinates it is
+  // recorded in: the layer's own shifted by [offset]. The matte is the
+  // layer's own coordinates in device pixels, so neither the pass nor any
+  // ancestor transform enters the mapping.
+  void _paintOverSolid(
+    PaintingContext context,
+    Offset offset,
+    Rect materialBounds,
+  ) {
+    _releaseCompositorFilter();
+    _filterMaterialBounds = materialBounds;
+    _filterPaintOffset = offset;
+    if (drawableEmpty) return;
+    final filterBounds = _filterClip!;
+    final dpr = devicePixelRatio;
+    final color = _solidBackdrop!.withValues(
+      colorSpace: ColorSpace.extendedSRGB,
+    );
+    _placeAtlas();
+    final backdrop = _backdropDraw;
+    _shading.paintRect(
+      context.canvas,
+      filterBounds.shift(offset),
+      backdrop.copyWith(
+        mapping: MatteMapping((
+          dpr,
+          0,
+          0,
+          dpr,
+          -offset.dx * dpr,
+          -offset.dy * dpr,
+        ), backdrop.mapping.backdropBounds),
+        reading: SolidReading(
+          color,
+          Size(
+            max(filterBounds.width * dpr, 1),
+            max(filterBounds.height * dpr, 1),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Drops the native backdrop filter and its clip.
   void _releaseCompositorFilter() {
-    _shaderHandle.layer = null;
-    _clipRectLayerHandle.layer = null;
-    _passHandle.layer = null;
-    _passPlan = BackdropPassPlan.unsupported;
-    _innerClipLayerRect = null;
-    _silhouetteRect = null;
-    _silhouettePath = null;
-    _cachedFilter = null;
-    _cachedShaderFilter = null;
+    _rig.clear();
+    _dropFilterCache();
   }
 
   // MARK: Compositing
 
   @override
   void onTransformChanged() {
-    // Synchronize the frame's mapping after retained translation is resolved.
-    if (!hasReusableGeometry && !hasReusableIdleContents) markNeedsPaint();
+    _mappingMoved = true;
+    // Retained geometry follows the move in onPreparing.
+    if (repaintsOnMove) GlassFrames.repaint(this);
   }
 
+  // Glass with nothing to reuse repaints.
   @override
-  void onCompositing() {
-    if (!attached) return;
-    runCompositorPoll();
+  bool get repaintsOnMove => !hasReusableGeometry && !hasReusableIdleContents;
+
+  @override
+  void onPreparing() => runCompositorPoll();
+
+  // Nothing around it changed: what it read of its place holds.
+  @override
+  void onResting() {}
+
+  // A pass that changes size counts the frames it holds still in the poll. A
+  // shape under the glass's own repaint boundary changes nothing around it.
+  // Hidden glass paints nothing that clears either mark, and has nothing a
+  // poll could move.
+  @override
+  bool get mayRest => frameState == GlassFrameState.idle || !_geometryStale;
+
+  // Glass over its copy paints its silhouettes opaquely over the slot, so
+  // its shadows lie under it in the slot, whole, rather than over it cut
+  // outside the silhouettes: the cut is a stencil clip of the shadow
+  // groups' bounds, the dearest part of drawing them. The copy is taken
+  // under the glass's own layer, so it never holds them.
+  void _placeShadows({required bool under}) {
+    if (under == shadowsUnderGlass) return;
+    shadowsUnderGlass = under;
+    if (glassShadowPicture != null) recordGlassShadows(retainedPaintOffset);
   }
 
   @override
   void onCompositorTranslated(Offset translation) {
+    // Nothing to map: a shape that appears repaints.
+    if (frameShapes.geometries.isEmpty) return;
+    // Glass with no filter or copy to draw reads no mapping: paint maps what it
+    // draws.
+    if (drawableEmpty || (!_rig.hasSlot && _rig.filterLayer == null)) {
+      _mappingMoved = true;
+      return;
+    }
+    // Chrome over a scroll keeps all of it, frame after frame. Glass that moved
+    // maps whatever the rest holds, so it asks for none of it.
+    final inputs = _mappingMoved
+        ? null
+        : (
+            translation,
+            _filterMaterialBounds,
+            _filterPaintOffset,
+            insideOpacityPass,
+            _blurSigmaForCurrentShapes(),
+            devicePixelRatio,
+            retainedClipBounds,
+            localPaintClipAbove(this),
+          );
+    if (inputs != null && inputs == _mappingInputs) return;
+    _mappingMoved = false;
+    _mappingInputs = inputs;
     final clip = _filterClip;
-    if (clip != null && _clipRectLayerHandle.layer != null) {
-      _innerClipLayerRect = clip.shift(_filterPaintOffset);
-      _syncChildClip();
+    if (clip != null && _rig.hasClip) {
+      _rig.clipTo(clip.shift(_filterPaintOffset));
     }
-    // Also moves the pass, whose placement depends on where the glass is now.
-    final remapped = syncCoordinateMapping();
-    if (remapped && !drawableEmpty && hasReusableGeometry) {
-      if (_shaderHandle.layer case final layer?) _bindFilter(layer);
-    }
+    final remapped = _remap();
+    if (remapped && _rebindsBackdropFilter) _bindFilter();
   }
 
   @override
-  void onCompositorTranslationMissed(
-    ({bool needsRepaint, Offset? translation}) motion,
-  ) {
-    // A pass-origin change — the probe enabling, or a capture's clip moving
-    // with paint-only changes inside it — moves no tracked transform, so the
-    // translation poll misses it.
-    _resyncMappingIntoFilter();
-    if (motion.needsRepaint &&
-        (_shaderHandle.layer != null || drawableEmpty) &&
-        _clipRectLayerHandle.layer != null &&
-        refreshRetainedGeometry((shapes, bounds, offset) {
-          _syncMaterialFilter(bounds, offset);
-        })) {
-      return;
-    }
-    if (motion.needsRepaint) markNeedsPaint();
+  void onCompositorTranslationMissed() {
+    // A pass-origin change (the opacity seed turning on, or an ancestor clip
+    // moving with paint-only changes inside it) moves no tracked transform,
+    // so the translation poll misses it. Where the filter cannot be rebound,
+    // the retained refresh re-syncs it or the glass repaints.
+    final remapped = _remap();
+    if (remapped && _rebindsBackdropFilter) _bindFilter();
+    if (_refreshRetainedGeometry()) return;
+    // A frame late: the view's GlassFrames asked [paintsLate] before paint, and
+    // marked this glass when it would come here. What it could not see
+    // reaches here: a shape under a follower whose leader moved this frame,
+    // as the leader's offset exists only after paint.
+    GlassFrames.repaint(this);
   }
 
+  // The poll after paint would miss and the refresh could not take it: a
+  // mark now paints the glass in this frame.
+  @override
+  bool paintsLate() => compositorPollMisses && !_refreshTakesFrame;
+
+  // The atlas texel for texel at the geometry buffer's corner.
   void _debugPaintGeometry(PaintingContext context, Offset offset) {
-    if (_geometryImage case final geometryImage?) {
-      final bounds = _geometryMatteBounds;
+    if (debugPageImage case final atlas?) {
       context.canvas
         ..save()
         ..translate(
-          bounds.left,
-          bounds.top,
+          offset.dx + _bufferBounds.left,
+          offset.dy + _bufferBounds.top,
         )
         ..scale(1 / devicePixelRatio)
-        ..drawImageRect(
-          geometryImage,
-          Offset.zero & bounds.size * devicePixelRatio / _matteScale.toDouble(),
-          (offset * devicePixelRatio) & bounds.size * devicePixelRatio,
-          Paint()..blendMode = BlendMode.src,
-        )
+        ..drawImage(atlas, Offset.zero, Paint()..blendMode = BlendMode.src)
         ..restore();
     }
   }
 
   @override
   void dispose() {
-    _shaderHandle.layer = null;
-    _clipRectLayerHandle.layer = null;
-    _passHandle.layer = null;
-    _cachedFilter = null;
-    _cachedShaderFilter = null;
-    _clearGeometryImage();
-    _gpuGeometryRenderer = null;
+    _rig.clear();
+    _clearGeometry();
+    _gpuGeometryRenderer.dispose();
+    for (final shader in finalShaders) {
+      shader.dispose();
+    }
     super.dispose();
   }
 
   // MARK: Geometry
 
-  @protected
+  /// Whether its geometry changed since it last drew it.
   bool needsGeometryUpdate = true;
 
-  final List<double> _shapeData = [];
-  final List<double> _rseData = [];
-  final List<double> _boundsData = [];
-  static final Matrix4 _identity = Matrix4.identity();
+  final _drift = TilingDrift();
 
   @override
-  double get materialOutset => _contourOutset;
+  double get materialOutset => _need.contourOutset;
 
-  double get _contourOutset {
-    if (settings.contourWidth <= 0) return 0;
-    return max(
-      0.5 / devicePixelRatio,
-      settings.contourWidth + 1.0 / devicePixelRatio,
-    );
-  }
-
-  /// How far outside the material the composed filter reads the backdrop:
-  /// the blur kernel (3 sigma), the peak edge displacement including its
-  /// dispersion, and, with [LiquidGlassSettings.backdropShrink], the extra
-  /// content revealed on the face. A `LiquidGlassCapture` or a seeded pass
-  /// must contain this reach or the filter samples its own edge.
-  double backdropSamplingReach(Rect material) {
-    final frostSigma = _frostSigmaForCurrentShapes();
-    final blur = frostSigma > 0 ? frostSigma * 3 + 1 / devicePixelRatio : 0.0;
-    final displacement =
-        settings.effectiveDisplacementScale *
-        (1 + settings.dispersion.abs() * 0.5);
-    final scale = 1 - settings.effectiveBackdropShrink;
-    final revealed = (1 / scale - 1) * max(material.width, material.height) / 2;
-    return blur + displacement + revealed;
-  }
-
-  @override
-  double effectSamplingReach(Rect material) => backdropSamplingReach(material);
-
-  /// Half-extents along the matte axes of a shape with local half-size
-  /// [halfSize] mapped by the affine basis ([axisX], [axisY]). The geometry
-  /// shader culls with these boxes instead of mapping every pixel into each
-  /// shape's local space. Ellipses and rounded rectangles are exact;
-  /// continuous corners extend further into the corner than a circular arc of
-  /// the same radius, so they use their box.
-  static Size _matteHalfExtents(
-    RawShapeType type,
-    Size halfSize,
-    double cornerRadius,
-    Offset axisX,
-    Offset axisY,
+  ({GlassGeometry geometry, Rect bufferBounds}) _buildGeometry(
+    List<FrameShape> drawn,
+    Rect bounds,
   ) {
-    double extent(double x, double y) {
-      switch (type) {
-        case RawShapeType.ellipse:
-          return sqrt(
-            pow(x * halfSize.width, 2) + pow(y * halfSize.height, 2),
-          );
-        case RawShapeType.roundedRectangle:
-          final radius = min(cornerRadius, halfSize.shortestSide);
-          return x.abs() * (halfSize.width - radius) +
-              y.abs() * (halfSize.height - radius) +
-              radius * sqrt(x * x + y * y);
-        case RawShapeType.squircle:
-          return x.abs() * halfSize.width + y.abs() * halfSize.height;
-      }
-    }
-
-    return Size(extent(axisX.dx, axisY.dx), extent(axisX.dy, axisY.dy));
-  }
-
-  // The encoder's drawable-shape decision. Called only while preparing
-  // geometry, never during retained compositing sync.
-  ({Offset axisX, Offset axisY, double determinant})? _matteShapeBasis(
-    Matrix4 geometryToLayer,
-    Matrix4 shapeToGeometry,
-  ) {
-    Offset toMatte(Offset point) => MatrixUtils.transformPoint(
-      geometryToLayer,
-      MatrixUtils.transformPoint(shapeToGeometry, point),
-    );
-    final origin = toMatte(Offset.zero);
-    final axisX = toMatte(const Offset(1, 0)) - origin;
-    final axisY = toMatte(const Offset(0, 1)) - origin;
-    final determinant = axisX.dx * axisY.dy - axisY.dx * axisX.dy;
-    if (determinant.abs() < 1e-8) return null;
-    return (axisX: axisX, axisY: axisY, determinant: determinant);
-  }
-
-  _GpuGeometryFrame _buildGpuGeometryImage(
-    List<(RenderLiquidGlassGeometry, GeometryCache, Matrix4)> geometries,
-    Rect bounds, {
-    bool writeMatte = true,
-  }) {
     final renderer = _gpuGeometryRenderer;
-    if (renderer == null) {
-      throw StateError(
-        'Flutter GPU is required for LiquidGlass. Enable it in the platform '
-        'manifest or with --enable-flutter-gpu.',
-      );
+    final dpr = devicePixelRatio;
+    final need = _encodedNeed = _need;
+    final aaPadding = need.room;
+    // The geometry buffer is in this layer's local coordinates. Ancestor
+    // transforms are applied once by the compositor; baking them in would
+    // apply scale and rotation twice.
+    final paddedBounds = ViewPixels(dpr).bufferOf(bounds, aaPadding);
+    if (paddedBounds.isEmpty) {
+      throw StateError('Cannot render empty liquid-glass geometry.');
     }
 
-    try {
-      // Centered SDF antialiasing needs half a physical pixel outside the
-      // mathematical shape. Keep that margin in the persistent geometry
-      // texture so the positive side of the fade is not clipped at the matte
-      // edge.
-      final aaPadding = max(0.5 / devicePixelRatio, _contourOutset);
-      // The matte is in this layer's local coordinates. Ancestor transforms
-      // are applied once by the compositor; baking them in would apply scale
-      // and rotation twice.
-      // Reused mattes may have moved by a fractional physical pixel. Keep
-      // their raster phase and bucket-sized extent: snapping again would
-      // register the new material map against an origin its matte never used.
-      final boundsInMatteSpace = writeMatte
-          ? bounds.inflate(aaPadding).snapToPixels(devicePixelRatio)
-          : _geometryMatteBounds;
-      final materialCenter = writeMatte
-          ? bounds.center
-          : _materialCenterInMatte;
-
-      final physicalSize = boundsInMatteSpace.size * devicePixelRatio;
-      final textureWidth = writeMatte
-          ? physicalSize.width.ceil()
-          : physicalSize.width.round();
-      final textureHeight = writeMatte
-          ? physicalSize.height.ceil()
-          : physicalSize.height.round();
-
-      if (textureWidth <= 0 || textureHeight <= 0) {
-        throw StateError('Cannot render empty liquid-glass geometry.');
-      }
-
-      // Gather shapes in cache order. A negative blend marker starts a new
-      // group; this preserves smooth unions within a group without blending
-      // unrelated standalone glass widgets together.
-      _shapeData.clear();
-      _rseData.clear();
-      _boundsData.clear();
-      final appearances = <LiquidGlassAppearance>[];
-      var numShapes = 0;
-
-      for (final (_, geometry, geometryToLayer) in geometries) {
-        var firstInGroup = true;
-        for (final shape in geometry.shapes) {
-          if (numShapes >= LiquidGlassBlendGroup.maxShapesPerLayer) {
-            _debugWarnShapeLimitExceeded();
-            break;
-          }
-
-          final shapeToGeometry = shape.shapeToGeometry ?? _identity;
-          final basis = _matteShapeBasis(geometryToLayer, shapeToGeometry);
-          if (basis == null) continue;
-          final (:axisX, :axisY, :determinant) = basis;
-
-          // Inverse 2D affine basis maps matte-space physical pixels back to
-          // the shape's own physical-pixel coordinate system.
-          final inverse00 = axisY.dy / determinant;
-          final inverse01 = -axisY.dx / determinant;
-          final inverse10 = -axisX.dy / determinant;
-          final inverse11 = axisX.dx / determinant;
-
-          // The minimum singular value conservatively converts local SDF
-          // distances back to screen pixels under non-uniform scaling.
-          final trace =
-              axisX.dx * axisX.dx +
-              axisX.dy * axisX.dy +
-              axisY.dx * axisY.dx +
-              axisY.dy * axisY.dy;
-          final discriminant = max(
-            0,
-            trace * trace - 4 * determinant * determinant,
-          );
-          final distanceScale = sqrt(
-            max(0.0, (trace - sqrt(discriminant)) * 0.5),
-          );
-
-          final centerInGeometry = MatrixUtils.transformPoint(
-            shapeToGeometry,
-            Offset(
-              shape.renderObject.size.width / 2,
-              shape.renderObject.size.height / 2,
-            ),
-          );
-          final centerInLayer = MatrixUtils.transformPoint(
-            geometryToLayer,
-            centerInGeometry,
-          );
-          final centerInMatte = centerInLayer;
-
-          // The inverse affine basis above already maps matte coordinates back
-          // into the shape's local coordinate system. Using the transformed
-          // AABB here would apply scale a second time (and turn rotations into
-          // oversized primitives), which is especially visible for stretched
-          // shapes in a blend group.
-          final size = shape.renderObject.size;
-          final rseParameters = roundedSuperellipseParameters(
-            size,
-            shape.rawCornerRadius,
-            scale: devicePixelRatio,
-          );
-          // The geometry shader tests each cap's angular span as
-          // 1 - cos(span); FakeGlass reads the spans themselves.
-          rseParameters[2] = 1.0 - cos(rseParameters[2]);
-          rseParameters[3] = 1.0 - cos(rseParameters[3]);
-          _rseData.addAll(rseParameters);
-          final center = centerInMatte * devicePixelRatio;
-          final halfExtents = _matteHalfExtents(
-            shape.rawShapeType,
-            size * devicePixelRatio / 2,
-            shape.rawCornerRadius * devicePixelRatio,
-            axisX,
-            axisY,
-          );
-          _boundsData
-            ..add(center.dx - halfExtents.width)
-            ..add(center.dy - halfExtents.height)
-            ..add(center.dx + halfExtents.width)
-            ..add(center.dy + halfExtents.height);
-          final blendMarker = firstInGroup
-              ? -(geometry.blend * devicePixelRatio + 1)
-              : geometry.blend * devicePixelRatio;
-
-          _shapeData
-            // vec4 0: primitive parameters.
-            ..add(
-              shape.appearance.visibility <= 0
-                  ? 0
-                  : shape.rawShapeType.shaderIndex,
-            )
-            ..add(size.width * devicePixelRatio)
-            ..add(size.height * devicePixelRatio)
-            ..add(shape.rawCornerRadius * devicePixelRatio)
-            // vec4 1: inverse affine basis.
-            ..add(inverse00)
-            ..add(inverse01)
-            ..add(inverse10)
-            ..add(inverse11)
-            // vec4 2: transformed center, distance scale, group marker.
-            ..add(centerInMatte.dx * devicePixelRatio)
-            ..add(centerInMatte.dy * devicePixelRatio)
-            ..add(distanceScale)
-            ..add(blendMarker);
-          appearances.add(shape.appearance);
-          numShapes++;
-          firstInGroup = false;
-        }
-      }
-
-      if (numShapes == 0) {
-        throw StateError('No invertible liquid-glass shapes to render.');
-      }
-      final (usesShapeAppearances, usesTintOnlyAppearance, _) =
-          _classifyShapeAppearances(appearances, defaultAppearance);
-
-      final result = renderer.render(
-        writeMatte: writeMatte,
-        width: textureWidth,
-        height: textureHeight,
-        shapeData: _shapeData,
-        rseData: _rseData,
-        boundsData: _boundsData,
-        numShapes: numShapes,
-        refractionHeight: settings.effectiveRefractionHeight * devicePixelRatio,
-        refractionAmount: settings.effectiveRefractionAmount * devicePixelRatio,
-        edgeDistanceRange:
-            settings.effectiveEdgeDistanceRange * devicePixelRatio,
-        refractionFitsShape: settings.refractionFitsShape,
-        contourExtent: aaPadding * devicePixelRatio,
-        writeMaterials: usesShapeAppearances,
-        writeTintOnly: usesTintOnlyAppearance,
-        appearanceData: usesShapeAppearances
-            ? _appearanceLookupData(appearances)
-            : const <double>[],
-        offsetX: boundsInMatteSpace.left * devicePixelRatio,
-        offsetY: boundsInMatteSpace.top * devicePixelRatio,
-        matteScale: _matteScale,
-      );
-      _needsMaterialUpdate = false;
+    var shapes = ShapeSet.encode(
+      drawn,
+      devicePixelRatio: dpr,
+      turnsToCenter: need.leans,
+    );
+    if (shapes.count == 0) {
+      throw StateError('No invertible liquid-glass shapes to render.');
+    }
+    // A field takes its looks from one draw of shapes.
+    if (_appearances is! OneAppearance && field != null) {
+      final (drawn, dropped) = Tiling.oneDraw(shapes);
+      if (dropped > 0) _debugWarnShapeLimitExceeded();
+      shapes = drawn;
+    }
+    final looks = switch (_appearances) {
+      OneAppearance() => null,
+      final differing => shapeLooks(
+        shapes.appearances,
+        colorModels: colorModelSlots(differing.all, defaultWornByNone),
+        tintOnly: differing is TintedAppearances,
+      ),
+    };
+    final census = ShapeCensus(
+      shapes: shapes.count,
+      field: field != null,
+      looks: looks != null,
+      leans: shapes.leans,
+    );
+    renderer.releaseAtlas();
+    if (geometryKindOf([census]) is ComputedShape) {
+      _atlasToPlace = null;
+      _drift.reset();
       return (
-        image: result.image,
-        materialImage: renderer.materialImage,
-        materialCenter: materialCenter,
-        textureSize: Size(
-          result.textureWidth.toDouble(),
-          result.textureHeight.toDouble(),
+        geometry: ComputedGeometry(
+          ShapeSet.join([(shapes, -paddedBounds.topLeft * dpr)]),
         ),
-        materialTextureSize: switch (renderer.materialImage) {
-          final image? => Size(image.width.toDouble(), image.height.toDouble()),
-          null => const Size(1, 1),
-        },
-        appearances: appearances,
-        matteBounds: writeMatte
-            ? Rect.fromLTWH(
-                boundsInMatteSpace.left,
-                boundsInMatteSpace.top,
-                result.width / devicePixelRatio,
-                result.height / devicePixelRatio,
-              )
-            : _geometryMatteBounds,
+        bufferBounds: ViewPixels(dpr).wholeSized(paddedBounds),
       );
-    } catch (e) {
-      throw StateError('Flutter GPU geometry render failed: $e');
     }
+    // Shapes that drift keep the tiling of an earlier frame while each stays
+    // within its slack, in that frame's buffer: only the pass runs again.
+    final tiling = _drift.advance(
+      shapes,
+      bounds: bounds,
+      padding: aaPadding,
+      devicePixelRatio: dpr,
+      field: field,
+      reach: need.reach,
+      looks: looks,
+    );
+    _atlasToPlace = tiling;
+    if (tiling.droppedShapes > 0) _debugWarnShapeLimitExceeded();
+    return (
+      geometry: AtlasGeometry.none,
+      bufferBounds: ViewPixels(dpr).wholeSized(_drift.bounds),
+    );
   }
 }
 
-// Images here borrow the renderer's handles. A retained temporary frame must
-// clone both images before another render can dispose those borrowed handles.
-typedef _GpuGeometryFrame = ({
-  Size textureSize,
-  Size materialTextureSize,
-  ui.Image image,
-  ui.Image? materialImage,
-  Rect matteBounds,
-  Offset materialCenter,
-  List<LiquidGlassAppearance> appearances,
-});
+/// What a [RenderLiquidGlassLayer] drew, for the package's tests.
+extension RenderLiquidGlassLayerDebug on RenderLiquidGlassLayer {
+  /// What the backdrop filter draws, its atlas placed if no draw placed it.
+  GlassDraw get debugBackdropDraw {
+    _placeAtlas();
+    return _backdropDraw;
+  }
 
-(bool, bool, LiquidGlassAppearance?) _classifyShapeAppearances(
-  List<LiquidGlassAppearance> appearances,
-  LiquidGlassAppearance fallback,
-) {
-  final first = appearances.isEmpty ? fallback : appearances.first;
-  final mixed = appearances.any((appearance) => appearance != first);
-  final tintOnly =
-      mixed &&
-      appearances.every(
-        (appearance) =>
-            appearance.visibility == first.visibility &&
-            appearance.colorModel == first.colorModel,
-      );
-  return (mixed, tintOnly, tintOnly || !mixed ? first : null);
+  /// Where the shader takes the glass's geometry from, its atlas placed if no
+  /// draw placed it.
+  GlassGeometry? get debugGeometry {
+    _placeAtlas();
+    return _geometry;
+  }
+
+  /// Where the atlas lies in [debugPageImage].
+  AtlasPlace get debugAtlasPlace => switch (debugGeometry) {
+    AtlasGeometry(:final lease) => lease.place,
+    _ => AtlasLayout.unplaced,
+  };
+
+  /// The tiling of the latest atlas.
+  Tiling? get debugTiling => _drift.tiling;
+}
+
+/// What the package and its tests read of a [RenderLiquidGlassLayer].
+@internal
+extension ComposedGlassLayer on RenderLiquidGlassLayer {
+  /// The bounds the backdrop filter samples, in the glass's coordinates.
+  Rect? get backdropBounds => _backdropBounds;
+
+  /// The glass drawn over [binding], its fragments taken into the matte by
+  /// [mapping], over what [reading] reads: beside [band] where it joins one,
+  /// in its material faded by its alpha where [faded] (over a copy it blurs
+  /// or fills), and with the tints a shared atlas holds where [groupTints].
+  GlassDraw drawOver(
+    GeometryBinding binding, {
+    required MatteMapping mapping,
+    GlassReading reading = const BackdropReading(),
+    BandUniforms? band,
+    bool faded = false,
+    bool groupTints = false,
+  }) {
+    final variant = _variant(
+      binding.source,
+      band: band != null,
+      groupTints: groupTints,
+    );
+    return GlassDraw(
+      variant: variant,
+      face: faded ? (_fadedFace ??= _glassFace.fadedByAlpha) : _glassFace,
+      glow: _glowNow,
+      geometry: binding,
+      mapping: mapping,
+      reading: reading,
+      band: FinalShaderVariant.all[variant].band ? band : null,
+    );
+  }
 }
