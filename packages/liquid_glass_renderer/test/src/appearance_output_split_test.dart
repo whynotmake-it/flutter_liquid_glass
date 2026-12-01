@@ -2,10 +2,12 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/flutter_gpu_geometry_renderer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
@@ -26,11 +28,21 @@ void runAppearanceOutputSplitTests(TestWidgetsFlutterBinding binding) {
   final sceneCapture = (binding as SubmittedSceneCapture)
     ..captureWidth = 240
     ..captureHeight = 180;
-  for (final retained in [false, true]) {
+  for (final (copies, retained) in [
+    (false, false),
+    (false, true),
+    (true, false),
+    (true, true),
+  ]) {
     testWidgets(
       'a look change draws the atlas again '
-      '(retained=$retained)',
+      '(copies=$copies, retained=$retained)',
       (tester) async {
+        debugLiquidGlassReadsCopies = copies;
+        // A read that holds still moves to an image the next frame, which
+        // draws a level apart from the read of the scene (NEAR): every frame
+        // compared here reads the scene.
+        debugGlassPolicy = const PlanPolicy(imagePasses: 10000000);
         tester.view
           ..physicalSize = const Size(240, 180)
           ..devicePixelRatio = 1;
@@ -460,6 +472,7 @@ void runAppearanceOutputSplitTests(TestWidgetsFlutterBinding binding) {
         }
       },
       skip: skipProperGlassTests,
+      tags: copies ? 'composer' : null,
     );
   }
 }

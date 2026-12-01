@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -24,11 +25,14 @@ Future<Uint8List> _drawn(
   WidgetTester tester,
   Widget backdrop, {
   double blur = 0,
+  bool copies = false,
   bool fake = false,
   bool resting = false,
   LiquidGlassLens lens = LiquidGlassLens.none,
   Brightness brightness = Brightness.light,
 }) async {
+  debugLiquidGlassReadsCopies = copies;
+  addTearDown(() => debugLiquidGlassReadsCopies = false);
   await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
     Directionality(
@@ -184,51 +188,63 @@ void main() {
     );
   }, skip: skipProperGlassTests);
 
-  testWidgets(
-    'over a step the ring darkens each side by what lies there',
-    (tester) async {
-      tester.view
-        ..physicalSize = _view * _dpr
-        ..devicePixelRatio = _dpr;
-      addTearDown(tester.view.reset);
-      final sharp = await _drawn(tester, _step());
-      final dark = await _drawn(tester, _grey(28));
-      final light = await _drawn(tester, _grey(242));
-      // The step lies at 70, under the glass's top edge.
-      expect(_topRing(sharp, 40), closeTo(_topRing(dark, 40), 1));
-      expect(_topRing(sharp, 69), closeTo(_topRing(dark, 69), 1));
-      expect(_topRing(sharp, 71), closeTo(_topRing(light, 71), 1));
-      expect(_topRing(sharp, 100), closeTo(_topRing(light, 100), 1));
-      // A lens shrinks what it shows, its edge reading from farther out,
-      // but never what its ring darkens outside it: over a light band around
-      // its end with the dark page past it, the ring stays the ring over
-      // the band.
-      const lens = LiquidGlassLens(shrink: 0.5);
-      expect(
-        _endRing(
-          await _drawn(tester, _endBand(), lens: lens),
-          inside: -0.5,
-        ),
-        closeTo(
+  for (final copies in [false, true]) {
+    final path = copies ? 'a copy' : 'the backdrop';
+    testWidgets(
+      'over a step the ring darkens each side by what lies there, '
+      'reading $path',
+      (tester) async {
+        tester.view
+          ..physicalSize = _view * _dpr
+          ..devicePixelRatio = _dpr;
+        addTearDown(tester.view.reset);
+        final sharp = await _drawn(tester, _step(), copies: copies);
+        final dark = await _drawn(tester, _grey(28), copies: copies);
+        final light = await _drawn(tester, _grey(242), copies: copies);
+        // The step lies at 70, under the glass's top edge.
+        expect(_topRing(sharp, 40), closeTo(_topRing(dark, 40), 1));
+        expect(_topRing(sharp, 69), closeTo(_topRing(dark, 69), 1));
+        expect(_topRing(sharp, 71), closeTo(_topRing(light, 71), 1));
+        expect(_topRing(sharp, 100), closeTo(_topRing(light, 100), 1));
+        // A lens shrinks what it shows, its edge reading from farther out,
+        // but never what its ring darkens outside it: over a light band around
+        // its end with the dark page past it, the ring stays the ring over
+        // the band.
+        const lens = LiquidGlassLens(shrink: 0.5);
+        expect(
           _endRing(
-            await _drawn(tester, _endBand()),
+            await _drawn(tester, _endBand(), copies: copies, lens: lens),
             inside: -0.5,
           ),
-          1,
-        ),
-      );
-      // Glass that blurs reads what lies under its ring blurred as its face
-      // is: within its blur of the step the ring follows the blurred step,
-      // past it what lies there.
-      final blurred = await _drawn(tester, _step(), blur: 8);
-      expect(
-        _topRing(blurred, 71),
-        inExclusiveRange(_topRing(sharp, 69), 190),
-      );
-      expect(_topRing(blurred, 100), closeTo(_topRing(light, 100), 1));
-    },
-    skip: skipProperGlassTests,
-  );
+          closeTo(
+            _endRing(
+              await _drawn(tester, _endBand(), copies: copies),
+              inside: -0.5,
+            ),
+            1,
+          ),
+        );
+        // Glass that blurs reads what lies under its ring blurred as its face
+        // is, on either path: within its blur of the step the ring follows the
+        // blurred step, past it what lies there.
+        var share = 1;
+        GlassComposer.debugOnPlan = (_, plan) {
+          if (plan.reads.isNotEmpty) share = plan.reads.single.layout.share;
+        };
+        addTearDown(() => GlassComposer.debugOnPlan = null);
+        final blurred = await _drawn(tester, _step(), blur: 8, copies: copies);
+        GlassComposer.debugOnPlan = null;
+        if (copies) expect(share, greaterThan(1));
+        expect(
+          _topRing(blurred, 71),
+          inExclusiveRange(_topRing(sharp, 69), 190),
+        );
+        expect(_topRing(blurred, 100), closeTo(_topRing(light, 100), 1));
+      },
+      skip: skipProperGlassTests,
+      tags: copies ? ['composer'] : null,
+    );
+  }
 
   // Fake glass reads nothing under its ring: it darkens as over a white
   // page, which iOS darkens least, in either scheme. Over a light page its

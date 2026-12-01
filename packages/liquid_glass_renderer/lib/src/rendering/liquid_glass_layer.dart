@@ -45,8 +45,11 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     required super.defaultAppearance,
     required super.link,
     super.defaultShadows,
-  }) : finalShaders = glass.finalShaders(),
+  }) : _glass = glass,
+       finalShaders = glass.finalShaders(),
        _gpuGeometryRenderer = glass.geometryRenderer();
+
+  final FullGlassReady _glass;
 
   /// The final shaders, one per [FinalShaderVariant.all]; each draw takes
   /// the cheapest that shades it ([debugBackdropShader]).
@@ -470,6 +473,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     if (delta == null) return false;
     _bufferBounds = _bufferBounds.shift(delta);
     _materialCenter += delta;
+    _encodedShift += delta;
     _rememberEncodedGeometry(bounds);
     return true;
   }
@@ -813,6 +817,12 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   @override
   bool get mayRest => frameState == GlassFrameState.idle || !_geometryStale;
 
+  // How far the encoded shapes moved since their encode, uniformly.
+  Offset _encodedShift = Offset.zero;
+
+  // What the glass is, as its geometry was last encoded.
+  ShapeCensus _encodedCensus = ShapeCensus.none;
+
   // Glass over its copy paints its silhouettes opaquely over the slot, so
   // its shadows lie under it in the slot, whole, rather than over it cut
   // outside the silhouettes: the cut is a stencil clip of the shadow
@@ -911,6 +921,9 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   /// Whether its geometry changed since it last drew it.
   bool needsGeometryUpdate = true;
 
+  // The shapes of the latest encode.
+  ShapeSet _shapes = ShapeSet.empty;
+
   final _drift = TilingDrift();
 
   @override
@@ -932,6 +945,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       throw StateError('Cannot render empty liquid-glass geometry.');
     }
 
+    _encodedShift = Offset.zero;
     var shapes = ShapeSet.encode(
       drawn,
       devicePixelRatio: dpr,
@@ -946,6 +960,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       if (dropped > 0) _debugWarnShapeLimitExceeded();
       shapes = drawn;
     }
+    _shapes = shapes;
     final looks = switch (_appearances) {
       OneAppearance() => null,
       final differing => shapeLooks(
@@ -954,7 +969,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
         tintOnly: differing is TintedAppearances,
       ),
     };
-    final census = ShapeCensus(
+    final census = _encodedCensus = ShapeCensus(
       shapes: shapes.count,
       field: field != null,
       looks: looks != null,
@@ -1016,11 +1031,93 @@ extension RenderLiquidGlassLayerDebug on RenderLiquidGlassLayer {
   Tiling? get debugTiling => _drift.tiling;
 }
 
-/// What the package and its tests read of a [RenderLiquidGlassLayer].
+/// What the frame's composer reads of a [RenderLiquidGlassLayer] and does to
+/// it, to draw the glass from copies. With the `@internal` members of
+/// [LiquidGlassRenderObject] (what the plan has it read, its retained clip,
+/// its compositor translation and its shadows) and
+/// [TransformTrackingRenderObjectMixin.attachment], it is the whole seam
+/// between the glass and the composer's side of it.
 @internal
 extension ComposedGlassLayer on RenderLiquidGlassLayer {
+  /// How the glass reads its backdrop.
+  BackdropRig get rig => _rig;
+
+  /// The material's bounds the filter was last painted for, in the glass's
+  /// coordinates, or null before the first paint.
+  Rect? get filterMaterialBounds => _filterMaterialBounds;
+
+  /// The clip of the glass's filter in its own coordinates: its material
+  /// bounds kept on stable pixel buckets where the compositor has moved it.
+  Rect? get filterClip => _filterClip;
+
+  /// Where the filter was last painted, from the glass's layer.
+  Offset get filterPaintOffset => _filterPaintOffset;
+
   /// The bounds the backdrop filter samples, in the glass's coordinates.
   Rect? get backdropBounds => _backdropBounds;
+
+  /// How far the encoded shapes moved since their encode.
+  Offset get encodedShift => _encodedShift;
+
+  /// The shapes of the latest encode.
+  ShapeSet get shapes => _shapes;
+
+  /// What the glass's geometry has to hold.
+  GeometryNeed get need => _need;
+
+  /// What the glass is, as its geometry was last encoded.
+  ShapeCensus get census =>
+      _geometry == null ? ShapeCensus.none : _encodedCensus;
+
+  /// Where the shader takes the glass's geometry from.
+  GlassGeometry? get geometry => _geometry;
+
+  /// Places the glass's atlas on its page, if it has one.
+  void placeAtlas() => _placeAtlas();
+
+  /// Equal while the glass paints the same: an atlas stands as the encode
+  /// that placed it, so asking draws none.
+  Object get paints => switch (_geometry) {
+    AtlasGeometry() => (
+      _backdropDrawOver(
+        _bindingOf(AtlasGeometry.none, bounds: _bufferBounds),
+      ),
+      _encodes,
+    ),
+    _ => _backdropDraw,
+  };
+
+  /// The sigma the glass's backdrop read blurs by, in logical pixels.
+  double get blurSigma => _blurSigmaForCurrentShapes();
+
+  /// The color model whose blur the glass takes.
+  WornColorModel get blurModel => _blurModel;
+
+  /// The shorter side of the glass's smallest shape.
+  double get shapeShortSide => frameShapes.wornShortSide;
+
+  /// Whether a finger lights the glass.
+  bool get glows => !identical(_glowNow, noGlowUniforms);
+
+  /// Whether the glass parts colors at its rim.
+  bool get aberrates => _aberrates;
+
+  /// The appearances of the glass's shapes.
+  ShapeAppearances get appearances => _appearances;
+
+  /// The color models the glass shades.
+  FinalShaderModels get colorModelFamily => _colorModelFamily;
+
+  /// The final shader variant that draws the glass's own geometry beside a
+  /// band, or null where none does.
+  int? get bandVariant => _bandVariant(_geometry ?? AtlasGeometry.none);
+
+  /// The glass's own geometry, bound for the final shader.
+  GeometryBinding get ownBinding => _ownBinding;
+
+  /// [geometry] over [bounds], bound for the final shader.
+  GeometryBinding bindingOf(GlassGeometry geometry, {required Rect bounds}) =>
+      _bindingOf(geometry, bounds: bounds);
 
   /// The glass drawn over [binding], its fragments taken into the matte by
   /// [mapping], over what [reading] reads: beside [band] where it joins one,
@@ -1049,4 +1146,19 @@ extension ComposedGlassLayer on RenderLiquidGlassLayer {
       band: FinalShaderVariant.all[variant].band ? band : null,
     );
   }
+
+  /// The final shaders the glass draws with.
+  GlassShading get shading => _shading;
+
+  /// A new geometry renderer, which its caller owns.
+  FlutterGpuGeometryRenderer newGeometryRenderer() => _glass.geometryRenderer();
+
+  /// Records the shadows whole under the glass, or cut outside it.
+  void placeShadows({required bool under}) => _placeShadows(under: under);
+
+  /// Whether the glass binds a backdrop filter.
+  bool get bindsBackdropFilter => _bindsBackdropFilter;
+
+  /// Hands the glass's filter to its backdrop filter layer.
+  void bindFilter() => _bindFilter();
 }

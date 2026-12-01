@@ -7,6 +7,7 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
 import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
@@ -46,6 +47,10 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
           ..physicalSize = const Size(240, 200)
           ..devicePixelRatio = 1;
         addTearDown(tester.view.reset);
+        // A read that holds still moves to an image the next frame, which
+        // draws a level apart from the read of the scene (NEAR): every frame
+        // compared here reads the scene.
+        debugGlassPolicy = const PlanPolicy(imagePasses: 10000000);
         final translation = ValueNotifier<Offset>(Offset.zero);
         addTearDown(translation.dispose);
         final opacity = AnimationController(vsync: tester, value: 1);

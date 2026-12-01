@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
@@ -18,11 +19,17 @@ import 'submitted_scene_binding.dart';
 void main() => runWholeLayerFakeBlurTests(SubmittedSceneBinding());
 
 void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
-  for (final animated in [false, true]) {
+  for (final (animated, copies) in [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
     testWidgets('a fake glass layer retains its blur under '
-        '${animated ? "FadeTransition" : "Opacity"}', (
+        '${animated ? "FadeTransition" : "Opacity"} (copies=$copies)', (
       tester,
     ) async {
+      debugLiquidGlassReadsCopies = copies;
       final oldSize = (binding.captureWidth, binding.captureHeight);
       binding
         ..captureWidth = 240
@@ -111,7 +118,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
                 format: ui.ImageByteFormat.png,
               );
               final path =
-                  '${Directory.systemTemp.path}/fake-whole-standalone-$animated-$alpha.png';
+                  '${Directory.systemTemp.path}/fake-whole-standalone-$animated-$copies-$alpha.png';
               await File(path).writeAsBytes(png!.buffer.asUint8List());
               debugPrint('FAKE_FADE_IMAGE $path');
             });
@@ -161,7 +168,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
         final measured = retained / signal;
         errors[entry.key] = (measured - expected).abs();
         debugPrint(
-          'FAKE_WHOLE_BLUR mode=standalone animated=$animated '
+          'FAKE_WHOLE_BLUR mode=standalone animated=$animated copies=$copies '
           'alpha=${entry.key} retained=$measured expected=$expected',
         );
       }
@@ -174,7 +181,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
               'not disappear as soon as native opacity creates a surface.',
         );
       }
-    });
+    }, tags: copies ? 'composer' : null);
   }
 }
 

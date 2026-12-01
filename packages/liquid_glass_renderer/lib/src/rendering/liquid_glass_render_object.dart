@@ -311,7 +311,16 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   @protected
   bool get insideOpacityPass => _opacityPassSeed.insideOpacityPass;
 
+  /// What the view's planner has the glass read this frame, or null until a
+  /// planner that reads copies tells it.
+  @internal
+  SiteReads? get planned => _planned;
   SiteReads? _planned;
+  @internal
+  set planned(SiteReads? value) {
+    _planned = value;
+    _syncSeed();
+  }
 
   /// Whether all the glass reads of its backdrop it reads in the slot a
   /// planner that reads copies fills, where it paints one: its planner reads
@@ -328,6 +337,11 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   bool get readsBackdrop => !readsInSlot || _planned == SiteReads.backdrop;
 
   void _syncSeed() => _opacityPassSeed.suppressed = !readsBackdrop;
+
+  /// Whether the last composited frame drew the glass over a copy rather
+  /// than reading the backdrop.
+  @visibleForTesting
+  bool get debugDrewOverCopy => readsInSlot && _planned == SiteReads.copy;
 
   // MARK: Painting
 
@@ -608,7 +622,7 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   /// glass, where the glass covers them inside its silhouettes, instead of
   /// over it, cut outside them. Only glass that paints every pixel of its
   /// silhouettes opaquely over what lies under it may set it, and only while
-  /// no shape fades.
+  /// no shape fades ([glassShadowsFade]).
   ///
   /// NEAR: over the glass the cut lets the shadow half a pixel into the
   /// glass's edge, so that no seam shows between them; under it the glass
@@ -620,6 +634,12 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   /// elsewhere by at most 3 levels, as copies without shadows do.
   @internal
   bool shadowsUnderGlass = false;
+
+  /// [shadowsUnderGlass], for tests.
+
+  /// Whether a drawn shape is partly visible.
+  @internal
+  bool get glassShadowsFade => _shadows.fading;
 
   /// The picture [recordGlassShadows] last recorded, wherever it lies now.
   @internal

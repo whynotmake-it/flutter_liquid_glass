@@ -11,7 +11,10 @@
 ///
 /// For app developers who want glass.
 ///
-/// Glass reads what lies under it through Flutter's own backdrop filters.
+/// Out of the box glass reads what lies under it through Flutter's own
+/// backdrop filters. `installLiquidGlassComposer` (`composer.dart`) has it
+/// draw from copies of the layers under it instead, which spares most of a
+/// frame's GPU time where much glass shows at once.
 library;
 
 export 'src/widgets/liquid_glass.dart' show LiquidGlass;

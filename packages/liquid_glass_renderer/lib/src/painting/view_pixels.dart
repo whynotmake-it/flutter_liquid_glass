@@ -22,6 +22,21 @@ extension type const DeviceBox._(Rect rect) {
   /// The bottom edge, in device pixels.
   double get bottom => rect.bottom;
 
+  /// The width, in device pixels.
+  double get width => rect.width;
+
+  /// The height, in device pixels.
+  double get height => rect.height;
+
+  /// The top left corner.
+  Offset get topLeft => rect.topLeft;
+
+  /// The size, in device pixels.
+  Size get size => rect.size;
+
+  /// Whether the box holds no pixel.
+  bool get isEmpty => rect.isEmpty;
+
   /// The pixels both boxes hold.
   DeviceBox intersect(DeviceBox other) =>
       DeviceBox._(rect.intersect(other.rect));
@@ -38,6 +53,17 @@ extension type const DeviceBox._(Rect rect) {
             (bottom / share).ceilToDouble() * share,
           ),
         );
+
+  /// The pixels across the box of a copy whose pixels hold [share] device
+  /// pixels along each side.
+  (int, int) pixelsOn(int share) =>
+      ((width / share).round(), (height / share).round());
+
+  /// The box grown down to [bottom], a whole device pixel, or itself where
+  /// it already reaches it.
+  DeviceBox downTo(double bottom) => bottom <= this.bottom
+      ? this
+      : DeviceBox._(Rect.fromLTRB(left, top, right, bottom));
 }
 
 // Impeller reuses an offscreen target only at exactly the same size, and

@@ -49,6 +49,8 @@ dev_dependencies:
   layer_rules:
     path: ../../tool/layer_rules
   lintervention: ^0.3.1
+  liquid_glass_test:
+    path: ../../tool/liquid_glass_test
   material_ui: ^1.11.0
   snaptest: 1.0.0-dev.5
 

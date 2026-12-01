@@ -1,3 +1,76 @@
+# package:liquid_glass_renderer/composer.dart
+final class LiquidGlassFrameReport
+  int get backdropReads
+  final Duration compileDuration
+  final Duration emitDuration
+  final int filtersBuilt
+  final int frame
+  int get imageReads
+  final int imagesDrawn
+  final int lateRepaints
+  final int layersReplayed
+  final List<String> notes
+  final int passBudget
+  final int passes
+  final int picturesRecorded
+  final bool planned
+  final List<LiquidGlassReadReport> reads
+  final int repaintsAsked
+  final int viewId
+  final Duration walkDuration
+  overrides: toString
+typedef LiquidGlassFrameReportCallback = void Function(LiquidGlassFrameReport)
+abstract final class LiquidGlassFrameReports
+  LiquidGlassFrameReports()
+  static void addListener(void Function(LiquidGlassFrameReport) listener)
+  static void removeListener(void Function(LiquidGlassFrameReport) listener)
+final class LiquidGlassReadReport
+  final bool changed
+  final Rect footprint
+  final int glassCount
+  final bool hasBand
+  final int nesting
+  final int passes
+  final LiquidGlassReadSource source
+  overrides: toString
+enum LiquidGlassReadSource
+  scene,
+  image,
+  heldImage,
+  backdrop,
+class LiquidGlassReportOverlay extends StatefulWidget
+  const LiquidGlassReportOverlay({
+    required Widget child,
+    Alignment alignment = ...,
+    EdgeInsets padding = ...,
+    Key? key,
+  })
+  final Alignment alignment
+  final Widget child
+  final EdgeInsets padding
+  overrides: createState, debugFillProperties
+abstract final class LiquidGlassUnderlay
+  LiquidGlassUnderlay()
+  static void registerLayer<T extends ContainerLayer>(
+    LiquidGlassUnderlayEffects Function(T) effects,
+  )
+  static void unregisterLayer<T extends ContainerLayer>()
+final class LiquidGlassUnderlayEffects
+  const LiquidGlassUnderlayEffects({
+    required Matrix4 transform,
+    RRect? clip,
+    int? alpha,
+    double blurSigma = ...,
+  })
+  final int? alpha
+  final double blurSigma
+  final RRect? clip
+  final Matrix4 transform
+  overrides: ==, hashCode, toString
+bool debugLiquidGlassReadsCopies
+bool debugPrintLiquidGlassFrameReports
+void installLiquidGlassComposer()
+
 # package:liquid_glass_renderer/liquid_glass_renderer.dart
 class LiquidGlass extends StatefulWidget
   const LiquidGlass.live({

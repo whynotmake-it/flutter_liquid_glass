@@ -4,7 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/rendering.dart';
+import 'package:liquid_glass_renderer/src/composer/filter_plan_site.dart';
 
 import 'device_tests.dart';
 
@@ -13,6 +16,9 @@ const _view = Size(320, 240);
 /// Device pixels as far outside the box as the comparison reaches, so that
 /// its edges are held too.
 const _edge = 2.0;
+
+/// The opacity the faded panel lies under.
+const _fade = .6;
 
 /// A view of a pixel ratio with the filter in a box of logical pixels,
 /// whose edges may lie on the middles of device pixels (`ties`).
@@ -71,10 +77,16 @@ enum _Draw {
   /// Flutter's BackdropFilter in a ClipRect, the shader given the box.
   flutter('Flutter BackdropFilter'),
 
-  /// LiquidGlassFilterEffect.shader over the backdrop.
+  /// LiquidGlassFilterEffect.shader with no copies.
   backdrop('.shader over the backdrop'),
 
-  /// LiquidGlassFilterEffect.image of the same shader filter.
+  /// LiquidGlassFilterEffect.shader from a copy in the frame.
+  frame('.shader from a copy in the frame'),
+
+  /// LiquidGlassFilterEffect.shader from an image of a resting copy.
+  image('.shader from an image'),
+
+  /// LiquidGlassFilterEffect.image of the same shader filter, from copies.
   imageFilter('.image of the shader filter');
 
   const _Draw(this.label);
@@ -134,9 +146,15 @@ void main() {
           images: [?tint],
         );
 
-        Future<Uint8List> capture(_Draw draw) async {
+        Future<Uint8List> capture(
+          _Draw draw, {
+          bool faded = false,
+          bool filtered = true,
+        }) async {
+          debugLiquidGlassReadsCopies = draw != _Draw.backdrop;
           await tester.pumpWidget(
-            _scene(screen.box, switch (draw) {
+            _scene(screen.box, faded: faded, switch (draw) {
+              _ when !filtered => const SizedBox.expand(),
               _Draw.flutter => ClipRect(
                 child: BackdropFilter(
                   filter: flutterFilter,
@@ -157,6 +175,37 @@ void main() {
             }),
           );
           await tester.pump();
+          if (draw != _Draw.flutter && filtered) {
+            final layer = tester.layers
+                .whereType<LiquidGlassBackdropFilterLayer>()
+                .single;
+            if (draw == _Draw.image) {
+              for (var frame = 0; frame < 240; frame++) {
+                if (layer.debugImageCopy != null) break;
+                tester.binding.scheduleFrame();
+                await tester.pump();
+              }
+            }
+            final how = !layer.serves
+                ? 'reads the backdrop'
+                : layer.debugImageCopy == null
+                ? 'draws a copy in the frame'
+                : 'draws an image of a copy';
+            debugPrint('$name, ${draw.label}${faded ? ', faded' : ''}: $how');
+            switch (draw) {
+              case _ when faded:
+                expect(layer.serves, isTrue);
+              case _Draw.backdrop:
+                expect(layer.serves, isFalse);
+              case _Draw.frame:
+                expect(layer.serves, isTrue);
+                expect(layer.debugImageCopy, isNull);
+              case _Draw.image:
+                expect(layer.debugImageCopy, isNotNull);
+              case _Draw.flutter || _Draw.imageFilter:
+                break;
+            }
+          }
           binding
             ..captureNextScene = true
             ..scheduleFrame();
@@ -185,6 +234,17 @@ void main() {
             expect(off.most, lessThanOrEqualTo(2), reason: draw.label);
           }
         }
+        final plain = await capture(_Draw.flutter, filtered: false);
+        final faded = apart(
+          await capture(_Draw.image, faded: true),
+          _faded(flutter, plain, _fade),
+        );
+        debugPrint(
+          "$name, under an opacity from its own corner, against Flutter's "
+          'filter faded over the backdrop: most ${faded.most}, mean '
+          '${faded.mean.toStringAsFixed(2)}',
+        );
+        if (strict) expect(faded.most, lessThanOrEqualTo(2));
       });
     }
   }
@@ -208,6 +268,13 @@ Future<ui.Image> _tintImage() {
   }
   return recorder.endRecording().toImage(4, 4);
 }
+
+/// [over] at [opacity] over [under], channel by channel.
+Uint8List _faded(Uint8List over, Uint8List under, double opacity) =>
+    Uint8List.fromList([
+      for (var i = 0; i < over.length; i++)
+        (over[i] * opacity + under[i] * (1 - opacity)).round(),
+    ]);
 
 ({int most, double mean, int off, int count}) _apart(
   Uint8List a,
@@ -241,7 +308,7 @@ Future<ui.Image> _tintImage() {
   return (most: most, mean: sum / (count * 3), off: off, count: count);
 }
 
-Widget _scene(Rect box, Widget filter) => Directionality(
+Widget _scene(Rect box, Widget filter, {bool faded = false}) => Directionality(
   textDirection: TextDirection.ltr,
   child: Stack(
     children: [
@@ -275,7 +342,10 @@ Widget _scene(Rect box, Widget filter) => Directionality(
           ],
         ),
       ),
-      Positioned.fromRect(rect: box, child: filter),
+      Positioned.fromRect(
+        rect: box,
+        child: faded ? Opacity(opacity: _fade, child: filter) : filter,
+      ),
     ],
   ),
 );

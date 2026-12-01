@@ -35,6 +35,12 @@ class BackdropRig {
   /// [paintBackdropRead]).
   bool get hasSlot => _slot.layer != null;
 
+  /// The slot the last paint left for a picture over a copy, if any.
+  GlassSlotLayer? get slot => _slot.layer;
+
+  /// The clip the filter is painted in, if the rig painted one.
+  ContainerLayer? get clip => _clipRect.layer ?? _clipPath.layer;
+
   /// Paints the backdrop read with [backdrop]: in a slot a planner can fill
   /// with a read of a copy instead where [slotFor], the tracking layer of the
   /// glass it reads for, is given, and straight into [context] otherwise.

@@ -6,11 +6,13 @@ import 'dart:ui' show FragmentProgram, ImageFilter, TileMode;
 
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,6 +37,12 @@ const _native = MethodChannel('dev.liquid_glass_renderer/benchmark');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (!const bool.fromEnvironment('LIQUID_GLASS_BENCHMARK_NO_COMPOSER')) {
+    installLiquidGlassComposer();
+  }
+  debugGlassPolicy = _policyOf(
+    const String.fromEnvironment('LIQUID_GLASS_BENCHMARK_POLICY'),
+  );
   _aberration = await FragmentProgram.fromAsset('shaders/aberration.frag');
   final nativeConfiguration = await _readNativeConfiguration();
   final scenario = BenchmarkScenario.values.byName(
@@ -264,6 +272,21 @@ Future<Map<String, Object?>> _invokeGpuTiming(String method) async {
   } on MissingPluginException catch (error) {
     return <String, Object?>{'available': false, 'reason': '$error'};
   }
+}
+
+// The plan's policy with the decisions [spec] names, as
+// `maxFrostShare=16,shaderBlurs=false`, for pairs that weigh one.
+PlanPolicy _policyOf(String spec) {
+  var policy = const PlanPolicy();
+  for (final entry in spec.split(',').where((entry) => entry.isNotEmpty)) {
+    final [key, value] = entry.split('=');
+    policy = switch (key) {
+      'maxFrostShare' => policy.copyWith(maxFrostShare: int.parse(value)),
+      'shaderBlurs' => policy.copyWith(shaderBlurs: value == 'true'),
+      _ => throw ArgumentError.value(key, 'LIQUID_GLASS_BENCHMARK_POLICY'),
+    };
+  }
+  return policy;
 }
 
 Future<Map<String, Object?>> _readNativeConfiguration() async {
@@ -1856,7 +1879,8 @@ class _AppLikeSceneState extends State<_AppLikeScene> {
     // Before its first layout the list has no extent to read. Reading it
     // threw in the first rebuild, which left that build's scene in the
     // render tree with no element, a still second scene drawn over this one.
-    if (!_controller.hasClients || !_controller.position.hasContentDimensions) {
+    if (!_controller.hasClients ||
+        !_controller.position.hasContentDimensions) {
       return;
     }
     final target = (widget.t * 2400).clamp(

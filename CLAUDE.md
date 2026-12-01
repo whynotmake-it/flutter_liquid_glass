@@ -49,6 +49,9 @@ melos run test:select
 # Run tests without golden tests (useful for PRs without golden label)
 melos run test-without-goldens
 
+# Run the renderer's tests with no composer installed
+melos run test-without-composer
+
 # Update golden test images (on macOS 27.2.1 or 27.0.1, see Testing > Golden Tests)
 melos run update-goldens
 
@@ -75,13 +78,22 @@ flutter run --enable-impeller --enable-flutter-gpu
 
 ### Rendering Pipeline
 
-`liquid_glass_renderer` has three libraries, each a folder of `lib/src/`: `painting`
+`liquid_glass_renderer` has five libraries, each a folder of `lib/src/`: `painting`
 (values: shapes, settings, appearance) < `rendering` (render objects and layers, and
-`GlassFrames`, which drives each view's glass); `widgets` sits on `painting` and
-`rendering`. Each sits behind one library file that lists only its public API.
-`test/layer_rules_test.dart` holds the order; `liquid_glass_renderer.dart` exports
-`painting` and `widgets`. Every glass and backdrop filter layer reads its own backdrop
-(`DirectReads`); `GlassFrames.install` takes another planner. The renderer animates
+`GlassFrames`, which drives each view's glass and asks its `GlassPlanner` what every read
+draws) < `plan` (what a frame's reads are: sites' asks, reads, copy layouts) < `composer`
+(the planner that copies what lies under glass and shares reads, the copy side of each
+glass and filter layer, the copies' files and warm-up, the frame's report); `widgets`
+sits on `painting` and `rendering`. `painting`, `rendering`, `composer` and `widgets`
+each sit behind one library file that lists only its public API; `plan` has none. The
+composer is opt-in: until an app or a widget library calls `installLiquidGlassComposer`
+(`composer.dart`), each glass and backdrop filter layer reads its own backdrop
+(`DirectReads`), as tests run with `--dart-define=WITHOUT_GLASS_COMPOSER=true
+--exclude-tags composer` do; the renderer's tests and its example install it, and once
+installed it stays. Rendering reaches the composer only through
+`GlassPlanning` (the planner and warm-up `GlassFrames.install` takes), `FrameSite`,
+`PlannerAttachment`, `SceneStandIn` and the `Composed*` extensions on its layers (the seam). `test/layer_rules_test.dart` holds the order; `liquid_glass_renderer.dart`
+exports `painting` and `widgets`. The renderer animates
 nothing (no tickers, no gestures): motion belongs to the widget libraries on top, which
 drive glass through `LiquidGlass.live` frames.
 
@@ -97,12 +109,24 @@ One frame of glass:
    and `RawGlass`, which the renderer's tests and the example's benchmark use directly.
    `LiquidGlassBlendGroup` fuses nearby shapes (at most 16 per draw,
    `geometryMaxShapesPerDraw`); fake glass is the same layer drawn from backdrop filters.
-2. **Frames** (`lib/src/rendering/glass_frames.dart`): `GlassFrames` is a child
-   `PipelineOwner` of the view's owner, flushed after the view's paint and before any scene
-   is built, where it asks its planner to plan. `DirectReads` prepares every site, so that
-   it reads where it lies this frame; each glass and each backdrop filter layer reads its
-   own backdrop. The backdrop glass shows is never a frame late.
-3. **Geometry** (`lib/src/rendering/geometry_tiling*.dart`,
+2. **Frames and composer** (`lib/src/rendering/glass_frames.dart`,
+   `lib/src/composer/glass_composer.dart`): `GlassFrames` is a child `PipelineOwner` of the
+   view's owner, flushed after the view's paint and before any scene is built, where it
+   asks its planner to plan. The composer lowers the view's layers into a `GlassForm`
+   (`glass_form*.dart`; `_nodeOf` lists the layer types it can copy past), asks every site
+   (`SiteFacts`) what it needs, and compiles the plan.
+3. **Plan** (`lib/src/plan/compile.dart`, beside its vocabulary in `lib/src/plan/`): `compilePlan`
+   is a pure function of the sites' answers. It decides each read's source (`SceneRead`: the
+   copy's layers replayed inside the read's filter; `ImageRead`: a held image;
+   `BackdropRead`: the backdrop itself), which glass shares a read, the copy's size and blur
+   (`read_layout.dart`), and how many passes that costs. `PlanPolicy` (`plan_policy.dart`)
+   holds the trades as pixels and passes, signed once on a Pixel 6a.
+4. **Reads** (`lib/src/composer/read.dart`, `copy_*.dart`, `scene_out.dart`, and the
+   plan sites `glass_plan_site.dart`, `filter_plan_site.dart`, `fake_glass_plan_site.dart`
+   on `tracked_plan_site.dart`): carry the plan out. The pixels of a read are `ScenePixels`,
+   `ImagePixels` or `BackdropPixels`, one per plan source. The backdrop glass shows is
+   never a frame late.
+5. **Geometry** (`lib/src/rendering/geometry_tiling*.dart`,
    `flutter_gpu_geometry_renderer*.dart`, `gpu/tile_*_fragment.glsl`): a Flutter GPU atlas.
    `Tiling` cuts a layer's buffer into 16 x 16 tiles and draws only the tiles near an
    edge, one RGBA16F texel per buffer pixel (R: distance to the edge, positive inside; GB:
@@ -111,7 +135,7 @@ One frame of glass:
    look, the same pass writes their looks beside the atlas. Glass of one shape with no look
    of its own that does not lean (`geometryKindOf`) skips the atlas and works its shape
    out in the final shader (`shape_geometry.glsl`).
-4. **Final shader** (`liquid_glass_final_render_core.glsl`): refraction, blur, lighting
+6. **Final shader** (`liquid_glass_final_render_core.glsl`): refraction, blur, lighting
    and color, compiled into the variants `FinalShaderVariant.all` lists (one
    `liquid_glass_final_render*.frag` stub of defines each). They are not in `pubspec.yaml`'s
    `flutter.shaders` (they can't compile to SkSL, which fails Skia/web builds):
@@ -124,9 +148,9 @@ One frame of glass:
 - **Settings** (`lib/src/painting/liquid_glass_settings.dart`): the glass of a layer, one value; the optics it resolves to are `GlassOptics` (`glass_optics.dart`, with the blur laws)
 - **Theme** (`lib/src/widgets/liquid_glass_theme.dart`, `lib/src/painting/liquid_glass_theme_data.dart`): the system state and the fake-glass policy, the one owner of both
 - **Fake glass** (`lib/src/rendering/consolidated_fake_glass_layer.dart`): backdrop filters instead of the glass shader
-- **LiquidGlassBackdropFilter** (`lib/src/widgets/liquid_glass_backdrop_filter.dart`, `lib/src/rendering/render_backdrop_filter.dart`): a `LiquidGlassFilterEffect` (frost, image filter or an app's shader, `LiquidGlassFilterEffect.shader`) in its bounds
+- **LiquidGlassBackdropFilter** (`lib/src/widgets/liquid_glass_backdrop_filter.dart`, `lib/src/rendering/render_backdrop_filter.dart`): a `LiquidGlassFilterEffect` (frost, image filter or an app's shader, `LiquidGlassFilterEffect.shader`) in its bounds, drawn from copies where the composer is installed
 - **LiquidGlassGlow** (`lib/src/painting/liquid_glass_glow.dart`): the touch glow a widget sets on its glass frame by frame
-- **Color models** (`lib/src/painting/glass_color_model.dart`; the public faces of custom glass in `liquid_glass_color_model.dart`): the iOS 27 models follow the size of the glass that wears them: inside the package an appearance is worn at a shape's size (`WearAppearance.wear` and `WearColorModel.wornAt`, `lib/src/rendering/appearance.dart`; a drawn extension lives in rendering unless painting reads it), which gives the model of the shape's shorter side, a control's up to 64 pt, a panel's from 160 pt. Each shape resolves its own look in real glass and in fake glass, so a shape's look never depends on the other shapes of its layer and does not jump when a fake glass shape fades into a filter of its own (`appearance_size_independence_test.dart`). Keep it that way: no layer-wide size response. The blur is the one exception: a layer reads one backdrop, blurred at its smallest shape's size (`wornShortSide`) and as its first shape's color model blurs and fills (the layer's `_blurModel`; the public API gives a layer one color model); fake glass blurs each shape by its own model. The other exception is a declared limit: a layer shades at most three iOS 27 looks, and glass past them draws with the nearest one (`colorModelSlots`).
+- **Color models** (`lib/src/painting/glass_color_model.dart`; the public faces of custom glass in `liquid_glass_color_model.dart`): the iOS 27 models follow the size of the glass that wears them: inside the package an appearance is worn at a shape's size (`WearAppearance.wear` and `WearColorModel.wornAt`, `lib/src/rendering/appearance.dart`; a drawn extension lives in rendering unless painting or plan reads it), which gives the model of the shape's shorter side, a control's up to 64 pt, a panel's from 160 pt. Each shape resolves its own look in real glass and in fake glass, so a shape's look never depends on the other shapes of its layer and does not jump when a fake glass shape fades into a filter of its own (`appearance_size_independence_test.dart`). Keep it that way: no layer-wide size response. The blur is the one exception: a layer reads one copy, blurred at its smallest shape's size (`wornShortSide`) and as its first shape's color model blurs and fills (the layer's `_blurModel`; the public API gives a layer one color model); fake glass blurs each shape by its own model. The other exception is a declared limit: a layer shades at most three iOS 27 looks, and glass past them draws with the nearest one (`colorModelSlots`).
 
 ### Performance Considerations
 
@@ -136,6 +160,7 @@ One frame of glass:
 - Minimize LiquidGlassLayer and LiquidGlassBlendGroup pixel coverage
 - Limit number of blended shapes (each adds computational load)
 - Moving a shape of a LiquidGlassBlendGroup against the others redraws the group's atlas; the group moving as one only moves its mapping
+- `LiquidGlassFrameReport` (`LiquidGlassFrameReports.addListener`, `debugPrintLiquidGlassFrameReports`, both from `composer.dart`) shows what a frame's glass took
 
 ## Code Generation
 
@@ -164,7 +189,9 @@ All tests must use the `--enable-impeller` flag since Skia is not supported.
 ### Device Tests
 
 `example/integration_test/*_test.dart` (all but `benchmark_test.dart`) run shared tests
-on a Mac (Metal) and check what flutter_tester cannot render faithfully. `device_tests.dart` starts them as `test/flutter_test_config.dart` starts the
+on a Mac (Metal), where glass reads copies of what lies under it (`debugLiquidGlassReadsCopies`)
+while flutter_tester reads backdrop filters, and check what flutter_tester cannot render
+faithfully. `device_tests.dart` starts them as `test/flutter_test_config.dart` starts the
 host's. Run them after changing how glass reads or composites its backdrop, one target at
 a time:
 

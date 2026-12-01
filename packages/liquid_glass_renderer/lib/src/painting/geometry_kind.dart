@@ -14,6 +14,9 @@ final class ShapeCensus {
     this.leans = false,
   });
 
+  /// Glass with no geometry yet.
+  static const ShapeCensus none = ShapeCensus(shapes: 0);
+
   /// One plain shape.
   static const ShapeCensus one = ShapeCensus(shapes: 1);
 
@@ -76,7 +79,7 @@ final class SharedAtlas extends GeometryKind {
 /// Where the geometry of one filter drawing [glass] comes from.
 ///
 /// Glass encodes its own geometry as `geometryKindOf([census])` when it paints,
-/// before the frame is planned; the planner gives every read the kind of the
+/// before the frame is planned; `compilePlan` gives every read the kind of the
 /// glass it draws, so a read of one glass draws the geometry that glass
 /// encoded.
 @internal

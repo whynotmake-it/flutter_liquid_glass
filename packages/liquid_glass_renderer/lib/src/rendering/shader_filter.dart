@@ -50,6 +50,15 @@ final ui.Image transparentPixel = () {
   return recorder.endRecording().toImageSync(1, 1);
 }();
 
+/// [shaderFilterNow] of [shader], whose first sampler is what the filter
+/// reads: bound to [transparentPixel] at [ui.FilterQuality.low], which up to
+/// Flutter 3.47 is how the filter samples its input.
+@internal
+ui.ImageFilter inputShaderFilterNow(ui.FragmentShader shader) {
+  shader.setImageSampler(0, transparentPixel, filterQuality: FilterQuality.low);
+  return shaderFilterNow(shader);
+}
+
 /// The image filters of a [LiquidGlassShaderFilterEffect] over rects, from
 /// a shader of the effect's program it owns: one for each of the last few
 /// effects and rects it was asked for, made again only for another.

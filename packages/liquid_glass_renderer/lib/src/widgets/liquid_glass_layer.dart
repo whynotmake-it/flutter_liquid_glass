@@ -16,7 +16,8 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 /// One glass: every `LiquidGlass` below it draws as [settings], from one read
 /// of what lies under the layer.
 ///
-/// A layer is the unit of look and the unit of backdrop reads: shapes on one
+/// A layer is the unit of look and, without the composer
+/// (`installLiquidGlassComposer`), the unit of backdrop reads: shapes on one
 /// layer share everything in [settings], and their tint, geometry,
 /// visibility and glow are their own. Glass of another kind goes on a layer
 /// of its own, as iOS 27 draws glass of another style in a container of its

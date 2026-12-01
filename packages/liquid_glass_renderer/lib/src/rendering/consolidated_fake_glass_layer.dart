@@ -21,7 +21,13 @@ import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_ob
 
 /// The fake glass layer: paints a clipped backdrop blur plus the surface
 /// shader for the shared shape geometry, or for the one body its field
-/// describes.
+/// describes. Where the frame's composer is installed and can, the shared
+/// blur is drawn over a copy of what lies under the glass instead of reading
+/// the backdrop (see [BackdropRig]). NEAR: over a copy, a blur that Impeller
+/// downsamples takes other taps than over the whole backdrop, at most 20
+/// channel levels apart in the host test of white text under 6 px of frost
+/// and 24 at the edges of buttons over photos on the Pixel 6a; at 2 px the
+/// two do not differ.
 class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
     with TransformTrackingRenderObjectMixin {
   /// Creates a fake glass layer that draws the shapes [link] gathers.
@@ -445,4 +451,12 @@ enum _BackdropClass {
 
   /// Fully visible and covered by the shared union clip.
   shared,
+}
+
+/// What the frame's composer reads of a [RenderConsolidatedFakeGlassLayer]
+/// and does to it, to draw its shared filter from an image of a copy.
+@internal
+extension ComposedFakeGlassLayer on RenderConsolidatedFakeGlassLayer {
+  /// The rig the shapes that share one filter read their backdrop through.
+  FakeBackdropRig get sharedRig => _sharedRig;
 }

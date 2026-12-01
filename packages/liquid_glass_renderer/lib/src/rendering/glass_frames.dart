@@ -160,6 +160,18 @@ final class GlassFrames extends PipelineOwner {
     if (planning.warmUp != null) FullGlass.warmAgain();
   }
 
+  /// Puts [GlassPlanning.direct] back, for a test of what glass draws
+  /// without another planning. No glass may be attached then: an app never
+  /// goes back.
+  @internal
+  static void debugInstallDirect() {
+    assert(
+      debugAllUnder(RendererBinding.instance.rootPipelineOwner).isEmpty,
+      'Glass is attached; put the direct planning back before any attaches.',
+    );
+    _planning = GlassPlanning.direct;
+  }
+
   /// Whether glass that attached to [owner] reads copies of what lies under
   /// it, as its view's planner decides.
   static bool readsCopies(PipelineOwner owner) =>
@@ -282,6 +294,10 @@ final class GlassFrames extends PipelineOwner {
     visit(root);
     return all;
   }
+
+  /// The planner this view's glass is planned by, for tests.
+  @visibleForTesting
+  GlassPlanner get debugPlanner => _planner;
 
   /// Marks [node] to paint again from a decision made between paint and the
   /// scene. While its view's glass is planned, the frame's paint is over

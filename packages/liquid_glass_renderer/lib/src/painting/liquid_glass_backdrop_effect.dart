@@ -10,7 +10,9 @@ import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 ///
 /// A filter of what lies under the layer's clip ([LiquidGlassFilterEffect]),
 /// or the band of a scroll edge ([LiquidGlassFrostBand.hard],
-/// [LiquidGlassFrostBand.soft]): a frost with a fade over it.
+/// [LiquidGlassFrostBand.soft]): a frost with a fade over it, which glass
+/// over the band draws in its own filter where the frame's composer is
+/// installed.
 @immutable
 sealed class LiquidGlassBackdropEffect {
   const LiquidGlassBackdropEffect._();
@@ -55,6 +57,14 @@ sealed class LiquidGlassFilterEffect extends LiquidGlassBackdropEffect {
 
 /// A [LiquidGlassFilterEffect] that is any image filter
 /// ([LiquidGlassFilterEffect.image]).
+///
+/// Where the frame's composer is installed, a copy of what lies under the
+/// layer is filtered as the backdrop would be, into an image of its own; the
+/// renderer draws no part of it with a shader of its own. That image is drawn
+/// again every frame what lies under the layer moves, a render pass and a
+/// snapshot on the raster thread each time: over a list that scrolls, a
+/// [LiquidGlassFilterEffect.shader] or a [LiquidGlassFilterEffect.frost] is
+/// drawn from a copy in the frame instead.
 final class LiquidGlassImageFilterEffect extends LiquidGlassFilterEffect {
   const LiquidGlassImageFilterEffect._(this.filter, {required this.reach})
     : assert(reach >= 0, 'A filter reads no less than its own pixel.'),
@@ -81,7 +91,13 @@ final class LiquidGlassImageFilterEffect extends LiquidGlassFilterEffect {
 }
 
 /// A Gaussian blur followed by a color matrix
-/// ([LiquidGlassFilterEffect.frost]).
+/// ([LiquidGlassFilterEffect.frost]). Where the frame's composer is
+/// installed, the renderer draws it from an unblurred copy at a fraction of
+/// the screen's pixels, frosted by a shader as it is drawn, wherever a copy
+/// serves and the frost is narrow enough for the shader; otherwise the copy
+/// is filtered.
+///
+/// NEAR: the shader's taps over a smaller copy are not Impeller's blur.
 final class LiquidGlassFrostFilterEffect extends LiquidGlassFilterEffect {
   const LiquidGlassFrostFilterEffect._({
     required this.sigma,
@@ -99,7 +115,8 @@ final class LiquidGlassFrostFilterEffect extends LiquidGlassFilterEffect {
   final List<double>? colorMatrix;
 
   // What the backdrop blur reads past the backdrop's edge, as
-  // [ui.ImageFilter.blur] takes it: fake glass mirrors it.
+  // [ui.ImageFilter.blur] takes it: fake glass mirrors it. A copy is frosted
+  // inside the screen, where it reads its own edge.
   final ui.TileMode? _tileMode;
 
   @override
@@ -142,9 +159,23 @@ final class LiquidGlassFrostFilterEffect extends LiquidGlassFilterEffect {
 /// `uRect`, the filter's rect in fragments (left, top, right, bottom), whose
 /// size also says how many fragments a logical pixel holds.
 ///
-/// The shader filters the backdrop as a [ui.ImageFilter.shader] in a
-/// `BackdropFilter` does, its rect taken on the screen. Where the engine has
-/// no shader filters (Impeller is off), the layer draws its children alone.
+/// NEAR: a boundary the shader places exactly on the middle of a fragment,
+/// as `floor` of a cell count that comes out whole there, may fall on the
+/// other side of it over a copy than over the backdrop, which number their
+/// fragments in passes of their own. On a Mac, at 2 device pixels a point
+/// with the filter a quarter point off whole points, such a cell row stood
+/// a device pixel aside over a copy, in the frame and in its image alike;
+/// off those middles the backdrop and both copies drew the same.
+///
+/// Without the frame's composer, and wherever no copy serves, the shader
+/// filters the backdrop as a [ui.ImageFilter.shader] in a `BackdropFilter`
+/// does, its rect taken on the screen. Where the composer is installed
+/// (`installLiquidGlassComposer`, from `composer.dart`), a shader composited
+/// with [ui.BlendMode.srcOver] filters a copy of what lies under it: in the
+/// frame while what lies there moves, and from an image filtered once while
+/// it rests and [floats] and [images] hold. Composited any other way, it
+/// filters the backdrop. Where the engine has no shader filters (Impeller
+/// is off), the layer draws its children alone.
 final class LiquidGlassShaderFilterEffect extends LiquidGlassFilterEffect {
   const LiquidGlassShaderFilterEffect._(
     this.program, {
@@ -333,7 +364,10 @@ LiquidGlassFrostFilterEffect backdropFrost({
 /// the frost, along the top or the bottom edge of the screen.
 ///
 /// The layer's children lie over the frost. Whoever holds the layer paints
-/// the band's fade as its child ([paintOver]), faded by [presence].
+/// the band's fade as its child ([paintOver]), faded by [presence]. Where
+/// the frame's composer is installed and glass lies over the band, the glass
+/// draws the frost and the fade in its own filter and the children are left
+/// out.
 sealed class LiquidGlassFrostBand extends LiquidGlassBackdropEffect {
   const LiquidGlassFrostBand._({
     required this.sigma,

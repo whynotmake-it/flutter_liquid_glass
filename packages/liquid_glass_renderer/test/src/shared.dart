@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:material_ui/material_ui.dart';
 
 const expectFlutterGpuFallback = bool.fromEnvironment(
@@ -133,4 +134,10 @@ Widget buildWithGridPaper(Widget child) {
       ),
     ),
   );
+}
+
+/// Draws every copy of the current test into an image, as copies asked for
+/// with a filter always are, for tests of how images are shared and held.
+void copyIntoImages() {
+  debugGlassPolicy = const PlanPolicy(maxPasses: 0);
 }

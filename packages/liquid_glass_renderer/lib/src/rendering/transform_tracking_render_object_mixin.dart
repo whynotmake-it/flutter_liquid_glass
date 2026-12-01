@@ -122,6 +122,9 @@ class TransformTrackingLayer extends OffsetLayer implements FrameSite {
     super.updateSubtreeNeedsAddToScene();
   }
 
+  /// The render object whose transform the layer tracks.
+  TransformTrackingRenderObjectMixin? get tracked => _tracked;
+
   @override
   void prepare(ViewPixels view, {SiteWalk? walk}) {
     final tracked = _tracked;

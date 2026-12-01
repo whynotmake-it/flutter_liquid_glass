@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
@@ -19,12 +20,10 @@ import 'shared.dart';
 void main() {
   for (final fake in [true, false]) {
     for (final kind in ['rect', 'rounded', 'superellipse', 'oval', 'path']) {
-      // A backdrop read inside a clip that saves a layer reads that layer,
-      // empty: Flutter 3.50's Impeller draws no real glass there at all.
       for (final behavior in [
         Clip.none,
         Clip.hardEdge,
-        if (fake) Clip.antiAliasWithSaveLayer,
+        Clip.antiAliasWithSaveLayer,
       ]) {
         testWidgets(
           'glass respects an intervening $kind clip $behavior (fake=$fake)',
@@ -35,6 +34,10 @@ void main() {
               ..physicalSize = const Size(400, 300)
               ..devicePixelRatio = 1;
             addTearDown(tester.view.reset);
+            // A backdrop read inside a clip that saves a layer reads that
+            // layer, empty: Flutter 3.50's Impeller draws no glass there at
+            // all.
+            debugLiquidGlassReadsCopies = true;
             Future<Uint8List> render({required bool clipAboveLayer}) async {
               final key = GlobalKey();
               const glass = OverflowBox(
@@ -142,6 +145,9 @@ void main() {
             );
           },
           skip: !fake && skipProperGlassTests,
+          tags: !fake && behavior == Clip.antiAliasWithSaveLayer
+              ? 'composer'
+              : null,
         );
       }
     }

@@ -88,7 +88,8 @@ final GlassFace _face = GlassFace.of(
 /// sigma, and painted as a layer over a solid backdrop paints it; the fake
 /// glass filters, plain and source-atop in a shape; the fake glass surfaces
 /// of a shape and of a field; bent content, parted and as a mesh; and what
-/// the installed planning adds (`GlassPlanning.warmUp`).
+/// the installed planning adds (`GlassPlanning.warmUp`), the copies'
+/// pipelines where the frame's composer is installed.
 /// The glow and every other effect of a final shader is a uniform, which
 /// picks no pipeline.
 ///

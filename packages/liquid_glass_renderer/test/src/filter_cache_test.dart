@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
@@ -12,7 +13,13 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'shared.dart';
 
 void main() {
+  // The filter kept here is the backdrop filter of glass that reads its
+  // backdrop; glass that reads a copy draws it through the read's filter.
   group('glass reading its backdrop', () {
+    setUp(() {
+      debugLiquidGlassReadsCopies = false;
+    });
+
     RenderLiquidGlassLayer findLayer(WidgetTester tester) {
       return tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().last;
     }

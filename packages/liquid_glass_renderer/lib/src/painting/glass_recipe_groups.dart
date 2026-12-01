@@ -84,6 +84,14 @@ final class BlurFillRecipe {
     required this.cover,
   });
 
+  /// No blur fill.
+  static const none = BlurFillRecipe(
+    radius: 0,
+    lighten: 0,
+    darken: 0,
+    cover: 0,
+  );
+
   /// How wide the blur is, in iOS's units of blur.
   final double radius;
 

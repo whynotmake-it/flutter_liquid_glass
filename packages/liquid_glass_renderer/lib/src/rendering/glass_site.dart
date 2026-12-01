@@ -27,8 +27,8 @@ Matrix4 siteToScreen(Layer layer, double devicePixelRatio, {SiteWalk? walk}) =>
     walk?.screenTransform(Offset.zero) ??
     layerToScreenNow(layer, devicePixelRatio);
 
-/// What every planner of a view's glass (`GlassPlanner`), `DirectReads`
-/// included, tells each site of a frame.
+/// What every planner of a view's glass (`GlassPlanner`), the one where no
+/// composer is installed included, tells each site of a frame.
 @internal
 abstract interface class FrameSite {
   /// Takes this frame's place at the pixels of [view]: where the site lies

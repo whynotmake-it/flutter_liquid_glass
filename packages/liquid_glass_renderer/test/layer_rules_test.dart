@@ -7,9 +7,12 @@ const _rules = LayerRules(
   package: 'liquid_glass_renderer',
   libraries: {
     'painting': {},
+    'plan': {'painting'},
     'rendering': {'painting'},
+    'composer': {'painting', 'plan', 'rendering'},
     'widgets': {'painting', 'rendering'},
   },
+  sourceOnly: {'plan'},
   umbrella: 'liquid_glass_renderer',
   umbrellaLibraries: {'painting', 'widgets'},
   otherLibrariesThroughSource: true,
@@ -49,8 +52,10 @@ const _rules = LayerRules(
           r'OpacitySeedLayer)\(',
       reason:
           'Glass reads its backdrop, or takes a copy of the screen, only '
-          "as the frame's planner decides. The warm-up draws its own "
-          'detached layer tree that is never part of a frame, the '
+          "as the frame's planner decides: the backdrop filter layer reads "
+          'its own backdrop where no composer is installed, and the '
+          'composer plans every read where it is. The warm-up draws its '
+          'own detached layer tree that is never part of a frame, the '
           "shader filter's one image is the empty pixel bound "
           'where a draw has no image of its own, the consolidated fake '
           'glass layer shares one capture among its own reads, bent '
@@ -58,6 +63,7 @@ const _rules = LayerRules(
           'caller paints and which holds nothing of the screen, and a '
           "fake field body's node image holds the field's samples.",
       allowedIn: {
+        'lib/src/composer/',
         'lib/src/rendering/backdrop_filter_layer.dart',
         'lib/src/rendering/backdrop_rig.dart',
         'lib/src/rendering/bent_content.dart',
@@ -66,6 +72,31 @@ const _rules = LayerRules(
         'lib/src/rendering/opacity_pass_seed.dart',
         'lib/src/rendering/shader_filter.dart',
         'lib/src/rendering/warm_up.dart',
+      },
+    ),
+    Ban(
+      'input-sampler',
+      r'setImageSampler\(\s*0,\s*transparentPixel',
+      reason:
+          "A filter shader's input is bound in one place "
+          '(inputShaderFilterNow): up to Flutter 3.47 the filter samples its '
+          'input as the image bound there says.',
+      allowedIn: {'lib/src/rendering/shader_filter.dart'},
+    ),
+    Ban(
+      'copy-grid',
+      r'\.cover\(|\.outTo\(|\.pixelsOn\(|'
+          r'devicePixelRatio\s*/\s*share|/\s*share\b.*\bpixels\b',
+      reason:
+          "A copy's grid is its read's geometry's to decide and its "
+          "place's to lay out: readers take the boxes and texels they "
+          'give, round nothing to pixels of their own and carry no ratio '
+          "between a copy's pixels and the screen's.",
+      allowedIn: {
+        'lib/src/plan/copy_place.dart',
+        'lib/src/plan/impeller.dart',
+        'lib/src/plan/read_layout.dart',
+        'lib/src/painting/view_pixels.dart',
       },
     ),
     Ban(
@@ -81,6 +112,7 @@ const _rules = LayerRules(
           'rounded where a transform puts it and mapped back is rounded '
           'to pixels.',
       allowedIn: {
+        'lib/src/plan/impeller.dart',
         'lib/src/painting/impeller_blur.dart',
         'lib/src/painting/view_pixels.dart',
       },
@@ -93,6 +125,15 @@ const _rules = LayerRules(
           'rect, clipped away or drawing nothing, meets nothing wherever '
           'it lies.',
       allowedIn: {'lib/src/painting/rects.dart'},
+    ),
+    Ban(
+      'read-member-index',
+      r'\bmembers\[\d',
+      reason:
+          "Which member of a read is its band's painter, and which are "
+          "glass, is the read's to say (GlassRead.bandPainter, "
+          'glassMembers).',
+      allowedIn: {'lib/src/plan/plan_result.dart'},
     ),
     Ban(
       'buffer-rounding',
@@ -161,6 +202,7 @@ const _rules = LayerRules(
         'lib/src/rendering/geometry_tiling_bounds.dart',
         'lib/src/rendering/geometry_tiling_groups.dart',
         'lib/src/rendering/geometry_tiling_values.dart',
+        'lib/src/composer/group_atlas.dart',
         'lib/src/rendering/liquid_glass.dart',
         'lib/src/rendering/liquid_glass_blend_group.dart',
         'lib/src/rendering/render_liquid_glass_geometry.dart',
@@ -176,6 +218,19 @@ const _rules = LayerRules(
           'A number Dart and the shaders share is written once, in the '
           "table the shaders' constants are generated from.",
       allowedIn: {'lib/src/painting/shader_constants.dart'},
+    ),
+    Ban(
+      'copy-frost',
+      r'\bfrostInPlace\(',
+      reason:
+          'A copy comes to hold a frost only where its layers are made: a '
+          "read's corner in the frame and a page in an image. Every "
+          'reader takes what the copy holds from there.',
+      allowedIn: {
+        'lib/src/composer/copy_frost.dart',
+        'lib/src/composer/copy_read.dart',
+        'lib/src/composer/read.dart',
+      },
     ),
     Ban(
       'shadow-blur',
@@ -220,6 +275,7 @@ const _rules = LayerRules(
           'the plan gives; whether it reads its backdrop and whether its '
           'opacity pass is seeded derive from those two.',
       allowedIn: {
+        'lib/src/composer/tracked_plan_site.dart',
         'lib/src/rendering/liquid_glass_render_object.dart',
         'lib/src/rendering/opacity_pass_seed.dart',
       },
@@ -229,8 +285,9 @@ const _rules = LayerRules(
       r'SiteWalk\?\s+walk;|\.walk\b',
       reason:
           "Where a frame's walk found a site holds for that frame only: "
-          'the planner passes it to the site it prepares and asks, so no '
-          'site keeps a walk a later frame could read.',
+          'the composer passes it to the site it prepares and asks, and a '
+          "replay asks the site's fate, so no site keeps a walk a later "
+          'frame could read.',
       bannedIn: {'lib/src/'},
     ),
     Ban(
@@ -256,6 +313,17 @@ const _rules = LayerRules(
       allowedIn: {
         'lib/src/rendering/transform_tracking_render_object_mixin.dart',
       },
+    ),
+    Ban(
+      'blur-reach',
+      r'[sS]igma\s*\*\s*[34](?:\.0*)?\b|\b[34](?:\.0*)?\s*\*\s*\w*[sS]igma\b'
+          r'|\b_?blurReach\b',
+      reason:
+          "How far a blur reads past what it covers is Impeller's "
+          '(ImpellerBlur.reach) where Impeller blurs, at the pixel ratio a '
+          "backdrop filter layer finds in its view, and the shader's taps' "
+          '(CopyNeed.reachAt) where a shader frosts.',
+      allowedIn: {'lib/src/painting/impeller_blur.dart'},
     ),
   ],
 );
