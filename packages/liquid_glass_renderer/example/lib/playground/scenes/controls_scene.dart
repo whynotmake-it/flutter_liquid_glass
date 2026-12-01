@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/bottom_bar/ios_bottom_bar.dart';
 import 'package:liquid_glass_renderer_example/playground/scenes/control_glass.dart';
@@ -11,11 +10,7 @@ import 'package:motor/motor.dart';
 /// Everyday controls: navigation buttons at the top and a bottom bar. Every
 /// shape samples the one shared backdrop capture.
 class ControlsScene extends StatelessWidget {
-  const ControlsScene({required this.fake, super.key});
-
-  /// Whether the stage renders fake glass, which the bottom bar's loupe
-  /// layer has to match.
-  final ValueListenable<bool> fake;
+  const ControlsScene({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +39,7 @@ class ControlsScene extends StatelessWidget {
                   bottomBarSide,
                   bottomBarGap(bottomInset),
                 ),
-                child: _BottomBar(fake: fake),
+                child: const _BottomBar(),
               ),
             ),
           ),
@@ -123,9 +118,7 @@ class _TopControlsState extends State<_TopControls> {
 /// The mini player, tab bar and search button, adapting to the backdrop as
 /// one group.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.fake});
-
-  final ValueListenable<bool> fake;
+  const _BottomBar();
 
   static const _tabs = [
     BottomBarTab(icon: CupertinoIcons.house_fill, label: 'Home'),
@@ -139,13 +132,9 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder(
-      valueListenable: fake,
-      builder: (context, fake, _) => IosBottomBar(
-        tabs: _tabs,
-        accessory: const NowPlayingAccessory(),
-        fake: fake,
-      ),
+    return const IosBottomBar(
+      tabs: _tabs,
+      accessory: NowPlayingAccessory(),
     );
   }
 }
@@ -189,7 +178,7 @@ class _ButtonCapsule extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ControlGlass(
-      shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+      shape: const LiquidRoundedSuperellipse(radius: 24),
       child: SizedBox(
         height: topControlSize,
         child: Padding(

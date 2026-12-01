@@ -2,20 +2,34 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/multi_shader_builder.dart';
-import 'package:liquid_glass_renderer/src/shaders.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
+import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'submitted_scene_binding.dart';
 
 void main() => runWholeLayerFakeBlurTests(SubmittedSceneBinding());
 
 void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
-  for (final animated in [false, true]) {
-    testWidgets('standalone whole fake layer retains blur with '
-        '${animated ? "FadeTransition" : "Opacity"}', (tester) async {
+  for (final (animated, copies) in [
+    (false, false),
+    (true, false),
+    (false, true),
+    (true, true),
+  ]) {
+    testWidgets('a fake glass layer retains its blur under '
+        '${animated ? "FadeTransition" : "Opacity"} (copies=$copies)', (
+      tester,
+    ) async {
+      debugLiquidGlassReadsCopies = copies;
       final oldSize = (binding.captureWidth, binding.captureHeight);
       binding
         ..captureWidth = 240
@@ -32,20 +46,15 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
           ..captureHeight = oldSize.$2;
       });
       await tester.runAsync(
-        () => MultiShaderBuilder.precacheShaders([
-          ShaderKeys.fakeGlassSurface,
+        () => GlassShaderPrograms.precacheShaders([
+          ShaderProgram.fakeGlassSurface.key,
+          ShaderProgram.backdropFrost.key,
         ]),
       );
       final opacity = AnimationController(vsync: tester, value: 1);
       addTearDown(opacity.dispose);
-      const settings = LiquidGlassSettings(
-        frost: 8,
-        highlight: 0,
-        contourStrength: 0,
-        bevelShadowStrength: 0,
-      );
-      const appearance = LiquidGlassAppearance();
-      const shape = LiquidRoundedRectangle(borderRadius: 16);
+      const settings = GlassOptics(blur: 8);
+      const shape = LiquidRoundedRectangle(radius: 16);
       const content = SizedBox(
         width: 176,
         height: 112,
@@ -56,11 +65,18 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
           ),
         ),
       );
-      const glass = FakeGlass(
+      const glass = RawGlassLayer(
+        fake: true,
         settings: settings,
-        appearance: appearance,
-        shape: shape,
-        child: content,
+        defaultAppearance: GlassAppearance(
+          colorModel: GlassColorModel.direct(
+            brightness: Brightness.light,
+            glintStrength: 0,
+            contourStrength: 0,
+            bevelShadowStrength: 0,
+          ),
+        ),
+        child: RawGlass(shape: shape, child: content),
       );
       await tester.pumpWidget(
         Directionality(
@@ -102,7 +118,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
                 format: ui.ImageByteFormat.png,
               );
               final path =
-                  '${Directory.systemTemp.path}/fake-whole-standalone-$animated-$alpha.png';
+                  '${Directory.systemTemp.path}/fake-whole-standalone-$animated-$copies-$alpha.png';
               await File(path).writeAsBytes(png!.buffer.asUint8List());
               debugPrint('FAKE_FADE_IMAGE $path');
             });
@@ -152,7 +168,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
         final measured = retained / signal;
         errors[entry.key] = (measured - expected).abs();
         debugPrint(
-          'FAKE_WHOLE_BLUR mode=standalone animated=$animated '
+          'FAKE_WHOLE_BLUR mode=standalone animated=$animated copies=$copies '
           'alpha=${entry.key} retained=$measured expected=$expected',
         );
       }
@@ -165,7 +181,7 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
               'not disappear as soon as native opacity creates a surface.',
         );
       }
-    });
+    }, tags: copies ? 'composer' : null);
   }
 }
 

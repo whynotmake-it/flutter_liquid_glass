@@ -1,19 +1,23 @@
-import 'dart:ui' as ui;
-
 import 'package:alchemist/alchemist.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/fake_glass.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
+import 'package:liquid_glass_renderer/src/rendering/consolidated_fake_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 
 void main() {
-  group('FakeGlass', () {
+  group('fake glass', () {
     for (final shape in <LiquidShape>[
       const LiquidOval(),
-      const LiquidRoundedRectangle(borderRadius: 24),
-      const LiquidRoundedSuperellipse(borderRadius: 24),
+      const LiquidRoundedRectangle(radius: 24),
+      const LiquidRoundedSuperellipse(radius: 24),
     ]) {
       testWidgets('loads one analytic surface shader for $shape', (
         tester,
@@ -21,61 +25,34 @@ void main() {
         await tester.pumpWidget(
           Directionality(
             textDirection: TextDirection.ltr,
-            child: FakeGlass(
-              shape: shape,
-              settings: const LiquidGlassSettings(frost: 0),
-              child: const SizedBox.square(dimension: 80),
+            child: Center(
+              child: _fake(
+                appearance: const GlassAppearance(
+                  colorModel: GlassColorModel.direct(
+                    brightness: Brightness.light,
+                  ),
+                ),
+                shape: shape,
+                settings: const GlassOptics(blur: 0),
+                child: const SizedBox.square(dimension: 80),
+              ),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        final surface = tester.renderObject<RenderFakeGlass>(
-          find.byType(RawFakeGlass),
-        );
-        expect(surface.surfaceShader, isNotNull);
+        final layer = tester.allRenderObjects
+            .whereType<RenderConsolidatedFakeGlassLayer>()
+            .toSet()
+            .single;
+        expect(layer.debugSurfaceShader, isNotNull);
       });
     }
-
-    testWidgets('shadow paint bounds retain blur support outside the shape', (
-      tester,
-    ) async {
-      await tester.pumpWidget(
-        const Directionality(
-          textDirection: TextDirection.ltr,
-          child: FakeGlass(
-            settings: LiquidGlassSettings(frost: 0),
-            shadows: [
-              BoxShadow(
-                offset: Offset(0, 4),
-                blurRadius: 12,
-                spreadRadius: -1,
-              ),
-            ],
-            shape: LiquidOval(),
-            child: SizedBox.square(dimension: 100),
-          ),
-        ),
-      );
-
-      final renderObject = tester.renderObject<RenderBox>(
-        find.byType(FakeGlass),
-      );
-      expect(
-        renderObject.paintBounds,
-        Rect.fromLTRB(
-          -glassShadowBlurSupportForTest,
-          4 - glassShadowBlurSupportForTest,
-          renderObject.size.width + glassShadowBlurSupportForTest,
-          renderObject.size.height + 4 + glassShadowBlurSupportForTest,
-        ),
-      );
-    });
 
     goldenTest(
       'renders with zero blur',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_zero_blur'),
+      fileName: 'fake_glass_zero_blur',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -83,29 +60,33 @@ void main() {
           GoldenTestScenario(
             name: 'blur 0 with glass color',
             child: buildWithGridPaper(
-              const FakeGlass(
-                settings: LiquidGlassSettings(
-                  frost: 0,
-                  highlight: 0,
-                ),
-                appearance: LiquidGlassAppearance(
+              _fake(
+                settings: const GlassOptics(blur: 0),
+                appearance: const GlassAppearance(
                   tint: Color.fromARGB(128, 0, 0, 255),
+                  colorModel: GlassColorModel.direct(
+                    brightness: Brightness.light,
+                    glintStrength: 0,
+                  ),
                 ),
-                shape: LiquidRoundedSuperellipse(borderRadius: 40),
-                child: SizedBox.square(dimension: 300),
+                shape: const LiquidRoundedSuperellipse(radius: 40),
+                child: const SizedBox.square(dimension: 300),
               ),
             ),
           ),
           GoldenTestScenario(
             name: 'blur 0 with child content',
             child: buildWithGridPaper(
-              const FakeGlass(
-                settings: LiquidGlassSettings(
-                  frost: 0,
-                  highlight: 0,
+              _fake(
+                settings: const GlassOptics(blur: 0),
+                shape: const LiquidRoundedSuperellipse(radius: 40),
+                appearance: const GlassAppearance(
+                  colorModel: GlassColorModel.direct(
+                    brightness: Brightness.light,
+                    glintStrength: 0,
+                  ),
                 ),
-                shape: LiquidRoundedSuperellipse(borderRadius: 40),
-                child: SizedBox.square(
+                child: const SizedBox.square(
                   dimension: 300,
                   child: ColoredBox(color: Colors.red),
                 ),
@@ -115,17 +96,18 @@ void main() {
           GoldenTestScenario(
             name: 'blur 0 with default saturation',
             child: buildWithGridPaper(
-              const FakeGlass(
-                settings: LiquidGlassSettings(
-                  frost: 0,
-                  highlight: 0,
-                ),
-                appearance: LiquidGlassAppearance(
+              _fake(
+                settings: const GlassOptics(blur: 0),
+                appearance: const GlassAppearance(
                   tint: Color.fromARGB(128, 0, 0, 255),
-                  colorModel: LiquidGlassColorModel.direct(saturation: 1.5),
+                  colorModel: GlassColorModel.direct(
+                    brightness: Brightness.light,
+                    saturation: 1.5,
+                    glintStrength: 0,
+                  ),
                 ),
-                shape: LiquidRoundedSuperellipse(borderRadius: 40),
-                child: SizedBox.square(dimension: 300),
+                shape: const LiquidRoundedSuperellipse(radius: 40),
+                child: const SizedBox.square(dimension: 300),
               ),
             ),
           ),
@@ -136,7 +118,7 @@ void main() {
     goldenTest(
       'shadow visibility scales with appearance',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_shadow_visibility'),
+      fileName: 'fake_glass_shadow_visibility',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -145,22 +127,18 @@ void main() {
             GoldenTestScenario(
               name: 'visibility ${visibility.toStringAsFixed(1)}',
               child: buildWithGridPaper(
-                FakeGlass(
-                  settings: const LiquidGlassSettings(
-                    frost: 0,
-                    highlight: 0,
-                  ),
-                  appearance: LiquidGlassAppearance(
+                _fake(
+                  settings: const GlassOptics(blur: 0),
+                  appearance: GlassAppearance(
                     tint: const Color.fromARGB(128, 0, 0, 255),
                     visibility: visibility,
-                  ),
-                  shadows: const [
-                    BoxShadow(
-                      blurRadius: 20,
-                      spreadRadius: 5,
+                    colorModel: const GlassColorModel.direct(
+                      brightness: Brightness.light,
+                      glintStrength: 0,
                     ),
-                  ],
-                  shape: const LiquidRoundedSuperellipse(borderRadius: 40),
+                  ),
+                  shadows: const [ShapeShadow(blurRadius: 20, spreadRadius: 5)],
+                  shape: const LiquidRoundedSuperellipse(radius: 40),
                   child: const SizedBox.square(dimension: 300),
                 ),
               ),
@@ -172,7 +150,7 @@ void main() {
     goldenTest(
       'blur visibility composites over the sharp backdrop',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_blur_visibility'),
+      fileName: 'fake_glass_blur_visibility',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -181,15 +159,16 @@ void main() {
             GoldenTestScenario(
               name: 'visibility ${visibility.toStringAsFixed(1)}',
               child: buildWithGridPaper(
-                FakeGlass(
-                  settings: const LiquidGlassSettings(
-                    frost: 12,
-                    highlight: 0,
-                  ),
-                  appearance: LiquidGlassAppearance(
+                _fake(
+                  settings: const GlassOptics(blur: 12),
+                  appearance: GlassAppearance(
                     visibility: visibility,
+                    colorModel: const GlassColorModel.direct(
+                      brightness: Brightness.light,
+                      glintStrength: 0,
+                    ),
                   ),
-                  shape: const LiquidRoundedSuperellipse(borderRadius: 40),
+                  shape: const LiquidRoundedSuperellipse(radius: 40),
                   child: const SizedBox.square(dimension: 300),
                 ),
               ),
@@ -201,7 +180,7 @@ void main() {
     goldenTest(
       'offset shadow is cut out behind glass',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_offset_shadow_cutout'),
+      fileName: 'fake_glass_offset_shadow_cutout',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -210,22 +189,20 @@ void main() {
             GoldenTestScenario(
               name: 'visibility ${visibility.toStringAsFixed(1)}',
               child: buildWithGridPaper(
-                FakeGlass(
-                  settings: const LiquidGlassSettings(
-                    frost: 0,
-                    highlight: 0,
-                  ),
-                  appearance: LiquidGlassAppearance(
+                _fake(
+                  settings: const GlassOptics(blur: 0),
+                  appearance: GlassAppearance(
                     tint: const Color.fromARGB(128, 0, 0, 255),
                     visibility: visibility,
+                    colorModel: const GlassColorModel.direct(
+                      brightness: Brightness.light,
+                      glintStrength: 0,
+                    ),
                   ),
                   shadows: const [
-                    BoxShadow(
-                      offset: Offset(16, 16),
-                      blurRadius: 24,
-                    ),
+                    ShapeShadow(offset: Offset(16, 16), blurRadius: 24),
                   ],
-                  shape: const LiquidRoundedSuperellipse(borderRadius: 40),
+                  shape: const LiquidRoundedSuperellipse(radius: 40),
                   child: const SizedBox.square(dimension: 300),
                 ),
               ),
@@ -237,7 +214,7 @@ void main() {
     goldenTest(
       'renders contour lighting matrix',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_lighting_matrix'),
+      fileName: 'fake_glass_lighting_matrix',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -253,7 +230,7 @@ void main() {
     goldenTest(
       'matches RealGlass lighting with identical settings',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_real_comparison'),
+      fileName: 'fake_glass_real_comparison',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: testScenarioConstraints,
@@ -276,7 +253,7 @@ void main() {
     goldenTest(
       'keeps the layer-owned surface throughout a visibility fade',
       skip: skipGoldenTests,
-      fileName: _backendGolden('fake_glass_layer_visibility'),
+      fileName: 'fake_glass_layer_visibility',
       pumpBeforeTest: pumpOnce,
       builder: () => GoldenTestGroup(
         scenarioConstraints: BoxConstraints.tight(const Size(260, 220)),
@@ -293,13 +270,15 @@ void main() {
 }
 
 Widget _layerVisibilitySurface(double visibility) => buildWithGridPaper(
-  LiquidGlassLayer(
+  RawGlassLayer(
     fake: true,
-    settings: _lightingSettings.copyWith(frost: 7),
+    settings: _lightingSettings.copyWith(
+      blur: 7,
+    ),
     defaultAppearance: _lightingAppearance.copyWith(visibility: visibility),
     child: const Center(
-      child: LiquidGlass(
-        shape: LiquidRoundedSuperellipse(borderRadius: 32),
+      child: RawGlass(
+        shape: LiquidRoundedSuperellipse(radius: 32),
         child: SizedBox(width: 180, height: 96),
       ),
     ),
@@ -330,7 +309,7 @@ Widget _comparisonSurface({
   required Brightness brightness,
 }) {
   const shadows = [
-    BoxShadow(
+    ShapeShadow(
       color: Color.from(alpha: 0.03, red: 0, green: 0, blue: 0),
       offset: Offset(0, 6),
       blurRadius: 12,
@@ -338,10 +317,10 @@ Widget _comparisonSurface({
     ),
   ];
   return Center(
-    child: LiquidGlassLayer(
+    child: RawGlassLayer(
       fake: fake,
-      settings: LiquidGlassSettings.ios27Regular(brightness: brightness),
-      defaultAppearance: LiquidGlassAppearance.ios27Regular(
+      settings: const GlassOptics.ios27Regular(),
+      defaultAppearance: GlassAppearance.ios27Regular(
         brightness: brightness,
       ),
       child: const LiquidGlassBlendGroup(
@@ -354,22 +333,22 @@ Widget _comparisonSurface({
               mainAxisSize: MainAxisSize.min,
               spacing: 16,
               children: [
-                LiquidGlass.auto(
+                RawGlass(
                   shadows: shadows,
-                  shape: LiquidRoundedSuperellipse(borderRadius: 20),
-                  child: GlassGlow(child: SizedBox.square(dimension: 100)),
+                  shape: LiquidRoundedSuperellipse(radius: 20),
+                  child: SizedBox.square(dimension: 100),
                 ),
-                LiquidGlass.auto(
+                RawGlass(
                   shadows: shadows,
-                  shape: LiquidRoundedRectangle(borderRadius: 20),
-                  child: GlassGlow(child: SizedBox.square(dimension: 100)),
+                  shape: LiquidRoundedRectangle(radius: 20),
+                  child: SizedBox.square(dimension: 100),
                 ),
               ],
             ),
-            LiquidGlass.auto(
+            RawGlass(
               shadows: shadows,
-              shape: LiquidRoundedSuperellipse(borderRadius: 9000),
-              child: GlassGlow(child: SizedBox(width: 400, height: 64)),
+              shape: LiquidRoundedSuperellipse(radius: 9000),
+              child: SizedBox(width: 400, height: 64),
             ),
           ],
         ),
@@ -378,20 +357,29 @@ Widget _comparisonSurface({
   );
 }
 
-final glassShadowBlurSupportForTest =
-    ui.Shadow.convertRadiusToSigma(12) * 3 - 1;
-
-String _backendGolden(String name) =>
-    ui.ImageFilter.isShaderFilterSupported ? name : '${name}_skia';
-
-const _lightingSettings = LiquidGlassSettings(
-  frost: 0,
-  highlight: 0.25,
-  contourStrength: 0.2,
-  bevelShadowStrength: 0.04,
+/// One shape of fake glass alone in its layer.
+Widget _fake({
+  required LiquidShape shape,
+  required GlassAppearance appearance,
+  required Widget child,
+  GlassOptics settings = const GlassOptics(),
+  List<ShapeShadow> shadows = const [],
+}) => RawGlassLayer(
+  fake: true,
+  settings: settings,
+  defaultAppearance: appearance,
+  child: RawGlass(shape: shape, shadows: shadows, child: child),
 );
-const _lightingAppearance = LiquidGlassAppearance(
+
+const _lightingSettings = GlassOptics(blur: 0);
+const _lightingAppearance = GlassAppearance(
   tint: Color.fromARGB(52, 245, 248, 255),
+  colorModel: GlassColorModel.direct(
+    brightness: Brightness.light,
+    glintStrength: 0.25,
+    contourStrength: 0.2,
+    bevelShadowStrength: 0.04,
+  ),
 );
 
 class _FakeLightingMatrix extends StatelessWidget {
@@ -427,11 +415,11 @@ class _FakeLightingMatrix extends StatelessWidget {
               children: [
                 _glass(const LiquidOval(), const Size.square(84)),
                 _glass(
-                  const LiquidRoundedSuperellipse(borderRadius: 32),
+                  const LiquidRoundedSuperellipse(radius: 32),
                   const Size(142, 64),
                 ),
                 _glass(
-                  const LiquidRoundedSuperellipse(borderRadius: 28),
+                  const LiquidRoundedSuperellipse(radius: 28),
                   const Size(92, 116),
                 ),
               ],
@@ -444,7 +432,7 @@ class _FakeLightingMatrix extends StatelessWidget {
 
   Widget _glass(LiquidShape shape, Size size) => SizedBox.fromSize(
     size: size,
-    child: FakeGlass(
+    child: _fake(
       shape: shape,
       settings: _lightingSettings,
       appearance: _lightingAppearance,

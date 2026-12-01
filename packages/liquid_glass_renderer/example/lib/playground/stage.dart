@@ -1,4 +1,4 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/playground/playground_state.dart';
 import 'package:liquid_glass_renderer_example/playground/scenes/blend_scene.dart';
@@ -52,11 +52,16 @@ class Stage extends StatelessWidget {
           listenable: Listenable.merge([state.material, state.fake]),
           builder: (context, content) {
             final material = state.material.value;
-            return LiquidGlassLayer(
-              settings: material.settings,
-              defaultAppearance: material.appearance,
-              fake: state.fake.value,
-              child: content!,
+            return LiquidGlassTheme(
+              brightness: material.brightness,
+              sliderPosition: material.drawnSliderPosition,
+              fallback: state.fake.value
+                  ? LiquidGlassFallback.always
+                  : LiquidGlassFallback.whereUnavailable,
+              child: LiquidGlassLayer(
+                settings: material.settings,
+                child: content!,
+              ),
             );
           },
           child: Stack(
@@ -67,7 +72,7 @@ class Stage extends StatelessWidget {
                   builder: (context, scene, _) => KeyedSubtree(
                     key: ValueKey(scene),
                     child: switch (scene) {
-                      StageScene.controls => ControlsScene(fake: state.fake),
+                      StageScene.controls => const ControlsScene(),
                       StageScene.blend => AvoidSheet(
                         child: BlendScene(blend: state.blend),
                       ),

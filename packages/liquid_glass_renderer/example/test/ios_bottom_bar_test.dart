@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/bottom_bar/ios_bottom_bar.dart';
@@ -29,17 +29,18 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CupertinoApp(
-        home: LiquidGlassLayer(
-          fake: true,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: IosBottomBar(
-                tabs: _tabs,
-                onSelected: selections.add,
-                accessory: const NowPlayingAccessory(),
-                fake: true,
+        home: LiquidGlassTheme(
+          fallback: LiquidGlassFallback.always,
+          child: LiquidGlassLayer(
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: IosBottomBar(
+                  tabs: _tabs,
+                  onSelected: selections.add,
+                  accessory: const NowPlayingAccessory(),
+                ),
               ),
             ),
           ),

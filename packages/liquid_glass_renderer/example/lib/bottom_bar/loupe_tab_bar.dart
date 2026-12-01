@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/bottom_bar/listenable_transform.dart';
@@ -39,9 +39,6 @@ class LoupeTabBar extends StatefulWidget {
     required this.tabs,
     this.selectedIndex = 0,
     this.onSelected,
-    this.appearance,
-    this.shadows = const [],
-    this.fake = false,
     this.height = 62,
     this.pressScale = 1.042,
     this.tint,
@@ -57,14 +54,6 @@ class LoupeTabBar extends StatefulWidget {
   final int selectedIndex;
 
   final ValueChanged<int>? onSelected;
-
-  /// Appearance of the capsule, or `null` to inherit the layer's.
-  final LiquidGlassAppearance? appearance;
-
-  final List<BoxShadow> shadows;
-
-  /// Whether the loupe renders as [FakeGlass], to match a fake parent layer.
-  final bool fake;
 
   final double height;
 
@@ -85,9 +74,10 @@ class LoupeTabBar extends StatefulWidget {
   /// the estimate lags behind the backdrop.
   final Brightness? tintBrightness;
 
-  /// Settings of the loupe's own glass layer.
+  /// The glass of the loupe's own layer.
   ///
-  /// Its `backdropShrink` is how much smaller the bar looks inside the loupe.
+  /// The shrink of custom glass's lens is how much smaller the bar looks
+  /// inside the loupe.
   final LiquidGlassSettings loupeSettings;
 
   /// How much larger the tinted icons in the loupe look than the others.
@@ -98,15 +88,17 @@ class LoupeTabBar extends StatefulWidget {
 
   /// A clear, unfrosted lens like the iOS 27 tab bar's: it shows the bar
   /// 14% smaller and bends and splits the colors only in a 3–4 pt band along
-  /// its rim, strongly enough there to fold the content, like Apple's.
-  static const defaultLoupeSettings = LiquidGlassSettings(
+  /// its rim, strongly enough there to fold the content, like Apple's. Its
+  /// face is plain, with a darker contour than glass's own, and it casts a
+  /// soft shadow.
+  static const defaultLoupeSettings = LiquidGlassSettings.custom(
+    colorModel: LiquidGlassColorModel.direct(contourStrength: .3),
     refractionHeight: 15,
     refractionAmount: 10,
     refractionFitsShape: false,
-    dispersion: -.3,
-    frost: 0,
-    contourStrength: .3,
-    backdropShrink: 0.14,
+    lens: LiquidGlassLens(dispersion: -.3, shrink: 0.14),
+    blur: 0,
+    shadows: [LiquidGlassShadow(color: Color(0x1A000000), blurRadius: 30)],
   );
 
   static const loupeKey = ValueKey('loupe-tab-bar-loupe');
@@ -185,9 +177,15 @@ class _LoupeTabBarState extends State<LoupeTabBar>
     press: _press,
     jelly: _jelly,
     tabCount: widget.tabs.length,
-    backdropShrink: widget.loupeSettings.backdropShrink,
+    backdropShrink: _loupeShrink,
     iconScale: widget.loupeIconScale,
   );
+  // How much smaller the bar looks inside the loupe.
+  double get _loupeShrink => switch (widget.loupeSettings) {
+    LiquidGlassCustomSettings(:final lens) => lens.shrink,
+    _ => 0,
+  };
+
   late final _barTransform = Listenable.merge([_press, _stretch]);
   final _showLoupe = ValueNotifier(false);
   final _loupeVisibility = ValueNotifier<double>(0);
@@ -228,7 +226,7 @@ class _LoupeTabBarState extends State<LoupeTabBar>
     super.didUpdateWidget(oldWidget);
     _selection
       ..tabCount = widget.tabs.length
-      ..backdropShrink = widget.loupeSettings.backdropShrink
+      ..backdropShrink = _loupeShrink
       ..iconScale = widget.loupeIconScale;
     if (widget.selectedIndex != oldWidget.selectedIndex) {
       _selected = widget.selectedIndex;
@@ -332,7 +330,7 @@ class _LoupeTabBarState extends State<LoupeTabBar>
     _springTo(
       _stretch,
       _follow,
-      Offset(past, 0).withResistance(_stretchResistance),
+      Offset(past / (1 + past.abs() * _stretchResistance), 0),
     );
   }
 
@@ -442,8 +440,6 @@ class _LoupeTabBarState extends State<LoupeTabBar>
       ..translateByDouble(-size.width / 2, -size.height / 2, 0, 1);
   }
 
-  /// Volume-preserving stretch for an offset in pixels, as
-  /// [RawLiquidStretch] computes it.
   static (double, double) _stretchScale(Offset stretch, Size size) {
     if (stretch == Offset.zero || size.isEmpty) return (1, 1);
     final rx = stretch.dx.abs() / size.width;
@@ -470,11 +466,9 @@ class _LoupeTabBarState extends State<LoupeTabBar>
       builder: (context, label, _) => LayoutBuilder(
         builder: (context, constraints) {
           _size = Size(constraints.maxWidth, widget.height);
-          final bar = LiquidGlass.grouped(
-            shape: LiquidRoundedSuperellipse(borderRadius: widget.height / 2),
+          final bar = LiquidGlass(
+            shape: LiquidRoundedSuperellipse(radius: widget.height / 2),
             clipBehavior: Clip.none,
-            appearance: widget.appearance,
-            shadows: widget.shadows,
             child: SizedBox.fromSize(
               size: _size,
               child: Padding(
@@ -506,13 +500,21 @@ class _LoupeTabBarState extends State<LoupeTabBar>
               transform: _barMatrix,
               // Fake glass cannot sample what is painted above its own
               // backdrop filter, so a fake loupe sits beneath the capsule.
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  if (widget.fake) loupe,
-                  bar,
-                  if (!widget.fake) loupe,
-                ],
+              child: ValueListenableBuilder(
+                valueListenable: liquidGlassSupport,
+                builder: (context, support, _) {
+                  final fake = !LiquidGlassTheme.of(
+                    context,
+                  ).fallback.drawsFullGlass(support);
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      if (fake) loupe,
+                      bar,
+                      if (!fake) loupe,
+                    ],
+                  );
+                },
               ),
             ),
           );
@@ -613,19 +615,15 @@ class _LoupeTabBarState extends State<LoupeTabBar>
               child: RepaintBoundary(
                 child: ValueListenableBuilder(
                   valueListenable: _loupeVisibility,
-                  builder: (context, visibility, child) => CustomPaint(
-                    painter: _LoupeShadowPainter(visibility),
-                    child: LiquidGlass.withOwnLayer(
-                      key: LoupeTabBar.loupeKey,
-                      settings: widget.loupeSettings,
-                      fake: widget.fake,
-                      appearance: LiquidGlassAppearance(
-                        visibility: visibility,
+                  builder: (context, visibility, child) => LiquidGlassLayer(
+                    settings: widget.loupeSettings,
+                    child: LiquidGlassVisibility(
+                      visibility: visibility,
+                      child: const LiquidGlass(
+                        key: LoupeTabBar.loupeKey,
+                        shape: LiquidRoundedSuperellipse(radius: 64),
+                        child: SizedBox.expand(),
                       ),
-                      shape: const LiquidRoundedSuperellipse(
-                        borderRadius: 64,
-                      ),
-                      child: const SizedBox.expand(),
                     ),
                   ),
                 ),
@@ -636,45 +634,6 @@ class _LoupeTabBarState extends State<LoupeTabBar>
       ),
     );
   }
-}
-
-/// The loupe's soft shadow, painted only outside it.
-///
-/// A glass shadow would lie beneath the loupe's own layer, which captures
-/// and shows it, dimming the whole lens; Apple's loupe is as bright inside
-/// as the bar.
-class _LoupeShadowPainter extends CustomPainter {
-  const _LoupeShadowPainter(this.visibility);
-
-  final double visibility;
-
-  static const _shadow = BoxShadow(color: Color(0x1A000000), blurRadius: 30);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final opacity = visibility.clamp(0.0, 1.0);
-    if (opacity == 0) return;
-    final rrect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      Radius.circular(size.shortestSide / 2),
-    );
-    final paint = _shadow.toPaint()
-      ..color = _shadow.color.withValues(alpha: _shadow.color.a * opacity);
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..addRect(rrect.outerRect.inflate(_shadow.blurRadius * 2))
-          ..addRRect(rrect)
-          ..fillType = PathFillType.evenOdd,
-      )
-      ..drawRRect(rrect, paint)
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_LoupeShadowPainter oldDelegate) =>
-      oldDelegate.visibility != visibility;
 }
 
 class _TabItem extends StatelessWidget {
