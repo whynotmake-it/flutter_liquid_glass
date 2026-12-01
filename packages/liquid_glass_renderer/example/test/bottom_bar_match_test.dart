@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,31 +83,34 @@ void main() {
                 theme: CupertinoThemeData(brightness: brightness),
                 home: ColoredBox(
                   color: color,
-                  child: LiquidGlassLayer(
-                    settings: material.settings,
-                    defaultAppearance: material.appearance,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 20.5),
-                        child: SizedBox(
-                          width: 274,
-                          child: LiquidGlassBlendGroup(
-                            child: LoupeTabBar(
-                              tabs: const [
-                                BottomBarTab(
-                                  icon: CupertinoIcons.circle_fill,
-                                  label: 'First',
-                                ),
-                                BottomBarTab(
-                                  icon: CupertinoIcons.square_fill,
-                                  label: 'Second',
-                                ),
-                                BottomBarTab(
-                                  icon: CupertinoIcons.triangle_fill,
-                                  label: 'Third',
-                                ),
-                              ],
+                  child: LiquidGlassTheme(
+                    brightness: material.brightness,
+                    sliderPosition: material.drawnSliderPosition,
+                    child: LiquidGlassLayer(
+                      settings: material.settings,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 20.5),
+                          child: SizedBox(
+                            width: 274,
+                            child: LiquidGlassBlendGroup(
+                              child: LoupeTabBar(
+                                tabs: const [
+                                  BottomBarTab(
+                                    icon: CupertinoIcons.circle_fill,
+                                    label: 'First',
+                                  ),
+                                  BottomBarTab(
+                                    icon: CupertinoIcons.square_fill,
+                                    label: 'Second',
+                                  ),
+                                  BottomBarTab(
+                                    icon: CupertinoIcons.triangle_fill,
+                                    label: 'Third',
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -182,7 +185,7 @@ void main() {
         );
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
-          if (find.byType(FakeGlass).evaluate().isEmpty) break;
+          if (liquidGlassSupport.value is! LiquidGlassPendingSupport) break;
         }
         for (var frame = 0; frame < 30; frame++) {
           await tester.pump(const Duration(milliseconds: 16));

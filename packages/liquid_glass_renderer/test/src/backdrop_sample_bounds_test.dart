@@ -1,19 +1,29 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 
 void main() {
-  setUp(pinPlainBackdropPath);
   // 6 device px of frost at 3x: nonzero, so the filter composes a blur
   // pass.
-  const blurred = LiquidGlassSettings(highlight: 0);
+  const blurred = GlassOptics();
+  const unglinted = GlassAppearance(
+    colorModel: GlassColorModel.direct(
+      brightness: Brightness.light,
+      glintStrength: 0,
+    ),
+  );
 
-  const glass = LiquidGlass(
-    shape: LiquidRoundedSuperellipse(borderRadius: 40),
+  const glass = RawGlass(
+    shape: LiquidRoundedSuperellipse(radius: 40),
     child: SizedBox(width: 160, height: 110),
   );
 
@@ -70,10 +80,14 @@ void main() {
     (tester) async {
       await pump(
         tester,
-        const LiquidGlassLayer(settings: settingsWithoutLighting, child: glass),
+        const RawGlassLayer(
+          settings: settingsWithoutLighting,
+          defaultAppearance: appearanceWithoutLighting,
+          child: glass,
+        ),
       );
       final layer = glassLayer(tester);
-      expect(layer.debugBackdropSampleBounds, layer.debugFilterBounds);
+      expect(layer.backdropBounds, layer.debugFilterBounds);
     },
     skip: skipProperGlassTests,
   );
@@ -83,16 +97,22 @@ void main() {
     (tester) async {
       await pump(
         tester,
-        clipped(const LiquidGlassLayer(settings: blurred, child: glass)),
+        clipped(
+          const RawGlassLayer(
+            settings: blurred,
+            defaultAppearance: unglinted,
+            child: glass,
+          ),
+        ),
       );
       final layer = glassLayer(tester);
       final clip = clipInLayer(tester, layer);
       expect(clip, const Rect.fromLTRB(-20, -10, 166, 120));
       expect(
-        layer.debugBackdropSampleBounds,
+        layer.backdropBounds,
         layer.debugFilterBounds!.intersect(clip),
       );
-      expect(layer.debugBackdropSampleBounds, isNot(layer.debugFilterBounds));
+      expect(layer.backdropBounds, isNot(layer.debugFilterBounds));
     },
     skip: skipProperGlassTests,
   );
@@ -102,15 +122,19 @@ void main() {
     (tester) async {
       await pump(
         tester,
-        LiquidGlassLayer(settings: blurred, child: clipped(glass)),
+        RawGlassLayer(
+          settings: blurred,
+          defaultAppearance: unglinted,
+          child: clipped(glass),
+        ),
       );
       final layer = glassLayer(tester);
       final clip = clipInLayer(tester, layer);
       expect(
-        layer.debugBackdropSampleBounds,
+        layer.backdropBounds,
         layer.debugFilterBounds!.intersect(clip),
       );
-      expect(layer.debugBackdropSampleBounds, isNot(layer.debugFilterBounds));
+      expect(layer.backdropBounds, isNot(layer.debugFilterBounds));
     },
     skip: skipProperGlassTests,
   );
@@ -124,15 +148,22 @@ void main() {
         await pump(
           tester,
           clipped(
-            LiquidGlassLayer(
-              settings: LiquidGlassSettings(highlight: 0, frost: frost),
+            RawGlassLayer(
+              settings: GlassOptics(
+                blur: frost,
+              ),
+              defaultAppearance: const GlassAppearance(
+                colorModel: GlassColorModel.direct(
+                  brightness: Brightness.light,
+                  glintStrength: 0,
+                ),
+              ),
               child: glass,
             ),
           ),
         );
         final layer = glassLayer(tester);
-        expect(layer.blurPassSigma, 0);
-        expect(layer.debugBackdropSampleBounds, layer.debugFilterBounds);
+        expect(layer.backdropBounds, layer.debugFilterBounds);
       },
       skip: skipProperGlassTests,
     );
@@ -163,29 +194,31 @@ void main() {
 
       await pump(
         tester,
-        LiquidGlassLayer(
+        RawGlassLayer(
           settings: blurred,
+          defaultAppearance: unglinted,
           child: scroll(contentHeight: 130),
         ),
       );
       var layer = glassLayer(tester);
-      expect(layer.debugBackdropSampleBounds, layer.debugFilterBounds);
+      expect(layer.backdropBounds, layer.debugFilterBounds);
 
       await pump(
         tester,
-        LiquidGlassLayer(
+        RawGlassLayer(
           settings: blurred,
+          defaultAppearance: unglinted,
           child: scroll(contentHeight: 400),
         ),
       );
       layer = glassLayer(tester);
       expect(
-        layer.debugBackdropSampleBounds,
+        layer.backdropBounds,
         layer.debugFilterBounds!.intersect(
           const Rect.fromLTWH(0, 0, 186, 130),
         ),
       );
-      expect(layer.debugBackdropSampleBounds, isNot(layer.debugFilterBounds));
+      expect(layer.backdropBounds, isNot(layer.debugFilterBounds));
 
       // Scrolled glass moves under the viewport, which stays put in the
       // layer: the captured rect must still end at the viewport's edges.
@@ -193,7 +226,7 @@ void main() {
       await tester.pump();
       layer = glassLayer(tester);
       final translation = layer.debugCompositorTranslation;
-      final captured = layer.debugBackdropSampleBounds!.shift(translation);
+      final captured = layer.backdropBounds!.shift(translation);
       expect(captured.top, 0);
       expect(captured.right, 186);
       expect(captured.bottom, lessThanOrEqualTo(130));

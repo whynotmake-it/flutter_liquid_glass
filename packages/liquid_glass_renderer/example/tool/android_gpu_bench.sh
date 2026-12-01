@@ -87,19 +87,27 @@ ORIG_BRIGHTNESS_MODE=""
 ORIG_STAY_ON=""
 DEVICE_PINNED=0
 
+# Puts back a setting as it was, deleting one that was unset ("null").
+restore_setting() {
+  if [[ "$3" == "null" || -z "$3" ]]; then
+    adb_s shell settings delete "$1" "$2" >/dev/null || true
+  else
+    adb_s shell settings put "$1" "$2" "$3" || true
+  fi
+}
+
 restore_device() {
   if [[ "$DEVICE_PINNED" -ne 1 ]]; then
     return
   fi
   echo "Restoring device display/power settings..."
-  adb_s shell settings put system peak_refresh_rate "$ORIG_PEAK" || true
-  adb_s shell settings put system min_refresh_rate "$ORIG_MIN" || true
+  restore_setting system peak_refresh_rate "$ORIG_PEAK"
+  restore_setting system min_refresh_rate "$ORIG_MIN"
   adb_s shell settings put system screen_brightness_mode "$ORIG_BRIGHTNESS_MODE" || true
   adb_s shell settings put system screen_brightness "$ORIG_BRIGHTNESS" || true
   if [[ -n "$ORIG_STAY_ON" ]]; then
     adb_s shell settings put global stay_on_while_plugged_in "$ORIG_STAY_ON" || true
   fi
-  adb_s shell svc power stayon false || true
   DEVICE_PINNED=0
 }
 
@@ -227,6 +235,9 @@ data_sources: {
             ftrace_events: "power/gpu_frequency"
             ftrace_events: "power/cpu_frequency"
             ftrace_events: "power/gpu_work_period"
+            ftrace_events: "sched/sched_switch"
+            ftrace_events: "task/task_newtask"
+            ftrace_events: "task/task_rename"
             atrace_categories: "gfx"
             atrace_categories: "power"
             atrace_categories: "freq"

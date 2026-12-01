@@ -1,6 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:snaptest/snaptest.dart';
 
 import 'shared.dart';
@@ -85,9 +91,13 @@ void _docsSnapshot({
   );
 }
 
-final _clearGlass = LiquidGlassSettings.ios27RegularLight(frost: 0);
-final _softGlass = LiquidGlassSettings.ios27RegularLight(frost: 8);
-const _exampleShadow = BoxShadow(
+const _clearGlass = GlassOptics.ios27Regular(
+  blur: 0,
+);
+const _softGlass = GlassOptics.ios27Regular(
+  blur: 8,
+);
+const _exampleShadow = ShapeShadow(
   color: Color.from(alpha: 0.03, red: 0, green: 0, blue: 0),
   offset: Offset(0, 6),
   blurRadius: 12,
@@ -98,13 +108,15 @@ class _Hero extends StatelessWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context) => _LoupeGrid(
+  Widget build(BuildContext context) => const _LoupeGrid(
     child: Center(
-      child: LiquidGlass.withOwnLayer(
+      child: RawGlassLayer(
         settings: _clearGlass,
-        shadows: const [_exampleShadow],
-        shape: const LiquidRoundedSuperellipse(borderRadius: 82),
-        child: const SizedBox(width: 680, height: 164),
+        child: RawGlass(
+          shadows: [_exampleShadow],
+          shape: LiquidRoundedSuperellipse(radius: 82),
+          child: SizedBox(width: 680, height: 164),
+        ),
       ),
     ),
   );
@@ -114,22 +126,26 @@ class _Optics extends StatelessWidget {
   const _Optics();
 
   @override
-  Widget build(BuildContext context) => _LoupeGrid(
+  Widget build(BuildContext context) => const _LoupeGrid(
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        LiquidGlass.withOwnLayer(
+        RawGlassLayer(
           settings: _clearGlass,
-          shadows: const [_exampleShadow],
-          shape: const LiquidRoundedSuperellipse(borderRadius: 58),
-          child: const SizedBox(width: 310, height: 180),
+          child: RawGlass(
+            shadows: [_exampleShadow],
+            shape: LiquidRoundedSuperellipse(radius: 58),
+            child: SizedBox(width: 310, height: 180),
+          ),
         ),
-        const SizedBox(width: 72),
-        LiquidGlass.withOwnLayer(
+        SizedBox(width: 72),
+        RawGlassLayer(
           settings: _softGlass,
-          shadows: const [_exampleShadow],
-          shape: const LiquidRoundedSuperellipse(borderRadius: 58),
-          child: const SizedBox(width: 310, height: 180),
+          child: RawGlass(
+            shadows: [_exampleShadow],
+            shape: LiquidRoundedSuperellipse(radius: 58),
+            child: SizedBox(width: 310, height: 180),
+          ),
         ),
       ],
     ),
@@ -140,21 +156,21 @@ class _Blending extends StatelessWidget {
   const _Blending();
 
   @override
-  Widget build(BuildContext context) => _LoupeGrid(
+  Widget build(BuildContext context) => const _LoupeGrid(
     child: Center(
       child: SizedBox(
         width: 560,
         height: 260,
-        child: LiquidGlassLayer(
+        child: RawGlassLayer(
           settings: _clearGlass,
-          child: const LiquidGlassBlendGroup(
+          child: LiquidGlassBlendGroup(
             blend: 42,
             child: Stack(
               children: [
                 Positioned(
                   left: 42,
                   top: 18,
-                  child: LiquidGlass.grouped(
+                  child: RawGlass(
                     shadows: [_exampleShadow],
                     shape: LiquidOval(),
                     child: SizedBox.square(dimension: 190),
@@ -163,9 +179,9 @@ class _Blending extends StatelessWidget {
                 Positioned(
                   right: 36,
                   bottom: 18,
-                  child: LiquidGlass.grouped(
+                  child: RawGlass(
                     shadows: [_exampleShadow],
-                    shape: LiquidRoundedSuperellipse(borderRadius: 64),
+                    shape: LiquidRoundedSuperellipse(radius: 64),
                     child: SizedBox(width: 350, height: 156),
                   ),
                 ),
@@ -182,22 +198,32 @@ class _Fallback extends StatelessWidget {
   const _Fallback();
 
   @override
-  Widget build(BuildContext context) => _LoupeGrid(
+  Widget build(BuildContext context) => const _LoupeGrid(
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        LiquidGlass.withOwnLayer(
+        RawGlassLayer(
           settings: _softGlass,
-          shadows: const [_exampleShadow],
-          shape: const LiquidRoundedSuperellipse(borderRadius: 58),
-          child: const SizedBox(width: 310, height: 180),
+          child: RawGlass(
+            shadows: [_exampleShadow],
+            shape: LiquidRoundedSuperellipse(radius: 58),
+            child: SizedBox(width: 310, height: 180),
+          ),
         ),
-        const SizedBox(width: 72),
-        FakeGlass(
+        SizedBox(width: 72),
+        RawGlassLayer(
+          fake: true,
           settings: _softGlass,
-          shadows: const [_exampleShadow],
-          shape: const LiquidRoundedSuperellipse(borderRadius: 58),
-          child: const SizedBox(width: 310, height: 180),
+          defaultAppearance: GlassAppearance(
+            colorModel: GlassColorModel.direct(
+              brightness: Brightness.light,
+            ),
+          ),
+          child: RawGlass(
+            shadows: [_exampleShadow],
+            shape: LiquidRoundedSuperellipse(radius: 58),
+            child: SizedBox(width: 310, height: 180),
+          ),
         ),
       ],
     ),

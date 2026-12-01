@@ -2,11 +2,16 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/multi_shader_builder.dart';
-import 'package:liquid_glass_renderer/src/shaders.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
+import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'submitted_scene_binding.dart';
 
@@ -14,8 +19,10 @@ void main() => runWholeLayerFakeBlurTests(SubmittedSceneBinding());
 
 void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
   for (final animated in [false, true]) {
-    testWidgets('standalone whole fake layer retains blur with '
-        '${animated ? "FadeTransition" : "Opacity"}', (tester) async {
+    testWidgets('a fake glass layer retains its blur under '
+        '${animated ? "FadeTransition" : "Opacity"}', (
+      tester,
+    ) async {
       final oldSize = (binding.captureWidth, binding.captureHeight);
       binding
         ..captureWidth = 240
@@ -32,20 +39,15 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
           ..captureHeight = oldSize.$2;
       });
       await tester.runAsync(
-        () => MultiShaderBuilder.precacheShaders([
-          ShaderKeys.fakeGlassSurface,
+        () => GlassShaderPrograms.precacheShaders([
+          ShaderProgram.fakeGlassSurface.key,
+          ShaderProgram.backdropFrost.key,
         ]),
       );
       final opacity = AnimationController(vsync: tester, value: 1);
       addTearDown(opacity.dispose);
-      const settings = LiquidGlassSettings(
-        frost: 8,
-        highlight: 0,
-        contourStrength: 0,
-        bevelShadowStrength: 0,
-      );
-      const appearance = LiquidGlassAppearance();
-      const shape = LiquidRoundedRectangle(borderRadius: 16);
+      const settings = GlassOptics(blur: 8);
+      const shape = LiquidRoundedRectangle(radius: 16);
       const content = SizedBox(
         width: 176,
         height: 112,
@@ -56,11 +58,18 @@ void runWholeLayerFakeBlurTests(SubmittedSceneCapture binding) {
           ),
         ),
       );
-      const glass = FakeGlass(
+      const glass = RawGlassLayer(
+        fake: true,
         settings: settings,
-        appearance: appearance,
-        shape: shape,
-        child: content,
+        defaultAppearance: GlassAppearance(
+          colorModel: GlassColorModel.direct(
+            brightness: Brightness.light,
+            glintStrength: 0,
+            contourStrength: 0,
+            bevelShadowStrength: 0,
+          ),
+        ),
+        child: RawGlass(shape: shape, child: content),
       );
       await tester.pumpWidget(
         Directionality(

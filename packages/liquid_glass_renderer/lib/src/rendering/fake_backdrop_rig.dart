@@ -1,0 +1,34 @@
+part of 'backdrop_rig.dart';
+
+/// A [BackdropRig] that paints the filter of a fake glass layer.
+@internal
+class FakeBackdropRig extends BackdropRig {
+  /// Creates a rig whose backdrop reads share the backdrop of [key], if any.
+  FakeBackdropRig({super.key});
+
+  /// Paints [effect] over the backdrop inside [outline], whose bounds are
+  /// [bounds], reading past them as far as its blur reaches, in a slot for
+  /// the glass [slotFor] tracks where it is given ([paintBackdropRead]).
+  void paint(
+    PaintingContext context,
+    Offset offset, {
+    required LiquidGlassFilterEffect effect,
+    required Rect bounds,
+    required Path outline,
+    TransformTrackingLayer? slotFor,
+  }) {
+    final filter = resolveFilterEffect(effect)!;
+    bindFilter(filter.filter);
+    paintBackdropRead(
+      context,
+      offset,
+      slotFor: slotFor,
+      backdrop: (backdropContext, backdropOffset) => paintBackdrop(
+        backdropContext,
+        backdropOffset,
+        bounds: bounds,
+        outline: outline,
+      ),
+    );
+  }
+}

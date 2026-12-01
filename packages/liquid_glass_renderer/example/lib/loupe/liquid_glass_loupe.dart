@@ -51,8 +51,9 @@ class LiquidGlassLoupeSource extends SingleChildRenderObjectWidget {
 /// backdrop.
 ///
 /// This is example code, not part of `liquid_glass_renderer`: it composes the
-/// renderer's public [LiquidGlass.withOwnLayer] with Flutter's layer API
-/// ([OffsetLayer.toImageSync]). Copy it into an app to use it.
+/// renderer's public [LiquidGlass], on a [LiquidGlassLayer] of its own, with
+/// Flutter's layer API ([OffsetLayer.toImageSync]). Copy it into an app to
+/// use it.
 ///
 /// Only the region under the lens is re-rendered, once per composited frame
 /// while the loupe is shown.
@@ -81,21 +82,19 @@ class LiquidGlassLoupe extends StatelessWidget {
     this.magnification = 1.25,
     this.focalPointOffset = Offset.zero,
     this.settings = defaultSettings,
-    this.appearance = const LiquidGlassAppearance(),
-    this.shadows = const [],
     this.child,
   }) : assert(magnification > 0, 'magnification must be positive');
 
-  /// Glass optics measured on the iOS 27 loupe (Reduce Motion off): a clear
-  /// lens with a narrow bevel (8 pt wide, 34.5 pt at the edge, measured on
-  /// the magnified content), slight dispersion that bends blue more than red,
-  /// no frost and a hairline rim.
-  static const LiquidGlassSettings defaultSettings = LiquidGlassSettings(
+  /// The glass of the iOS 27 loupe (Reduce Motion off): a clear lens with a
+  /// narrow bevel (8 pt wide, 34.5 pt at the edge, measured on the magnified
+  /// content), slight dispersion that bends blue more than red, no frost,
+  /// and a plain face with a hairline rim.
+  static const LiquidGlassSettings defaultSettings = LiquidGlassSettings.custom(
+    colorModel: LiquidGlassColorModel.direct(contourStrength: 0.08),
     refractionHeight: 8,
     refractionAmount: 34.5,
-    dispersion: -0.06,
-    frost: 0,
-    contourStrength: 0.08,
+    lens: LiquidGlassLens(dispersion: -0.06),
+    blur: 0,
   );
 
   /// The source whose content is magnified.
@@ -116,17 +115,9 @@ class LiquidGlassLoupe extends StatelessWidget {
   /// the touch point and shows it: `Offset(0, 75)` there.
   final Offset focalPointOffset;
 
-  /// The glass optics and lighting.
-  ///
-  /// Its `tintAmount` is ignored: the iOS 27 loupe is
-  /// identical at every Liquid Glass slider position.
+  /// The glass of the lens, drawn at the slider's Clear end: the iOS 27
+  /// loupe is identical at every Liquid Glass slider position.
   final LiquidGlassSettings settings;
-
-  /// The glass appearance.
-  final LiquidGlassAppearance appearance;
-
-  /// Shadows cast by the lens.
-  final List<BoxShadow> shadows;
 
   /// Optional foreground painted above the glass.
   final Widget? child;
@@ -134,7 +125,7 @@ class LiquidGlassLoupe extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lensShape =
-        shape ?? LiquidRoundedRectangle(borderRadius: size.shortestSide / 2);
+        shape ?? LiquidRoundedRectangle(radius: size.shortestSide / 2);
     return SizedBox.fromSize(
       size: size,
       child: Stack(
@@ -147,14 +138,15 @@ class LiquidGlassLoupe extends StatelessWidget {
             focalPointOffset: focalPointOffset,
             devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
           ),
-          LiquidGlass.withOwnLayer(
-            settings: settings.tintAmount == 0
-                ? settings
-                : settings.copyWith(tintAmount: 0),
-            appearance: appearance,
-            shape: lensShape,
-            shadows: shadows,
-            child: child ?? const SizedBox.expand(),
+          LiquidGlassTheme(
+            sliderPosition: 0,
+            child: LiquidGlassLayer(
+              settings: settings,
+              child: LiquidGlass(
+                shape: lensShape,
+                child: child ?? const SizedBox.expand(),
+              ),
+            ),
           ),
         ],
       ),

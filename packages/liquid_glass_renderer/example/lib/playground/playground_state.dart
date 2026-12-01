@@ -19,91 +19,109 @@ enum StageScene {
   bool get usesBlending => this == blend || this == colors;
 }
 
-/// The material every shape on the stage is rendered with.
+/// The material every shape on the stage is rendered with: the glass of the
+/// stage's layer, and the appearance and slider position of the theme it
+/// draws under.
 @immutable
 class GlassMaterial {
   const GlassMaterial({
     required this.style,
     required this.brightness,
-    required this.tintAmount,
+    required this.sliderPosition,
     required this.settings,
-    required this.appearance,
     this.edited = false,
   });
 
+  /// The glass of [style], untouched.
   factory GlassMaterial.preset({
     required GlassStyle style,
     required Brightness brightness,
-    double tintAmount = 0,
+    double sliderPosition = 0,
   }) => GlassMaterial(
     style: style,
     brightness: brightness,
-    tintAmount: tintAmount,
-    settings: withTestFrost(
-      style.settings(brightness: brightness, tintAmount: tintAmount),
-    ),
-    appearance: style.appearance(brightness),
+    sliderPosition: sliderPosition,
+    settings: withTestFrost(style.settings),
   );
 
   final GlassStyle style;
   final Brightness brightness;
 
   /// Position of the iOS 27 Liquid Glass slider, `0` Clear to `1` Tinted.
-  final double tintAmount;
+  final double sliderPosition;
 
+  /// The glass of the stage's layer.
   final LiquidGlassSettings settings;
-  final LiquidGlassAppearance appearance;
 
-  /// Whether [settings] differ from the [style] preset.
+  /// Whether the inspector changed [settings] from the preset.
   final bool edited;
+
+  /// The slider position the stage's glass draws at: the loupe follows none.
+  double get drawnSliderPosition => style.followsSlider ? sliderPosition : 0;
+
+  /// [settings] as the inspector edits them: custom glass, an iOS preset's
+  /// optics around its face.
+  LiquidGlassCustomSettings get custom => asCustom(settings);
 
   GlassMaterial withStyle(GlassStyle value) => GlassMaterial.preset(
     style: value,
     brightness: brightness,
-    tintAmount: tintAmount,
+    sliderPosition: sliderPosition,
   );
 
-  GlassMaterial withBrightness(Brightness value) {
-    final preset = GlassMaterial.preset(
-      style: style,
-      brightness: value,
-      tintAmount: tintAmount,
-    );
-    return edited ? preset.withSettings(settings) : preset;
-  }
+  GlassMaterial withBrightness(Brightness value) => GlassMaterial(
+    style: style,
+    brightness: value,
+    sliderPosition: sliderPosition,
+    settings: settings,
+    edited: edited,
+  );
 
-  /// Moves the Liquid Glass slider while keeping manual edits.
-  ///
-  /// Every iOS 27 style derives its blur from the slider, so frost is the one
-  /// setting the slider owns. The loupe ignores the slider.
-  GlassMaterial withTintAmount(double value) {
-    final preset = GlassMaterial.preset(
-      style: style,
-      brightness: brightness,
-      tintAmount: value,
-    );
-    if (!edited) return preset;
-    if (!style.followsSlider) return preset.withSettings(settings);
-    return preset.withSettings(
-      settings.copyWith(tintAmount: value, frost: preset.settings.frost),
-    );
-  }
+  GlassMaterial withSliderPosition(double value) => GlassMaterial(
+    style: style,
+    brightness: brightness,
+    sliderPosition: value,
+    settings: settings,
+    edited: edited,
+  );
 
   GlassMaterial withSettings(LiquidGlassSettings value) => GlassMaterial(
     style: style,
     brightness: brightness,
-    tintAmount: tintAmount,
+    sliderPosition: sliderPosition,
     settings: value,
-    appearance: appearance,
     edited: true,
   );
+
+  GlassMaterial withColorModel(LiquidGlassColorModel model) =>
+      withSettings(custom.copyWith(colorModel: model));
 
   GlassMaterial reset() => GlassMaterial.preset(
     style: style,
     brightness: brightness,
-    tintAmount: tintAmount,
+    sliderPosition: sliderPosition,
   );
 }
+
+/// [settings] as custom glass: an iOS 27 kind's optics around its face, or
+/// custom glass as it is.
+LiquidGlassCustomSettings asCustom(LiquidGlassSettings settings) =>
+    switch (settings) {
+      final LiquidGlassCustomSettings custom => custom,
+      LiquidGlassIos27Settings(:final clear) => asCustom(
+        LiquidGlassSettings.custom(
+          colorModel: clear
+              ? const LiquidGlassColorModel.ios27Clear()
+              : const LiquidGlassColorModel.ios27Regular(),
+          refractionFitsShape: !clear,
+        ),
+      ),
+      LiquidGlassIos27LensSettings() => asCustom(
+        const LiquidGlassSettings.custom(
+          colorModel: LiquidGlassColorModel.ios27Lens(),
+        ),
+      ),
+    };
 
 /// Everything the playground can change, split into independent notifiers so
 /// that each part of the UI only rebuilds for the values it shows.
@@ -122,7 +140,8 @@ class PlaygroundState {
     (material) => material.style,
   );
 
-  /// Whether the stage renders with the lightweight [FakeGlass] fallback.
+  /// Whether the stage draws fake glass, a blurred backdrop under a painted
+  /// surface ([LiquidGlassFallback.always]).
   final fake = ValueNotifier<bool>(false);
 
   final scene = ValueNotifier<StageScene>(StageScene.controls);
@@ -221,7 +240,7 @@ extension SelectValueListenable<S> on ValueListenable<S> {
 /// Replaces the blur of [settings] in deterministic harness runs.
 LiquidGlassSettings withTestFrost(LiquidGlassSettings settings) =>
     _useTestBackground
-    ? settings.copyWith(frost: _testBlur.toDouble())
+    ? asCustom(settings).copyWith(blur: _testBlur.toDouble())
     : settings;
 
 /// Deterministic grid backdrop and frost for screenshots and harness runs.

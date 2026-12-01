@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/widgets/consolidated_fake_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 const _expectFlutterGpuFallback = bool.fromEnvironment(
   'EXPECT_FLUTTER_GPU_FALLBACK',
@@ -8,7 +11,7 @@ const _expectFlutterGpuFallback = bool.fromEnvironment(
 
 void main() {
   testWidgets(
-    'falls back to FakeGlass and logs when Flutter GPU is unavailable',
+    'draws fake glass and logs when Flutter GPU is unavailable',
     (tester) async {
       if (!_expectFlutterGpuFallback) return;
 
@@ -21,19 +24,21 @@ void main() {
       try {
         await tester.pumpWidget(
           const MaterialApp(
-            home: LiquidGlass.withOwnLayer(
-              shape: LiquidRoundedRectangle(borderRadius: 24),
-              child: SizedBox.square(dimension: 160),
+            home: RawGlassLayer(
+              child: RawGlass(
+                shape: LiquidRoundedRectangle(radius: 24),
+                child: SizedBox.square(dimension: 160),
+              ),
             ),
           ),
         );
         await tester.pumpAndSettle();
 
-        expect(find.byType(FakeGlass), findsOneWidget);
+        expect(find.byType(ConsolidatedFakeGlassLayer), findsOneWidget);
         expect(
           messages,
           contains(
-            contains('LiquidGlassLayer is using FakeGlass'),
+            contains('LiquidGlassLayer draws fake glass'),
           ),
         );
         expect(tester.takeException(), isNull);

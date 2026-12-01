@@ -49,8 +49,7 @@ melos run test:select
 # Run tests without golden tests (useful for PRs without golden label)
 melos run test-without-goldens
 
-# Update golden test images (regenerate on macOS 27.0.1, matching the xcode-27
-# CI runner — see Testing > Golden Tests)
+# Update golden test images (on macOS 27.2.1 or 27.0.1, see Testing > Golden Tests)
 melos run update-goldens
 
 # Generate coverage for all packages
@@ -69,49 +68,74 @@ melos version
 ### Running the Example App
 ```bash
 cd packages/liquid_glass_renderer/example
-flutter run --enable-impeller
+flutter run --enable-impeller --enable-flutter-gpu
 ```
 
 ## Architecture
 
 ### Rendering Pipeline
 
-The liquid glass effect works by capturing and distorting background pixels through a multi-stage rendering pipeline:
+`liquid_glass_renderer` has three libraries, each a folder of `lib/src/`: `painting`
+(values: shapes, settings, appearance) < `rendering` (render objects and layers, and
+`GlassFrames`, which drives each view's glass); `widgets` sits on `painting` and
+`rendering`. Each sits behind one library file that lists only its public API.
+`test/layer_rules_test.dart` holds the order; `liquid_glass_renderer.dart` exports
+`painting` and `widgets`. Every glass and backdrop filter layer reads its own backdrop
+(`DirectReads`); `GlassFrames.install` takes another planner. The renderer animates
+nothing (no tickers, no gestures): motion belongs to the widget libraries on top, which
+drive glass through `LiquidGlass.live` frames.
 
-1. **LiquidGlassLayer** (`lib/src/rendering/liquid_glass_layer.dart`): Container widget that manages rendering context for all glass effects within it. Creates textures covering its entire area.
+One frame of glass:
 
-2. **LiquidGlass** (`lib/src/liquid_glass.dart`): Individual glass shapes that must be inside a LiquidGlassLayer. Can be standalone or grouped for blending.
-
-3. **LiquidGlassBlendGroup** (`lib/src/liquid_glass_blend_group.dart`): Groups multiple `LiquidGlass.grouped()` shapes to blend them together seamlessly (max 16 shapes).
-
-4. **Geometry Rendering** (`lib/src/internal/render_liquid_glass_geometry.dart`): Renders glass shape geometry into textures for shader processing. Caches geometry to avoid re-rendering on every frame.
-
-5. **Shader Pipeline** (`lib/src/shaders.dart` and `lib/assets/shaders/`):
-   - `gpu/geometry_fragment.glsl` (Flutter GPU): renders every shape of a layer into the low-res matte: an RGBA16F texture with one texel per 2 x 2 or 4 x 4 matte pixels (R: distance to the edge, positive inside; GB: the direction the surface faces, shortened where refraction should be weaker; A: half the shape's shorter side). There is no full-resolution matte. The final shader reads it with linear filtering, which blends the four nearest texels (plus one more read on the center line of thin shapes), and works out the antialiased edge, the refraction and the rim lighting for each pixel
-   - `gpu/material_gradient_fragment.glsl` (Flutter GPU): low-resolution per-shape appearance map
-   - `liquid_glass_final_render{,_material,_tint}.frag`: the backdrop pass (refraction, frost, lighting, color). NOT listed in `pubspec.yaml`'s `flutter.shaders` (they can't compile to SkSL, which fails Skia/web builds) — `hook/build.dart` compiles them to `build/shaderbundles/*.iplr` via impellerc instead
-   - The matte scale (`lib/src/matte_scale_flag.dart`) is chosen per layer from its device pixel ratio: 4 at 2 or more, else 2 (also under `flutter test`); `LIQUID_GLASS_MATTE_SCALE=2|4` forces one. The scale is the `uLowResMatte` uniform, so the final shaders are the same for both. Pixel 10: 4x saves 41% GPU on moving blended shapes, 24% on a resizing sheet.
-   - `fake_glass_surface.frag`, `fake_glass_backdrop_edge.frag`: FakeGlass
+1. **Widgets** (`lib/src/widgets/`): `LiquidGlassLayer` is one glass: its sealed
+   `LiquidGlassSettings` (the iOS 27 kinds, the three lifted lenses, `custom`) resolve under
+   the nearest `LiquidGlassTheme` (appearance, contrast, slider, Reduce Transparency, the
+   fake-glass `LiquidGlassFallback`) into the internal values the render objects take
+   (`resolveGlass`, `painting/resolved_glass.dart`: `GlassOptics`, `GlassAppearance`,
+   `ShapeShadow`, and a lens's `GlassLensLaw`, worn at its short side once its shapes
+   commit). `LiquidGlass` is a shape with a tint. Both build the internal `RawGlassLayer`
+   and `RawGlass`, which the renderer's tests and the example's benchmark use directly.
+   `LiquidGlassBlendGroup` fuses nearby shapes (at most 16 per draw,
+   `geometryMaxShapesPerDraw`); fake glass is the same layer drawn from backdrop filters.
+2. **Frames** (`lib/src/rendering/glass_frames.dart`): `GlassFrames` is a child
+   `PipelineOwner` of the view's owner, flushed after the view's paint and before any scene
+   is built, where it asks its planner to plan. `DirectReads` prepares every site, so that
+   it reads where it lies this frame; each glass and each backdrop filter layer reads its
+   own backdrop. The backdrop glass shows is never a frame late.
+3. **Geometry** (`lib/src/rendering/geometry_tiling*.dart`,
+   `flutter_gpu_geometry_renderer*.dart`, `gpu/tile_*_fragment.glsl`): a Flutter GPU atlas.
+   `Tiling` cuts a layer's buffer into 16 x 16 tiles and draws only the tiles near an
+   edge, one RGBA16F texel per buffer pixel (R: distance to the edge, positive inside; GB:
+   the direction the surface faces; A: half the shape's shorter side). Outside and deep
+   tiles point at shared constant blocks through a table. Where fused shapes differ in
+   look, the same pass writes their looks beside the atlas. Glass of one shape with no look
+   of its own that does not lean (`geometryKindOf`) skips the atlas and works its shape
+   out in the final shader (`shape_geometry.glsl`).
+4. **Final shader** (`liquid_glass_final_render_core.glsl`): refraction, blur, lighting
+   and color, compiled into the variants `FinalShaderVariant.all` lists (one
+   `liquid_glass_final_render*.frag` stub of defines each). They are not in `pubspec.yaml`'s
+   `flutter.shaders` (they can't compile to SkSL, which fails Skia/web builds):
+   `hook/build.dart` compiles them to `build/shaderbundles/*.iplr` via impellerc.
+   `test/shader_registers.txt` holds their Mali register counts.
 
 ### Key Components
 
-- **Shapes** (`lib/src/liquid_shape.dart`): Defines glass shape types (RoundedSuperellipse, Oval, RoundedRectangle)
-- **Settings** (`lib/src/liquid_glass_settings.dart`): Configures glass appearance (refraction, frost, lighting)
-- **FakeGlass** (`lib/src/fake_glass.dart`): Lightweight alternative using backdrop filters instead of shaders
-- **GlassGlow** (`lib/src/glass_glow.dart`): Touch-responsive glow effects
-- **LiquidStretch** (`lib/src/stretch.dart`): Squash and stretch animations
-- **Color models** (`lib/src/liquid_glass_color_model.dart`): Color models have no size response. iOS 27's dark material changes with control size (small controls are more transmissive and lift less), but a layer can only pick one value for all its shapes, and FakeGlass applies the color in one shared backdrop filter, so a size response made a shape's look depend on its neighbours and jump when a FakeGlass shape fades (it moves to a filter of its own). `ios27Dark` therefore uses the mean of the small (63 pt) and large fits for every size. Do not reintroduce size-dependent color curves, or fit the dark model per control size, unless each shape can resolve its own look in both real glass and FakeGlass (see `appearance_size_independence_test.dart`).
-- **Seeded backdrop passes** (`SeededBackdropPassLayer`, `lib/src/internal/backdrop_seed.dart`; on wherever Impeller renders, off under `flutter test` unless `--dart-define=LIQUID_GLASS_SEED_PASSES=true`, and inside a `LiquidGlassCapture`): Impeller crops a backdrop blur only when it is the outermost filter, so each glass with a blur paints its filter inside a small pass seeded by a plain blur (or an identity at a screen edge) that Impeller crops to the pass rect, and the glass shader runs over that pass. Every seed reads the backdrop itself; seeds share one read only through a declared key (`BackdropGroup` + `useBackdropGroup`, or `backdropKey`). Pass sizes are bucketed (`BackdropPassSizing`, `PixelBuckets`) so render targets are reused
+- **Shapes** (`lib/src/painting/liquid_shape.dart`): RoundedSuperellipse, Oval, RoundedRectangle
+- **Settings** (`lib/src/painting/liquid_glass_settings.dart`): the glass of a layer, one value; the optics it resolves to are `GlassOptics` (`glass_optics.dart`, with the blur laws)
+- **Theme** (`lib/src/widgets/liquid_glass_theme.dart`, `lib/src/painting/liquid_glass_theme_data.dart`): the system state and the fake-glass policy, the one owner of both
+- **Fake glass** (`lib/src/rendering/consolidated_fake_glass_layer.dart`): backdrop filters instead of the glass shader
+- **LiquidGlassBackdropFilter** (`lib/src/widgets/liquid_glass_backdrop_filter.dart`, `lib/src/rendering/render_backdrop_filter.dart`): a `LiquidGlassFilterEffect` (frost, image filter or an app's shader, `LiquidGlassFilterEffect.shader`) in its bounds
+- **LiquidGlassGlow** (`lib/src/painting/liquid_glass_glow.dart`): the touch glow a widget sets on its glass frame by frame
+- **Color models** (`lib/src/painting/glass_color_model.dart`; the public faces of custom glass in `liquid_glass_color_model.dart`): the iOS 27 models follow the size of the glass that wears them: inside the package an appearance is worn at a shape's size (`WearAppearance.wear` and `WearColorModel.wornAt`, `lib/src/rendering/appearance.dart`; a drawn extension lives in rendering unless painting reads it), which gives the model of the shape's shorter side, a control's up to 64 pt, a panel's from 160 pt. Each shape resolves its own look in real glass and in fake glass, so a shape's look never depends on the other shapes of its layer and does not jump when a fake glass shape fades into a filter of its own (`appearance_size_independence_test.dart`). Keep it that way: no layer-wide size response. The blur is the one exception: a layer reads one backdrop, blurred at its smallest shape's size (`wornShortSide`) and as its first shape's color model blurs and fills (the layer's `_blurModel`; the public API gives a layer one color model); fake glass blurs each shape by its own model. The other exception is a declared limit: a layer shades at most three iOS 27 looks, and glass past them draws with the nearest one (`colorModelSlots`).
 
 ### Performance Considerations
 
-The package caches geometry in textures to minimize GPU work. `gpu.Texture` cannot be disposed ([Flutter issue #138627](https://github.com/flutter/flutter/issues/138627)), so each output reuses a ring of geometry textures instead of allocating one per change.
+`gpu.Texture` cannot be disposed ([Flutter issue #138627](https://github.com/flutter/flutter/issues/138627)), so atlases placed between two flushes share a page, and a page is drawn over again only `FlutterGpuGeometryRenderer.reuseAfterFrames` frames after its last atlas was released.
 
 **When working on performance:**
 - Minimize LiquidGlassLayer and LiquidGlassBlendGroup pixel coverage
 - Limit number of blended shapes (each adds computational load)
-- Cache static geometry - re-rendering on every frame is expensive
-- Moving any shape in a LiquidGlassBlendGroup forces all shapes to re-render
+- Moving a shape of a LiquidGlassBlendGroup against the others redraws the group's atlas; the group moving as one only moves its mapping
 
 ## Code Generation
 
@@ -125,37 +149,31 @@ The project uses `build_runner` for code generation. Always run `melos run gener
 Golden tests verify visual output and are tagged with `golden` in `dart_test.yaml`. They only run:
 - On main branch
 - On PRs labeled with "goldens"
-- On macOS 27 only, against references rendered by `flutter test --update-goldens` on a host matching the golden job's macOS version (`xcode-27` = macOS 27.0.1 / 26A434, arm64; see `.github/workflows/main.yaml`)
+- On macOS 27 only, against references rendered by `flutter test --update-goldens` on macOS 27.2.1 (26B131, arm64); the golden job's `xcode-27` image is macOS 27.0.1 (26A434), which draws the same pixels (see `.github/workflows/main.yaml`)
 
-**Regenerating goldens:** GPU output differs between hosts, so references must be regenerated on the same macOS version as the golden CI job (currently macOS 27.0.1 / 26A434). On such a machine run:
+**Regenerating goldens:** GPU output differs between hosts, so regenerate references only on macOS 27.2.1 or 27.0.1. On such a machine run:
 
 ```bash
 melos run update-goldens
 ```
 
-Do not regenerate on a different macOS version — the references then fail on the `xcode-27` golden job.
+On another macOS version, first capture the goldens with `--dart-define=GOLDEN_CAPTURE=<dir>` and compare their pixels with the references: if they differ, references rendered there fail on the `xcode-27` golden job.
 
 All tests must use the `--enable-impeller` flag since Skia is not supported.
 
-### Device Tests (seeded passes)
+### Device Tests
 
-flutter_tester renders a natively seeded pass of real glass wrongly (wrong and
-different from run to run, see `pinPlainBackdropPath` in `test/src/shared.dart`),
-so the host runs of the tests that compare captured pixels pin the plain path.
-Macs render the same scenes exactly like the plain path (Metal), and
-`example/integration_test/*_device_test.dart` runs them there with the
-production defaults (the seeds are on whenever it is not flutter_tester):
+`example/integration_test/*_test.dart` (all but `benchmark_test.dart`) run shared tests
+on a Mac (Metal) and check what flutter_tester cannot render faithfully. `device_tests.dart` starts them as `test/flutter_test_config.dart` starts the
+host's. Run them after changing how glass reads or composites its backdrop, one target at
+a time:
 
 ```bash
 cd packages/liquid_glass_renderer/example
 flutter drive --driver=test_driver/backdrop_seed_driver.dart \
-  --target=integration_test/native_seed_parity_device_test.dart -d macos \
+  --target=integration_test/visibility_frame_device_test.dart -d macos \
   --enable-impeller --enable-flutter-gpu
 ```
-
-Run the `native_seed_parity`, `visibility_frame`, `visibility_fade`,
-`opacity_composition_bounds` and `appearance_output_split` device tests after
-changing `backdrop_seed.dart`.
 
 ### Test Structure
 - Tests are in `packages/*/test/` directories
@@ -172,13 +190,14 @@ changing `backdrop_seed.dart`.
 
 ## Debugging
 
-Set `debugPaintLiquidGlassGeometry = true` (exported from `liquid_glass_renderer.dart`) to visualize geometry textures instead of the glass effect. Only works in debug mode.
+Set `debugPaintLiquidGlassGeometry = true` (exported from `rendering.dart`) to visualize the geometry instead of the glass effect. Only works in debug mode.
 
 ## Shader Development
 
 Shader source files are in `packages/liquid_glass_renderer/lib/assets/shaders/`:
 - Main shader files: `*.frag`
-- Shared utilities: `*.glsl` (`render.glsl`, `liquid_glass_final_render_core.glsl`, `fake_glass_shape.glsl`; Flutter GPU includes in `gpu/`: `sdf.glsl`, `material_sdf.glsl`)
-- Flutter GPU shaders are listed in `liquid_glass_renderer.shaderbundle.json` and built by `hook/build.dart`
+- Shared utilities: `*.glsl` (`render.glsl`, `liquid_glass_final_render_core.glsl`, `shape_sdf.glsl`, the shapes' distances for real glass and fake glass alike; Flutter GPU includes in `gpu/`: `sdf.glsl`, `geometry_encoding.glsl`)
+- `shader_constants.glsl`, the `*_lanes.glsl` files, the `liquid_glass_final_render*.frag` stubs, the `gpu/tile_*_fragment.glsl` stubs and `liquid_glass_renderer.shaderbundle.json` are generated from `lib/src/painting/shader_constants.dart`, `FinalShaderVariant` and `AtlasShader`, where the numbers, uniform layouts and variants Dart and the shaders share live. Don't edit them: change the table and run `flutter test --enable-impeller --enable-flutter-gpu --dart-define=UPDATE_SHADER_CONSTANTS=true test/shader_constants_test.dart test/src/final_shader_variant_test.dart test/src/atlas_shaders_test.dart`
+- Flutter GPU shaders are built by `hook/build.dart` from the shaderbundle json
 
-`fake_glass_surface.frag` is a pubspec shader compiled by the Flutter tool (it supports SkSL for Skia/web). The `liquid_glass_final_render*` shaders are compiled by `hook/build.dart` into `build/shaderbundles/*.iplr` for all Impeller runtime stages and loaded via `FragmentProgram.fromAsset`. Edit `.frag` files and run `flutter run` to hot reload changes (though shaders typically require full restart).
+The shaders `pubspec.yaml` lists (`fake_glass_surface.frag`, `fake_glass_field_surface.frag`, `bent_content.frag`) are compiled by the Flutter tool (they support SkSL for Skia/web). The `liquid_glass_final_render*` shaders are compiled by `hook/build.dart` into `build/shaderbundles/*.iplr` for all Impeller runtime stages and loaded via `FragmentProgram.fromAsset`. Edit `.frag` files and run `flutter run` to hot reload changes (though shaders typically require full restart).

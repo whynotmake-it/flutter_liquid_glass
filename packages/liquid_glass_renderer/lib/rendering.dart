@@ -1,0 +1,19 @@
+/// What a widget library builds on beside the widgets: a backdrop filter
+/// layer and its render object, bent content and the geometry debug flag.
+///
+/// `LiquidGlassBackdropFilterLayer` is a backdrop filter, which
+/// `RenderLiquidGlassBackdropFilter` paints under its child, and
+/// `LiquidGlassBentContent` paints what lies over a glass shape bent at its
+/// rim, as a lifted iOS lens shows what it selects.
+/// `debugPaintLiquidGlassGeometry` paints the geometry in place of the glass.
+///
+/// Every glass and every backdrop filter layer reads its own backdrop, as a
+/// `BackdropFilter` does. The backdrop glass shows is never a frame late.
+library;
+
+export 'src/rendering/backdrop_filter_layer.dart'
+    show LiquidGlassBackdropFilterHost, LiquidGlassBackdropFilterLayer;
+export 'src/rendering/bent_content.dart' show LiquidGlassBentContent;
+export 'src/rendering/debug.dart' show debugPaintLiquidGlassGeometry;
+export 'src/rendering/render_backdrop_filter.dart'
+    show RenderLiquidGlassBackdropFilter;

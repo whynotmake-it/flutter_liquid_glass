@@ -5,7 +5,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
@@ -21,13 +21,24 @@ void main() {
       const CupertinoApp(home: _TestBottomBar(fake: true)),
     );
 
-    final lens = tester.widget<LiquidGlass>(
-      find.byKey(const ValueKey('bottom-bar-drag-glass')),
+    final lens = tester.widget<LiquidGlassLayer>(
+      find
+          .ancestor(
+            of: find.byKey(const ValueKey('bottom-bar-drag-glass')),
+            matching: find.byType(LiquidGlassLayer),
+          )
+          .first,
     );
-    expect(lens.appearance?.tint.a, 0);
-    expect(lens.appearance?.colorModel.saturation, 1);
-    expect(lens.appearance?.colorModel.transmissionGamma, 1);
-    expect(lens.appearance?.colorModel.vibrancy, 0);
+    expect(
+      lens.settings,
+      isA<LiquidGlassCustomSettings>().having(
+        (glass) => glass.colorModel,
+        'colorModel',
+        isA<LiquidGlassDirectColorModel>()
+            .having((model) => model.saturation, 'saturation', 1)
+            .having((model) => model.vibrancy, 'vibrancy', 0),
+      ),
+    );
   });
 
   testWidgets(
@@ -125,7 +136,7 @@ void main() {
         } else {
           for (var frame = 0; frame < 60; frame++) {
             await tester.pump(const Duration(milliseconds: 16));
-            if (find.byType(FakeGlass).evaluate().isEmpty) break;
+            if (liquidGlassSupport.value is! LiquidGlassPendingSupport) break;
           }
         }
         // The real layer replaces its temporary fallback after flutter_gpu

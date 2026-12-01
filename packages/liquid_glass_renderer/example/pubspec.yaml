@@ -9,10 +9,12 @@ environment:
 
 dependencies:
   cupertino_icons: ^1.0.8
+  cupertino_ui: ^1.1.6
   flutter:
     sdk: flutter
   liquid_glass_renderer:
     path: ../
+  material_ui: ^1.11.0
   motor: ^1.1.0
   stupid_simple_sheet: ^1.0.0-dev.4
 
@@ -28,3 +30,8 @@ flutter:
 
   assets:
     - assets/backdrops/
+
+  shaders:
+    - shaders/aberration.frag
+    - shaders/pixelate.frag
+    - shaders/tint.frag
