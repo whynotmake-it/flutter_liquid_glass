@@ -4,7 +4,6 @@ packages:
   - packages/*
   - tool/*
   - "packages/**/example/"
-  - "packages/**/tool/apple_match/flutter/"
 
 command:
   version:
