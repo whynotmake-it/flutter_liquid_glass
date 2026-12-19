@@ -2,8 +2,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
-import 'package:liquid_glass_renderer/src/composer/read.dart';
+import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -34,7 +36,7 @@ abstract interface class PlanSite {
 
   /// Adds the read this site leads to [out], inside a copy of what lies under
   /// glass over it.
-  void addOutput(SceneOut out, ReplayedCopy outer);
+  void addOutput(SceneOut out, CornerRead outer);
 
   /// Whether a replay goes into the site's layer for what it holds: false
   /// while this frame's read draws it.
@@ -43,6 +45,11 @@ abstract interface class PlanSite {
   /// Whether a replay meets the site's output where it meets the site, rather
   /// than at a [GlassSlotLayer] further on.
   bool get outputsInPlace;
+
+  /// What the layers the site shows draw every frame the scene holds them, by
+  /// kind, in debug and profile builds: a frame's report adds it up over the
+  /// frame's sites.
+  Map<LiquidGlassPassKind, LiquidGlassPassWork> get standingWork;
 }
 
 /// Where the pixels of a read its lead draws lie this frame: one kind for
@@ -68,10 +75,13 @@ final class ScenePixels extends ReadPixels {
 @internal
 final class ImagePixels extends ReadPixels {
   /// Creates the pixels.
-  const ImagePixels(this.copy);
+  const ImagePixels(this.copy, this.finisher);
 
   /// Where the read's copy lies in its image.
   final ImageCopy copy;
+
+  /// What finishes the glass the read draws once it draws the same.
+  final GlassFinisher finisher;
 }
 
 /// A [BackdropRead]: the backdrop itself.
@@ -135,15 +145,18 @@ final class PainterRole extends GlassSiteRole {
 /// stays out of the scene's rebuild: the engine layer it made holds.
 @internal
 final class ReadLayer extends ContainerLayer {
-  ui.TransformEngineLayer? Function(ui.SceneBuilder builder)? _add;
+  ui.EngineLayer? Function(ui.SceneBuilder builder)? _add;
 
   /// What the read keeps of the frame between the scenes it is added to.
   final retained = RetainedLayers();
 
+  /// What the read draws every frame the scene holds it.
+  final standingWork = <LiquidGlassPassKind, LiquidGlassPassWork>{};
+
   /// Shows what [add] adds, which returns the engine layer around it. Unless
   /// [changed], the engine layer of the last frame stands for it.
   void show(
-    ui.TransformEngineLayer? Function(ui.SceneBuilder builder) add, {
+    ui.EngineLayer? Function(ui.SceneBuilder builder) add, {
     required bool changed,
   }) {
     _add = add;
@@ -152,7 +165,7 @@ final class ReadLayer extends ContainerLayer {
 
   @override
   void addToScene(ui.SceneBuilder builder) {
-    engineLayer = _add?.call(builder);
+    engineLayer = GlassWork.countInto(standingWork, () => _add?.call(builder));
     retained.built();
   }
 

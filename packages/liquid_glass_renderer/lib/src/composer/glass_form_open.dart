@@ -68,15 +68,86 @@ abstract class OpenNode extends FormNode {
   @override
   void removedFrom(GlassForm form) {
     form._logGone(bounds);
+    _noteSitesLeft(form._next - 1);
+  }
+
+  // Tells each site inside where the walk stood as it left ([at]): what it
+  // drew lay there in paint order.
+  void _noteSitesLeft(int at) {
+    if (this case SiteNode(:final facts)) facts._leftAt = at;
+    for (var child = first; child != null; child = child.next) {
+      if (child is OpenNode) child._noteSitesLeft(at);
+    }
+  }
+
+  // The paint order of the first thing inside it that draws, if any: where a
+  // change of what it gives its children shows. A container that moves,
+  // clips, fades or filters what it holds draws nothing itself, and glass
+  // inside it before anything drawn there reads what lies under it where
+  // the plan now places the glass.
+  int? get _firstDrawn {
+    for (var node = first; node != null; node = node.next) {
+      if (node is SiteNode || node is ForeignNode || node is! OpenNode) {
+        return node.order;
+      }
+      if (node._firstDrawn case final order?) return order;
+    }
+    return null;
+  }
+
+  /// Whether the last [updateWorld] changed the pass it draws what it holds
+  /// in: glass inside, reading what lies under it, then lies over another
+  /// backdrop, so the change shows from the container's own place.
+  @protected
+  bool get passChanged => false;
+
+  /// Whether Flutter pushes a layer of this kind in its parent's painting
+  /// context, for a layer that holds no picture to tell.
+  bool get paintsInPlace => true;
+
+  /// How far the layer moves what it holds, or null where it does more than
+  /// move it.
+  Offset? get moves => Offset.zero;
+
+  /// The bounds of the painting context Flutter pushes a layer of this kind
+  /// with, where the layer itself holds them.
+  Rect? get ownCanvas => null;
+
+  /// The shift of the pictures of a painting context of its own, whose bounds
+  /// Flutter may work out from its parent's.
+  Offset freshShift(FormWorld outside) => Offset.zero;
+
+  bool _placeCanvas(FormWorld outside) {
+    Rect? own;
+    for (
+      var child = (layer as ContainerLayer).firstChild;
+      child != null;
+      child = child.nextSibling
+    ) {
+      if (child is PictureLayer) {
+        own = child.canvasBounds;
+        break;
+      }
+    }
+    final above = outside.canvas;
+    final inPlace = own != null && above != null
+        ? identical(own, above)
+        : paintsInPlace;
+    final step = moves;
+    if (inPlace && step != null) {
+      return world.placeCanvas(above ?? own, outside.canvasShift - step);
+    }
+    return world.placeCanvas(own ?? ownCanvas, freshShift(outside));
   }
 
   @override
   bool refreshIn(GlassForm form, FormWorld outside) {
     form._enter(this);
-    final moved = updateWorld(outside);
+    final moved = updateWorld(outside) | _placeCanvas(outside);
+    final before = bounds;
+    final gone = form._goneAt.length;
     if (moved) {
       changedAt = form.frame;
-      form._log(order, bounds);
       form._suppress++;
     }
     var changed = moved;
@@ -99,7 +170,17 @@ abstract class OpenNode extends FormNode {
     if (changed) {
       _recomputeBounds();
       changedAt = form.frame;
-      if (moved) form._log(order, bounds);
+      if (moved) {
+        final from = passChanged
+            ? order
+            : min(
+                _firstDrawn ?? order,
+                gone < form._goneAt.length ? form._goneAt[gone] : end,
+              );
+        form
+          .._log(from, before)
+          .._log(from, bounds);
+      }
     }
     if (edited) {
       edited = false;
@@ -241,6 +322,8 @@ FormNode _nodeOf(Layer layer) {
       return ShiftNode(layer);
     case ColorFilterLayer():
       return ColorNode(layer);
+    case LiquidGlassSeededMaskLayer():
+      return SeedMaskNode(layer);
     case ShaderMaskLayer():
       return MaskNode(layer);
     case ClipRectLayer() ||
@@ -303,6 +386,16 @@ class ShiftNode extends OpenNode {
     _ => Offset.zero,
   };
 
+  // A repaint boundary paints a context of its own; Flutter's leader and the
+  // glass's own offset paint in their parent's.
+  @override
+  bool get paintsInPlace => layer is LeaderLayer || layer is ThinOffsetLayer;
+
+  // Flutter hands a leader's painter its offset to cancel the leader's; the
+  // glass hands its painter the parent's and moves what that drew.
+  @override
+  Offset? get moves => layer is ThinOffsetLayer ? Offset.zero : _offset;
+
   @override
   void enter(SceneOut out, Rect footprint) => out.at += _offset;
 
@@ -342,6 +435,21 @@ final class WritableSiteFacts extends SiteFacts {
   @override
   int get floor => _floor;
   int _floor = -1;
+
+  /// Where the walk stood as its node left the tree this frame, if it did:
+  /// what it drew lay there in paint order. Null where it is still in it,
+  /// or left with nothing that said where.
+  int? get leftAt => _leftAt;
+  int? _leftAt;
+
+  @override
+  int get copyFloor => _copyFloor;
+  int _copyFloor = -1;
+
+  @override
+  bool get copyFloorMoved => _copyFloorMoved;
+  bool _copyFloorMoved = false;
+  FormNode? _copyFloorNode;
 
   @override
   StateChain get state => _state;
@@ -386,18 +494,21 @@ final class WritableSiteFacts extends SiteFacts {
   }) {
     _order = order;
     _index = index;
+    _leftAt = null;
+    _copyFloor = order - 1;
     _state = state;
     _walkClip = clip;
     _settleClip();
   }
 
-  /// Takes what its site asks this frame; true when it differs from the last
-  /// ask.
+  /// Takes what its site asks this frame; true when it asks the plan for
+  /// something else than the last ask ([SiteAsk.plansAs]).
   bool takeAsk(SiteAsk ask) {
     if (ask == _ask) return false;
+    final plansAsBefore = ask.plansAs(_ask);
     _ask = ask;
     _settleClip();
-    return true;
+    return !plansAsBefore;
   }
 
   /// Notes the [state], [clip] and hiding the dirty log now knows, after
@@ -418,6 +529,16 @@ final class WritableSiteFacts extends SiteFacts {
   void settleFloor(int floor) {
     assert(floor < _order, 'A floor lies under its site in paint order.');
     _floor = floor;
+  }
+
+  /// Takes its [copyFloor], the order of [node], or one under its own order
+  /// with no node; true when it stops at another node than the last frame.
+  bool settleCopyFloor(int floor, FormNode? node) {
+    assert(floor < _order, 'A copy stops under its site in paint order.');
+    _copyFloor = floor;
+    _copyFloorMoved = !identical(node, _copyFloorNode);
+    _copyFloorNode = node;
+    return _copyFloorMoved;
   }
 
   /// Counts the frame's [sites] under its [floor]; true when the count
@@ -441,6 +562,9 @@ final class SiteNode extends ShiftNode implements SiteWalk {
   /// Creates the node.
   SiteNode(super.layer, this.site, this.frameSite)
     : facts = WritableSiteFacts(layer);
+
+  @override
+  bool get paintsInPlace => true;
 
   /// What the plan reads of it, and the form writes.
   final WritableSiteFacts facts;

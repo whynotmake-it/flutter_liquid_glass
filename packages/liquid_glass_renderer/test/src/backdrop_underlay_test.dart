@@ -142,26 +142,7 @@ Widget _scene({
       children: [
         Positioned.fill(
           child: RepaintBoundary(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: const [
-                    Color(0xFF1E3A8A),
-                    Color(0xFFF59E0B),
-                    Color(0xFF10B981),
-                  ],
-                  begin: Alignment(-1 + shift, -1),
-                  end: Alignment.bottomRight,
-                  tileMode: TileMode.mirror,
-                ),
-              ),
-              child: const Center(
-                child: Text(
-                  'Page under the glass',
-                  style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 22),
-                ),
-              ),
-            ),
+            child: underlayPage(shift: shift),
           ),
         ),
         if (mask)
@@ -300,9 +281,6 @@ Widget _scene({
   ),
 );
 
-RenderLiquidGlassLayer _glass(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
 Iterable<BackdropFilterLayer> _backdropFilters(WidgetTester tester) => tester
     .layers
     .whereType<BackdropFilterLayer>()
@@ -322,9 +300,7 @@ void main() {
   testWidgets('glass over a copy drawn in the very frame what lies under '
       'it changed draws what reading it draws, with no backdrop filter in '
       'the frame', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
 
     // flutter_tester renders only a process's first backdrop filter
     // reliably, so the reference reads the backdrop first.
@@ -337,9 +313,9 @@ void main() {
     debugLiquidGlassReadsCopies = true;
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_scene(shift: 0.3));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     await tester.pumpWidget(_scene());
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
     expect(
       largestDifference(
@@ -353,19 +329,15 @@ void main() {
   testWidgets('glass reads its backdrop over a layer the copy cannot draw', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(platformView: true));
-    expect(_glass(tester).debugDrewOverCopy, isFalse);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isFalse);
     expect(_backdropFilters(tester), isNotEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('glass over what a follower paints draws over its copy, as '
       'reading the backdrop draws it', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
 
     debugLiquidGlassReadsCopies = false;
     await tester.pumpWidget(_scene(follower: true));
@@ -376,7 +348,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_scene(follower: true, dot: 1));
     await tester.pumpWidget(_scene(follower: true));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
     expect(
       largestDifference(
@@ -389,9 +361,7 @@ void main() {
 
   testWidgets('glass over a follower draws over a copy taken where the '
       'leader is in that frame', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
 
     debugLiquidGlassReadsCopies = false;
     await tester.pumpWidget(_scene(follower: true, leader: 70));
@@ -403,12 +373,12 @@ void main() {
     final watch = PlanWatch();
     await tester.pumpWidget(_scene(follower: true, dot: 1));
     await tester.pumpWidget(_scene(follower: true));
-    final captures = watch.changes(_glass(tester));
+    final captures = watch.changes(glassLayerOf(tester));
     // One frame: the leader moves and the copy is taken under the follower
     // where it lands.
     await tester.pumpWidget(_scene(follower: true, leader: 70));
-    expect(watch.changes(_glass(tester)), captures + 1);
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(watch.changes(glassLayerOf(tester)), captures + 1);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(
       largestDifference(
         reading,
@@ -420,9 +390,7 @@ void main() {
 
   testWidgets('glass under a follower draws over a copy taken where it '
       'lands in the frame its leader moves', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
 
     debugLiquidGlassReadsCopies = false;
     await tester.pumpWidget(
@@ -435,11 +403,11 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_scene(follower: true, glassFollows: true, dot: 1));
     await tester.pumpWidget(_scene(follower: true, glassFollows: true));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     await tester.pumpWidget(
       _scene(follower: true, glassFollows: true, leader: 40),
     );
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     // Two roundings of correct paths meet on this glass's rim. The text's
     // edges lie on pixel rows, and the copy's target rasterizes them a level
     // from the screen in places; this glass leans to its center, so a rim
@@ -459,15 +427,13 @@ void main() {
 
   testWidgets('glass in a fading group draws over its copy and leaves the '
       'group unseeded', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(opacity: 0.6));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
 
     await tester.pumpWidget(_scene(opacity: 0.6, platformView: true));
-    expect(_glass(tester).debugDrewOverCopy, isFalse);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isFalse);
     expect(
       tester.layers.whereType<OpacitySeedLayer>().single.seeded,
       isTrue,
@@ -476,72 +442,60 @@ void main() {
 
   testWidgets('motion away from the glass keeps the copy', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     final watch = PlanWatch();
     await tester.pumpWidget(_scene());
     await _settle(tester);
-    final captures = watch.changes(_glass(tester));
+    final captures = watch.changes(glassLayerOf(tester));
     for (var i = 0; i < 10; i++) {
       await tester.pumpWidget(_scene(dot: 20.0 + i));
-      expect(_glass(tester).debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     }
-    expect(watch.changes(_glass(tester)), captures);
+    expect(watch.changes(glassLayerOf(tester)), captures);
   }, skip: skipProperGlassTests);
 
   testWidgets('glass draws over its copy above a shader mask', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(mask: true));
     await tester.pumpWidget(_scene(mask: true, shift: 0.3));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('frosted glass stretched along the axes draws over its copy', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(frost: 6, scaleX: 1.2, scaleY: 0.8));
     await tester.pumpWidget(
       _scene(frost: 6, scaleX: 1.2, scaleY: 0.8, shift: 0.3),
     );
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('mirrored glass reads its backdrop', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(frost: 6, scaleX: -1));
     await tester.pumpWidget(_scene(frost: 6, scaleX: -1, shift: 0.3));
-    expect(_glass(tester).debugDrewOverCopy, isFalse);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isFalse);
     expect(_backdropFilters(tester), isNotEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('content clipped away at the edge of the band is left out', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(_scene(clipped: true));
     await tester.pumpWidget(_scene(clipped: true, shift: 0.3));
-    expect(_glass(tester).debugDrewOverCopy, isTrue);
+    expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
     expect(_backdropFilters(tester), isEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('glass outside its clip reads no backdrop', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     await tester.pumpWidget(
       const Directionality(
         textDirection: TextDirection.ltr,
@@ -577,15 +531,13 @@ void main() {
         ),
       ),
     );
-    expect(_glass(tester).debugFate, isA<HiddenFate>());
+    expect(glassLayerOf(tester).debugFate, isA<HiddenFate>());
     expect(_backdropFilters(tester), isEmpty);
   }, skip: skipProperGlassTests);
 
   testWidgets('an image taken between frames leaves the next frame to copy '
       'what it changed', (tester) async {
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
     final watch = PlanWatch();
     await tester.pumpWidget(_pairScene());
     await tester.pumpWidget(_pairScene());
@@ -607,9 +559,7 @@ void main() {
 
   testWidgets('copies redrawn in one frame share one image', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
     await tester.pumpWidget(_scene(pair: true, shift: 0.3));
     final drawn = GlassWork.images;
     await tester.pumpWidget(_scene(pair: true));
@@ -633,9 +583,7 @@ void main() {
       tester,
     ) async {
       copyIntoImages();
-      tester.view.physicalSize = const Size(260, 360);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 360));
       await tester.pumpWidget(_pairScene(shift: 0.3, top: top));
       final drawn = GlassWork.images;
       await tester.pumpWidget(_pairScene(top: top));
@@ -651,9 +599,7 @@ void main() {
   testWidgets('a copy over glass whose copy is drawn in the same image '
       'holds what reading the backdrop draws there', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
 
     // flutter_tester renders only a process's first backdrop filter
     // reliably, so the reference reads the backdrop first: the lower glass
@@ -696,9 +642,7 @@ void main() {
     tester,
   ) async {
     debugLiquidGlassReadsCopies = true;
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
 
     Widget layer(GlassOptics settings, Rect rect) => RawGlassLayer(
       settings: settings,
@@ -757,9 +701,7 @@ void main() {
   testWidgets('copies of glass side by side share an image and draw what '
       'reading the backdrop draws', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
 
     Future<Uint8List> draw() async {
       await tester.pumpWidget(const SizedBox());
@@ -785,9 +727,7 @@ void main() {
 
   testWidgets('frosted copies apart are blurred in one layer and draw what '
       'reading the backdrop draws', (tester) async {
-    tester.view.physicalSize = const Size(520, 720);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(520, 720), pixelRatio: 2);
     debugGlassPolicy = const PlanPolicy(shaderBlurs: false);
     debugLiquidGlassReadsCopies = false;
     await tester.pumpWidget(_pairScene(frost: 6));
@@ -820,9 +760,7 @@ void main() {
 
   testWidgets('frosted copies the shader frosts take no blur layer and draw '
       'near what reading the backdrop draws', (tester) async {
-    tester.view.physicalSize = const Size(520, 720);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(520, 720), pixelRatio: 2);
     debugLiquidGlassReadsCopies = false;
     await tester.pumpWidget(_pairScene(frost: 6));
     final reading = await boundaryPixels(
@@ -847,9 +785,7 @@ void main() {
 
   testWidgets('glass over its copy lays its shadows under it, whole, and '
       'draws what its shadows cut outside it draw', (tester) async {
-    tester.view.physicalSize = const Size(520, 720);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(520, 720), pixelRatio: 2);
     List<bool> under() => [
       for (final g
           in tester.allRenderObjects
@@ -899,9 +835,7 @@ void main() {
   testWidgets('an island holds while what lies under it is unchanged and '
       'is recorded again, once, when it changes', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
     debugLiquidGlassReadsCopies = true;
     List<RenderLiquidGlassLayer> glass() => tester.allRenderObjects
         .whereType<RenderLiquidGlassLayer>()
@@ -931,9 +865,7 @@ void main() {
       'is unchanged, when something painted between their glass keeps the '
       'second out of it', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
     debugLiquidGlassReadsCopies = true;
     List<RenderLiquidGlassLayer> glass() => tester.allRenderObjects
         .whereType<RenderLiquidGlassLayer>()
@@ -957,9 +889,7 @@ void main() {
   testWidgets('glass whose shadow paints between it and the next glass '
       'still shares an image with it', (tester) async {
     copyIntoImages();
-    tester.view.physicalSize = const Size(260, 360);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360));
     debugLiquidGlassReadsCopies = true;
     final drawn = GlassWork.images;
     await tester.pumpWidget(_pairScene(top: 160, shadowed: true));

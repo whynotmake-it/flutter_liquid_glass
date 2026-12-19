@@ -233,6 +233,9 @@ carries (`LiquidGlassShapeFrame.glow`).
 The main import holds what every app needs: the values in `painting.dart` and
 the widgets in `widgets.dart`. A package that builds on the renderer imports
 `rendering.dart` by name: the render objects and layers glass draws with.
+`composer.dart` holds the frame's composer, which draws glass and backdrop
+filters from copies of what lies under them, and `LiquidGlassFrameReport`, which
+tells what a frame's glass took (see [Performance](#performance)).
 
 ## Blending shapes
 
@@ -575,6 +578,9 @@ works where the layer is all the fade paints. A fade over more, such as two
 layers or a layer beside a title, makes Impeller draw it into an offscreen pass
 that starts empty, and glass inside reads that empty pass, as Flutter's
 `BackdropFilter` does there: real glass shows a flat plate, fake glass no blur.
+With the composer installed (see [Performance](#performance)) glass reads a
+copy of what lies under the fade instead, so any fade works, except over a
+platform view or a `BackdropFilter`, where glass reads its backdrop itself.
 
 ## Fake glass
 
@@ -627,11 +633,17 @@ past its clip it reads (three sigmas for a blur). A clip above
 the widget, such as the `ClipRRect` here, cuts it further, where a
 `BackdropFilter` filters everything inside the clip around it.
 
-It is that backdrop filter, pixel for pixel.
+Without the composer it is that backdrop filter, pixel for pixel. With the
+composer installed (see [Performance](#performance)) a frost is drawn from a
+copy of the layers under it, as glass is, so a frame of glass and frosted
+panels keeps clear of Impeller's offscreen pass. The copy's frost is near
+Impeller's blur, not equal to it: on a Mac it lay within 5 levels of 255 of
+the backdrop filter, 0.6 on average.
 
 ### Your own shaders
 
-A fragment shader written for `ImageFilter.shader` works too:
+A fragment shader written for `ImageFilter.shader` goes through the same
+copies:
 
 ```dart
 final program = await FragmentProgram.fromAsset('shaders/ripple.frag');
@@ -658,29 +670,70 @@ uniform sampler2D uInput; // what lies under the filter, set by the engine
 ```
 
 It reads what lies under a fragment at `FlutterFragCoord().xy / uSize`.
-Where fragment zero lies differs from draw to draw, so anything the shader
-places, a grid or the middle of a ripple, it places against `uRect`. The
-effect is a `BackdropFilter` of that shader.
+Where fragment zero lies differs between the backdrop, a copy in the frame
+and an image of a copy, so anything the shader places, a grid or the middle
+of a ripple, it places against `uRect`. Without the composer the effect is a
+`BackdropFilter` of that shader. With it, the shader filters a copy in the
+frame while what lies under it moves, and an image of the copy, filtered
+once, while it rests. On a Mac, at 1 and 2 device pixels a point, all three
+drew what Flutter's `BackdropFilter` draws with the same shader, within one
+level of 255. A boundary placed exactly on the middle of a device pixel may
+round to the other side over a copy than over the backdrop.
 
 ## Glass on glass
 
 Apple's guidance is not to stack glass on glass. Sometimes you have to, for
 example with an indicator that slides over its tab bar and should refract it.
 
-The glass on top reads a backdrop that already holds the glass below, so the
-indicator refracts the bar.
+Without the composer, the glass on top reads a backdrop that already holds
+the glass below. With it (see [Performance](#performance)), glass doesn't read
+the screen live: each layer paints over a copy of what lies under it, drawn
+from the layer tree while the frame composites and kept while that content
+stays the same, and glass that sits close together shares one copy. Glass on
+glass works the same way: the copy under the indicator holds the bar, so the
+indicator refracts it, and the frame draws that copy after the bar's.
 
 | | The top glass shows | Trade-off |
 | --- | --- | --- |
 | Shapes in one `LiquidGlassLayer` | The content below | One glass. The shapes can't refract each other. |
-| A `LiquidGlass` in the child of another, or a layer over a layer | The glass below | One more backdrop read for the glass on top. |
+| A `LiquidGlass` in the child of another, or a layer over a layer | The glass below | One more copy for the glass on top. |
 
 ## Performance
 
-The unit of cost is the backdrop read, not the glass widget. Every glass and
-`LiquidGlassBackdropFilter` reads its backdrop as Flutter's `BackdropFilter`
-does, and one backdrop read anywhere makes Impeller render the whole frame
-offscreen and split it at every read.
+The unit of cost is the backdrop read, not the glass widget. Out of the box
+every glass and `LiquidGlassBackdropFilter` reads its backdrop as Flutter's
+`BackdropFilter` does, and one backdrop read anywhere makes Impeller render the
+whole frame offscreen and split it at every read.
+
+The frame's composer draws them from copies of what lies under them instead.
+Install it once, before `runApp` and before `precacheLiquidGlass`, so a
+warm-up draws its pipelines too:
+
+```dart
+import 'package:liquid_glass_renderer/composer.dart';
+
+void main() {
+  installLiquidGlassComposer();
+  runApp(const MyApp());
+}
+```
+
+Glass then paints over a copy of the layers under it (see
+[Glass on glass](#glass-on-glass)), glass that lies together shares one copy,
+and a copy is held while what it shows rests. A frame whose glass and backdrop
+filters all draw from copies skips Impeller's offscreen pass and its screen
+readbacks: on a Pixel 6a, glass-heavy screens took 43 to 70 % less GPU time
+than the same glass reading its backdrop. Glass reads the backdrop itself only
+where no copy can be drawn: over a platform view, a `BackdropFilter`, or a
+layer type the composer does not know (`LiquidGlassUnderlay.registerLayer`
+teaches it one), and where its layer is rotated or skewed, or scaled in a way
+a copy does not follow. Over a texture the copy is drawn again each frame
+instead of held. `LiquidGlassFrameReport` (`composer.dart`) tells what each
+frame's glass read, why a read took the backdrop (`backdropCause`), and what it
+cost; in a debug build, glass or a filter that keeps reading the backdrop for
+a cause the app controls is named in the log once
+(`debugWarnLiquidGlassBackdropReads`). A widget library on the renderer can
+install the composer for its own glass.
 
 On top of that, a plain blur, fake glass and full glass each cost progressively
 more, and every glass shadow adds its own cost.
@@ -725,8 +778,9 @@ settings you tune as code.
 ## Agent skills
 
 The package ships skills for AI coding agents: how to set up and draw
-glass (`liquid-glass-renderer-glass`), what glass costs
-(`liquid-glass-renderer-performance`), and how to upgrade from the `1.0.0-dev` releases (`liquid-glass-renderer-upgrade`).
+glass (`liquid-glass-renderer-glass`), what glass costs and how to find
+what a frame's glass read (`liquid-glass-renderer-performance`), and how to
+upgrade from the `1.0.0-dev` releases (`liquid-glass-renderer-upgrade`).
 Install them into your app's agent folder from its root, naming your agent
 (`claude`, `cursor`, `codex`, `copilot`, `cline`, `opencode`, `antigravity`
 or `generic`):
@@ -863,9 +917,10 @@ looks iOS never draws.
   (`LiquidRoundedSuperellipse.vertical`).
 - A glass widget's child is painted on top of the glass, never refracted by
   it.
-- Glass under a fade that paints more than that glass reads an empty pass (see
-  [Visibility](#visibility)).
-- Glass blurs its backdrop but leaves out the milky fill, the wide soft color of
+- Without the composer, glass under a fade that paints more than that glass
+  reads an empty pass (see [Visibility](#visibility)).
+- Glass that reads its backdrop itself, as all glass does without the
+  composer, blurs it but leaves out the milky fill, the wide soft color of
   what lies around the glass, which needs a copy. Over a backdrop of strong
   contrast it shows more of what lies right under it than iOS 27's does.
 - In a Linux virtual machine under Parallels Desktop, whose OpenGL is virgl

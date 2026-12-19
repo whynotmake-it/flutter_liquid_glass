@@ -2,12 +2,12 @@
 library;
 
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
@@ -78,8 +78,10 @@ Widget _scene(int frame, Offset at) => Directionality(
                 height: _lens,
                 child: const RawGlass(
                   shape: LiquidOval(),
-                  appearance: GlassAppearance.ios27Clear(
-                    brightness: Brightness.light,
+                  appearance: GlassAppearance(
+                    colorModel: Ios27ClearLook(
+                      brightness: Brightness.light,
+                    ),
                   ),
                   child: SizedBox.expand(),
                 ),
@@ -100,11 +102,12 @@ void main() {
   // Glass carried down and across a page that holds still shows the same
   // page in its middle, where it bends nothing, wherever it lies: the levels
   // average the page on cells of the screen, and an image Impeller blurs
-  // lies on the screen's grid of the blur's cells. Counted from the copy's
-  // corner, the middle of the glass flickered in patches each step of the
-  // copy: its most moved block of 16 pixels moved by 0.47 levels on average
-  // under a wide average, by 2.9 under Impeller's blur. What is left is a
-  // level here and there, 0.12 and 0.07 a block.
+  // lies on the screen's grid of the blur's cells. What a copy that moves
+  // with its glass still changes is how a value rounds to the target's
+  // levels: a pixel moves by one level at most. Counted from the copy's
+  // corner, the levels moved pixels in the middle of the glass by up to 3
+  // levels a step, by 2 or more in about a thousand of them over the walk,
+  // and Impeller's blur its blocks of 16 pixels by 2.9 on average.
   for (final levels in [true, false]) {
     testWidgets(
       levels
@@ -118,48 +121,30 @@ void main() {
         addTearDown(() {
           debugLiquidGlassReadsCopies = copies;
         });
-        tester.view
-          ..physicalSize = _view * _dpr
-          ..devicePixelRatio = _dpr;
-        addTearDown(tester.view.reset);
+        useView(tester, _view * _dpr, pixelRatio: _dpr);
         GlassPlan? plan;
         GlassComposer.debugOnPlan = (_, next) => plan = next;
         addTearDown(() => GlassComposer.debugOnPlan = null);
 
         var frames = 0;
-        Future<Uint8List> frame(Offset at) async {
+        Future<RgbaImage> frame(Offset at) async {
           await tester.pumpWidget(_scene(frames++, at));
-          binding
-            ..captureNextScene = true
-            ..scheduleFrame();
-          await tester.pump();
-          final image = (await tester.runAsync(() => binding.captured!))!;
-          final bytes = (await tester.runAsync(image.toByteData))!;
-          image.dispose();
-          return bytes.buffer.asUint8List();
+          return binding.nextFramePixels(tester);
         }
 
-        final width = binding.captureWidth;
-        // The most a block of 16 x 16 pixels in the middle of the glass
-        // moves on average from [last] to [next].
-        double patchOf(Uint8List last, Uint8List next, Offset at) {
+        // The most a pixel within 48 of the middle of the glass moves from
+        // [last] to [next].
+        int mostMovedOf(RgbaImage last, RgbaImage next, Offset at) {
           final middleX = ((at.dx + _lens / 2) * _dpr).round();
           final middleY = ((at.dy + _lens / 2) * _dpr).round();
-          var worst = 0.0;
-          for (var by = -3; by < 3; by++) {
-            for (var bx = -3; bx < 3; bx++) {
-              var sum = 0;
-              for (var y = 0; y < 16; y++) {
-                for (var x = 0; x < 16; x++) {
-                  final row = middleY + by * 16 + y;
-                  final at = (row * width + middleX + bx * 16 + x) * 4 + 1;
-                  sum += next[at] - last[at];
-                }
-              }
-              worst = math.max(worst, sum.abs() / 256);
+          var most = 0;
+          for (var y = middleY - 48; y < middleY + 48; y++) {
+            for (var x = middleX - 48; x < middleX + 48; x++) {
+              final moved = next.rgbaAt(x, y).g - last.rgbaAt(x, y).g;
+              most = math.max(most, moved.abs());
             }
           }
-          return worst;
+          return most;
         }
 
         var at = const Offset(120, 60);
@@ -167,7 +152,7 @@ void main() {
         await frame(at);
         var last = await frame(at += step);
         final placed = <Rect>{};
-        var patches = 0.0;
+        var mostMoved = 0;
         const steps = 24;
         for (var i = 0; i < steps; i++) {
           final next = await frame(at += step);
@@ -183,11 +168,11 @@ void main() {
             expect(read.layout.filter, isNotNull);
             placed.add(read.layout.imageBox!.rect);
           }
-          patches += patchOf(last, next, at);
+          mostMoved = math.max(mostMoved, mostMovedOf(last, next, at));
           last = next;
         }
         expect(placed.length, greaterThan(3), reason: 'the copy moved');
-        expect(patches / steps, lessThan(0.2));
+        expect(mostMoved, lessThanOrEqualTo(1));
       },
       skip: skipProperGlassTests,
     );

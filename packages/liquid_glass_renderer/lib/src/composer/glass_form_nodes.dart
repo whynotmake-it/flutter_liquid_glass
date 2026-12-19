@@ -80,7 +80,9 @@ final class PictureNode extends FormNode {
     picture = drawn;
     local = bounds;
     _seen = world.stamp;
-    screen = drawn == null ? Rect.zero : world.reaching(bounds);
+    screen = drawn == null
+        ? Rect.zero
+        : world.reaching(bounds.shift(world.canvasShift));
     changedAt = form.frame;
     form._log(order, _union(before, screen));
     return true;

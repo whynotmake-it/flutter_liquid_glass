@@ -86,7 +86,8 @@ on top, such as `apple_liquid_glass`.
   slowly. Pass `whereUnavailable` to keep full glass there, or `always` for
   fake glass everywhere.
 - Frost a panel with `LiquidGlassBackdropFilter`, not Flutter's
-  `BackdropFilter`: it takes the same effects and keeps to its bounds.
+  `BackdropFilter`. It draws from a copy too when the composer is installed
+  (see the `liquid-glass-renderer-performance` skill).
 - In a shader of your own (`LiquidGlassFilterEffect.shader`), do math in
   pixels at `highp`. On some mobile GPUs `mediump` is a 16-bit float with a
   largest value of 65504. A distance of more than about 256 pixels, squared,

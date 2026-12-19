@@ -1,11 +1,11 @@
 @Tags(['macos_pixels'])
 library;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
@@ -51,8 +51,10 @@ Widget _scene(
                       shape: const LiquidRoundedSuperellipse(
                         radius: 22,
                       ),
-                      appearance: GlassAppearance.ios27Regular(
-                        brightness: brightness,
+                      appearance: GlassAppearance(
+                        colorModel: Ios27RegularLook(
+                          brightness: brightness,
+                        ),
                       ),
                       child: const SizedBox.expand(),
                     ),
@@ -110,18 +112,9 @@ Future<List<int>> _row(
       .whereType<RenderLiquidGlassLayer>()
       .toSet();
   expect(glass.every((g) => g.debugDrewOverCopy), isTrue);
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  final width = image.width;
-  image.dispose();
-  final pixels = bytes.buffer.asUint8List();
+  final image = await boundaryImage(tester, find.byKey(_key));
   final y = _glass.center.dy.round();
-  return [
-    for (var x = 90; x < 210; x++) pixels[(y * width + x) * 4],
-  ];
+  return [for (var x = 90; x < 210; x++) image.rgbaAt(x, y).r];
 }
 
 int _sharpest(List<int> row) {
@@ -145,15 +138,16 @@ void main() {
       copy: const Size(300, 60),
       grid: Offset.zero,
     );
-    // 8 / 3 + 28^2 / 3 is a sigma of 16.2: the stride is a whole number of
-    // level 2's cells, which it averages.
-    expect(strip.fillStride, 28);
+    // 8 / 3 + 16^2 * 5 / 6 is a sigma of 14.7: the stride is a whole number
+    // of level 2's cells, which it averages by a tent two strides either
+    // side of a cell, read bilinearly between cells.
+    expect(strip.fillStride, 16);
     expect(strip.blurs, isFalse);
     expect((strip.first, strip.last), (2, 2));
-    // Twelve cells across and a ring, then level 2's 76 and its ring.
-    expect(strip.fillColumns, 14);
-    expect(strip.columnOf(2), 15);
-    expect(strip.across, 92);
+    // Twenty cells across and a ring, then level 2's 76 and its ring.
+    expect(strip.fillColumns, 22);
+    expect(strip.columnOf(2), 23);
+    expect(strip.across, 100);
     // Level 2's 16 rows and its ring, and a row for Impeller to lose.
     expect(strip.rows, 19);
     expect(strip.size, const Size(300, 79));
@@ -207,12 +201,16 @@ void main() {
   });
 
   test('a read leaves the rows of its levels under its copy', () {
-    ReadLayout read({required int share, Rect? clip}) => ReadLayout.resolve(
+    ReadLayout read({
+      required int share,
+      Rect? clip,
+      Rect screen = const Rect.fromLTWH(0, 0, 300, 400),
+    }) => ReadLayout.resolve(
       devicePixelRatio: 1,
       askedShare: share,
       atScreen: false,
       reads: const Rect.fromLTWH(50, 100, 200, 60),
-      screen: const Rect.fromLTWH(0, 0, 300, 400),
+      screen: screen,
       clip: clip,
       nestsGlass: false,
       shaderFrost: 0,
@@ -247,12 +245,41 @@ void main() {
       read(share: 1, clip: const Rect.fromLTRB(0, 110, 300, 400)).layer,
       withRows(whole.copyBox.rect),
     );
-    // With the rows past the clip's bottom too, the layer would be cut to
-    // the clip: it starts at the clip, and keeps the rows of what is left.
+    // One that cuts its bottom too, where the rows would leave too little of
+    // the layer inside it, starts the layer at the clip, and the rows of what
+    // is left fit under it.
     expect(
-      read(share: 1, clip: const Rect.fromLTRB(0, 113, 300, 160)).layer,
-      withRows(const Rect.fromLTRB(50, 113, 250, 160)),
+      read(share: 1, clip: const Rect.fromLTRB(0, 112, 300, 170)).layer,
+      withRows(const Rect.fromLTRB(50, 112, 250, 160)),
     );
+    // With the rows past the clip's bottom too, Impeller would cut the layer
+    // to the clip, rows and all: the levels lie beside the copy, inside the
+    // clip.
+    final cut = read(share: 1, clip: const Rect.fromLTRB(0, 113, 300, 160));
+    expect(cut.layer, const Rect.fromLTRB(50, 100, 320, 160));
+    expect(cut.levelSide, StripSide.right);
+    expect(CornerPlace.inFrame(cut).levels, isNotNull);
+    // A clip no larger than the copy leaves them no side: the layer holds
+    // none, and the copy carries no levels.
+    final shut = read(share: 1, clip: const Rect.fromLTRB(50, 113, 250, 160));
+    expect(shut.layer, whole.copyBox);
+    expect(CornerPlace.inFrame(shut).levels, isNull);
+    expect(CornerPlace.inFrame(shut).losesFill, isTrue);
+    // With no clip, the screen bounds the layer as a clip would: rows that
+    // end a little past its bottom are drawn whole...
+    final rowsEnd = withRows(whole.copyBox.rect).bottom;
+    final past = read(
+      share: 1,
+      screen: Rect.fromLTRB(0, 0, 300, rowsEnd - 4),
+    );
+    expect(past.layer, withRows(whole.copyBox.rect));
+    expect(CornerPlace.inFrame(past).levels, isNotNull);
+    // ...and rows under a copy that ends at the screen's bottom would be cut
+    // off, so they lie over it.
+    final atEdge = read(share: 1, screen: const Rect.fromLTRB(0, 0, 300, 160));
+    expect(atEdge.layer, const Rect.fromLTRB(50, 81, 250, 160));
+    expect(atEdge.levelSide, StripSide.above);
+    expect(CornerPlace.inFrame(atEdge).levels, isNotNull);
   });
 
   group('drawn into a copy', () {
@@ -261,9 +288,7 @@ void main() {
     });
 
     void sized(WidgetTester tester) {
-      tester.view.physicalSize = const Size(300, 240);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(300, 240));
     }
 
     for (final inFrame in [true, false]) {

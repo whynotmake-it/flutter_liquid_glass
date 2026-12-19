@@ -674,7 +674,7 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   /// glass, where the glass covers them inside its silhouettes, instead of
   /// over it, cut outside them. Only glass that paints every pixel of its
   /// silhouettes opaquely over what lies under it may set it, and only while
-  /// no shape fades.
+  /// no shape fades ([glassShadowsFade]).
   ///
   /// NEAR: over the glass the cut lets the shadow half a pixel into the
   /// glass's edge, so that no seam shows between them; under it the glass

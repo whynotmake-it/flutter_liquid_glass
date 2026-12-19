@@ -19,7 +19,21 @@ const _composerPlanning = GlassPlanning(
 /// again changes nothing. Called before `precacheLiquidGlass`, the warm-up
 /// draws the copies' pipelines too; called after a warm-up ran, it runs the
 /// warm-up again with them.
-void installLiquidGlassComposer() => GlassFrames.install(_composerPlanning);
+///
+/// The first call decides [readsCopies]: false keeps the composer's planning
+/// but has every glass read its backdrop, in every build. An app on a widget
+/// library that installs the composer itself, and that wants no copies,
+/// calls this first with false, before `runApp`.
+void installLiquidGlassComposer({bool readsCopies = true}) {
+  if (identical(GlassFrames.planning, _composerPlanning)) return;
+  composerReadsCopies = readsCopies;
+  GlassFrames.install(_composerPlanning);
+}
+
+/// Whether the installed composer may read copies at all
+/// ([installLiquidGlassComposer]).
+@internal
+bool composerReadsCopies = true;
 
 /// Whether [installLiquidGlassComposer] ran since the composer was last
 /// taken out ([debugUninstallGlassComposer]).

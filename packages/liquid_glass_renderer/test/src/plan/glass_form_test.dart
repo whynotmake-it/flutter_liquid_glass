@@ -9,9 +9,9 @@ import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/composer/liquid_glass_underlay.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
-import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
+import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 
 import 'generated_layers.dart';
 
@@ -118,13 +118,21 @@ void main() {
           for (var i = 0; i < form.length; i++)
             if (form.nodeAt(i) case VolatileNode(:final screen)
                 when !screen.isEmpty)
-              i,
+              (i, screen),
         ];
+        expect(form.dirty.isEmpty, volatile.isEmpty, reason: 'seed $seed');
         expect(
           form.dirty.length,
-          volatile.length.clamp(0, DirtyLog.capacity),
+          lessThanOrEqualTo(volatile.length),
           reason: 'seed $seed',
         );
+        for (final (order, screen) in volatile) {
+          expect(
+            form.dirty.meets(order + 1, screen),
+            isTrue,
+            reason: 'seed $seed: $order',
+          );
+        }
         for (var i = 0; i < form.length; i++) {
           if (form.nodeAt(i) is VolatileNode) continue;
           expect(form.nodeAt(i).changedAt, stamps[i], reason: 'seed $seed');
@@ -197,6 +205,31 @@ void main() {
       list.offset = const Offset(0, -10);
       form.lower(root, _dpr, GeneratedLayers.screen);
       expect(form.dirty.length, 2);
+    });
+
+    test('a fade that starts or ends logs from its own place', () {
+      final fade = OpacityLayer(alpha: 200);
+      final picture = PictureLayer(const Rect.fromLTWH(0, 0, 100, 100));
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawPaint(Paint());
+      picture.picture = recorder.endRecording();
+      fade.append(picture);
+      final root = ContainerLayer()..append(fade);
+      final form = GlassForm()
+        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, GeneratedLayers.screen);
+      final drawn = _leaves(form)[picture]!.order;
+      const rect = Rect.fromLTWH(0, 0, 10, 10);
+      bool fadeAt(int alpha) {
+        fade.alpha = alpha;
+        form.lower(root, _dpr, GeneratedLayers.screen);
+        return form.dirty.meets(drawn, rect);
+      }
+
+      expect(fadeAt(100), isFalse, reason: 'a fade drawn in the same pass');
+      expect(fadeAt(255), isTrue, reason: 'the fade ended');
+      expect(fadeAt(255), isFalse);
+      expect(fadeAt(200), isTrue, reason: 'the fade started');
     });
 
     test('a layer a composited update changes shows up in the walk', () {
@@ -273,6 +306,102 @@ void main() {
         ).inflate(ImpellerBlur.reach(5.25, _dpr, stretch: 1 / _dpr)),
       );
       expect(leaves[unknown]!.screen, Rect.largest);
+    });
+
+    ui.Picture drawn() {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawPaint(Paint());
+      return recorder.endRecording();
+    }
+
+    // A text field's text, as a CompositedTransformTarget paints it: the
+    // leader moves it, its bounds stay the clip's around it.
+    test('a picture under a leader lies where its leader moves it', () {
+      final section = const Offset(21, 525) & const Size(262.5, 105);
+      final text = PictureLayer(section)..picture = drawn();
+      final root = ContainerLayer()
+        ..append(
+          ClipRectLayer(clipRect: section)..append(
+            LeaderLayer(link: LayerLink(), offset: section.topLeft)
+              ..append(text),
+          ),
+        );
+      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      const onScreen = Rect.fromLTWH(8, 200, 100, 40);
+      expect(_leaves(form)[text]!.screen, onScreen);
+      text.picture = drawn();
+      form.lower(root, _dpr, GeneratedLayers.screen);
+      expect(form.lastChangedUnder(form.length, onScreen), form.frame);
+    });
+
+    test('a transform under a leader takes its bounds from where the leader '
+        'left them', () {
+      final section = const Offset(21, 525) & const Size(262.5, 105);
+      final twice = Matrix4.diagonal3Values(2, 2, 1);
+      final scaled = PictureLayer(
+        MatrixUtils.inverseTransformRect(twice, section),
+      )..picture = drawn();
+      final root = ContainerLayer()
+        ..append(
+          ClipRectLayer(clipRect: section)..append(
+            LeaderLayer(link: LayerLink(), offset: section.topLeft)
+              ..append(PictureLayer(section)..picture = drawn())
+              ..append(TransformLayer(transform: twice)..append(scaled)),
+          ),
+        );
+      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      expect(
+        _leaves(form)[scaled]!.screen,
+        const Rect.fromLTWH(8, 200, 100, 40),
+      );
+    });
+
+    test('an opacity pushed in its parent context lies where it moves what '
+        'it holds; one of a repaint boundary keeps its own bounds', () {
+      final context = Offset.zero & const Size(1050, 2100);
+      final inPlace = PictureLayer(context)..picture = drawn();
+      final boundary = PictureLayer(Offset.zero & const Size(105, 42))
+        ..picture = drawn();
+      final root = ContainerLayer()
+        ..append(
+          OffsetLayer(offset: const Offset(0, 262.5))
+            ..append(PictureLayer(context)..picture = drawn())
+            ..append(
+              OpacityLayer(alpha: 128, offset: const Offset(21, 525))
+                ..append(inPlace),
+            )
+            ..append(
+              OpacityLayer(alpha: 128, offset: const Offset(21, 525))
+                ..append(boundary),
+            ),
+        );
+      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final leaves = _leaves(form);
+      expect(leaves[inPlace]!.screen, const Rect.fromLTWH(0, 100, 400, 800));
+      expect(leaves[boundary]!.screen, const Rect.fromLTWH(8, 300, 40, 16));
+    });
+
+    // Glass hands its painter the offset its parent would, and its own layer
+    // moves what that drew.
+    test("the glass's own offset moves its pictures from where its parent "
+        'would draw them', () {
+      final context = Offset.zero & const Size(1050, 2100);
+      final moved = PictureLayer(context)..picture = drawn();
+      final root = ContainerLayer()
+        ..append(
+          OffsetLayer(offset: const Offset(0, 262.5))
+            ..append(PictureLayer(context)..picture = drawn())
+            ..append(
+              ThinOffsetLayer()
+                ..offset = const Offset(21, 0)
+                ..append(moved),
+            ),
+        );
+      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      expect(
+        _leaves(form)[moved]!.screen,
+        const Rect.fromLTWH(8, 100, 400, 800),
+      );
     });
   });
 

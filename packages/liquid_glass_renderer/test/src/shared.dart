@@ -9,6 +9,7 @@ import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
@@ -312,3 +313,9 @@ Widget underlayPage({double shift = 0}) => DecoratedBox(
     ),
   ),
 );
+
+/// Draws every copy of the current test into an image, as copies asked for
+/// with a filter always are, for tests of how images are shared and held.
+void copyIntoImages() {
+  debugGlassPolicy = const PlanPolicy(maxPasses: 0);
+}

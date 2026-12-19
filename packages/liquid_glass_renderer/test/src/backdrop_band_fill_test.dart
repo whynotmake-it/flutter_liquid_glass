@@ -13,7 +13,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/composer/filter_plan_site.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 
 import 'hosted_band.dart';
 
@@ -119,16 +122,41 @@ class _Content extends CustomPainter {
   bool shouldRepaint(_Content old) => old.page != page;
 }
 
+// Glass near the band's bottom that blurs nothing, which the band joins:
+// the read of the two reaches past the band's bottom.
+class _Glass extends StatelessWidget {
+  const _Glass([this.settings = const LiquidGlassSettings.ios27Clear()]);
+
+  final LiquidGlassSettings settings;
+
+  @override
+  Widget build(BuildContext context) => LiquidGlassLayer(
+    settings: settings,
+    child: const LiquidGlass(
+      shape: LiquidRoundedSuperellipse(radius: 22),
+      child: SizedBox.expand(),
+    ),
+  );
+}
+
+const _glass = Rect.fromLTWH(200, 64, 44, 44);
+
 const _key = ValueKey('page');
 
 // The gray of every pixel of the page with [band] over its top, read from
-// the backdrop.
+// copies where [copies], else from the backdrop.
 Future<Float64List> _drawn(
   WidgetTester tester,
   LiquidGlassFrostBand band, {
+  required bool copies,
   _Page page = _Page.step,
+  bool glass = false,
+  double dpr = _dpr,
+  LiquidGlassSettings? glassSettings,
+  Rect glassRect = _glass,
 }) async {
-  useView(tester, const Size(_size * _dpr, _size * _dpr), pixelRatio: _dpr);
+  useView(tester, Size(_size * dpr, _size * dpr), pixelRatio: dpr);
+  debugLiquidGlassReadsCopies = copies;
   await tester.pumpWidget(const SizedBox());
   await tester.pumpWidget(
     RepaintBoundary(
@@ -146,6 +174,13 @@ Future<Float64List> _drawn(
             height: band is LiquidGlassSoftFrostBand ? 156 : _band,
             child: HostedBand(band),
           ),
+          if (glass)
+            Positioned.fromRect(
+              rect: glassRect,
+              child: glassSettings == null
+                  ? const _Glass()
+                  : _Glass(glassSettings),
+            ),
         ],
       ),
     ),
@@ -153,7 +188,11 @@ Future<Float64List> _drawn(
   for (var i = 0; i < 3; i++) {
     await tester.pump(const Duration(milliseconds: 16));
   }
-  final image = await boundaryImage(tester, find.byKey(_key), pixelRatio: _dpr);
+  final layer = tester.layers
+      .whereType<LiquidGlassBackdropFilterLayer>()
+      .single;
+  expect(layer.serves, copies);
+  final image = await boundaryImage(tester, find.byKey(_key), pixelRatio: dpr);
   final bytes = image.bytes;
   final out = Float64List(image.width * image.height);
   for (var i = 0; i < out.length; i++) {
@@ -189,102 +228,287 @@ double _spread(Float64List gray, double from, double to, double reach) {
 }
 
 void main() {
-  testWidgets(
-    'a band blurs by its sigma where its mask is '
-    'whole and by its taper at its floor',
-    (tester) async {
-      final gray = await _drawn(
-        tester,
-        _hard(LiquidGlassFrostFill.none),
-      );
-      expect(
-        _spread(gray, 3, 58, 6 * _sigma),
-        moreOrLessEquals(_sigma, epsilon: 0.06 * _sigma),
-      );
-      const keyline = _sigma * 0.2714;
-      expect(
-        _spread(gray, 112, 115, 6 * keyline),
-        moreOrLessEquals(keyline, epsilon: 0.08 * keyline),
-      );
-    },
-    skip: !ui.ImageFilter.isShaderFilterSupported,
-  );
+  setUp(() {
+    final copies = debugLiquidGlassReadsCopies;
+    addTearDown(() => debugLiquidGlassReadsCopies = copies);
+  });
 
-  for (final soft in [false, true]) {
-    final kind = soft ? 'soft' : 'hard';
+  for (final copies in [true, false]) {
+    final from = copies ? 'a copy' : 'the backdrop';
+
     testWidgets(
-      'a $kind band moves each channel toward its '
-      'fill by one amount where the fill is lighter and by another where '
-      'it is darker, then covers it',
+      'a band read from $from blurs by its sigma where its mask is '
+      'whole and by its taper at its floor',
       (tester) async {
-        final band = soft ? _soft : _hard;
-        final blurred = await _drawn(
+        final gray = await _drawn(
           tester,
-          band(LiquidGlassFrostFill.none),
+          _hard(LiquidGlassFrostFill.none),
+          copies: copies,
         );
-        final fill = await _drawn(
-          tester,
-          band(_fillOnly),
+        expect(
+          _spread(gray, 3, 58, 6 * _sigma),
+          moreOrLessEquals(_sigma, epsilon: 0.06 * _sigma),
         );
-        final drawn = await _drawn(
-          tester,
-          band(_fill),
+        const keyline = _sigma * 0.2714;
+        expect(
+          _spread(gray, 112, 115, 6 * keyline),
+          moreOrLessEquals(keyline, epsilon: 0.08 * keyline),
         );
-        // Where the mask is whole, a channel moves 0.6 + 0.25 - 0.6 x 0.25
-        // of the way where the fill is lighter, 0.4 + 0.25 - 0.4 x 0.25
-        // where it is darker.
-        var checked = 0;
-        for (var y = 10 * 3; y < 50 * 3; y += 3) {
-          for (var x = 0; x < _width; x++) {
-            final i = y * _width + x;
-            final c = blurred[i];
-            final f = fill[i];
-            if ((f - c).abs() < 12) continue;
-            final w = f > c ? 0.7 : 0.55;
-            expect(
-              drawn[i],
-              moreOrLessEquals(c + (f - c) * w, epsilon: 2),
-              reason: 'at ($x, $y): blurred $c, fill $f',
-            );
-            checked++;
-          }
-        }
-        expect(checked, greaterThan(1000));
       },
       skip: !ui.ImageFilter.isShaderFilterSupported,
+      tags: copies ? 'composer' : null,
+    );
+
+    for (final soft in [false, true]) {
+      final kind = soft ? 'soft' : 'hard';
+      testWidgets(
+        'a $kind band read from $from moves each channel toward its '
+        'fill by one amount where the fill is lighter and by another where '
+        'it is darker, then covers it',
+        (tester) async {
+          final band = soft ? _soft : _hard;
+          final blurred = await _drawn(
+            tester,
+            band(LiquidGlassFrostFill.none),
+            copies: copies,
+          );
+          final fill = await _drawn(tester, band(_fillOnly), copies: copies);
+          final drawn = await _drawn(tester, band(_fill), copies: copies);
+          // Where the mask is whole, a channel moves 0.6 + 0.25 - 0.6 x 0.25
+          // of the way where the fill is lighter, 0.4 + 0.25 - 0.4 x 0.25
+          // where it is darker.
+          var checked = 0;
+          for (var y = 10 * 3; y < 50 * 3; y += 3) {
+            for (var x = 0; x < _width; x++) {
+              final i = y * _width + x;
+              final c = blurred[i];
+              final f = fill[i];
+              if ((f - c).abs() < 12) continue;
+              final w = f > c ? 0.7 : 0.55;
+              expect(
+                drawn[i],
+                moreOrLessEquals(c + (f - c) * w, epsilon: 2),
+                reason: 'at ($x, $y): blurred $c, fill $f',
+              );
+              checked++;
+            }
+          }
+          expect(checked, greaterThan(1000));
+        },
+        skip: !ui.ImageFilter.isShaderFilterSupported,
+        tags: copies ? 'composer' : null,
+      );
+    }
+
+    testWidgets(
+      'nothing past a band read from $from reaches its blur or its '
+      'fill',
+      (tester) async {
+        for (final band in [
+          _hard(_fillOnly),
+          _hard(LiquidGlassFrostFill.none),
+        ]) {
+          final light = await _drawn(
+            tester,
+            band,
+            copies: copies,
+            page: _Page.light,
+          );
+          final darkBelow = await _drawn(
+            tester,
+            band,
+            copies: copies,
+            page: _Page.darkBelow,
+          );
+          var most = 0.0;
+          var at = Offset.zero;
+          for (var i = 0; i < (_band * _dpr).floor() * _width; i++) {
+            final delta = (light[i] - darkBelow[i]).abs();
+            if (delta > most) {
+              most = delta;
+              at = Offset((i % _width) / _dpr, (i ~/ _width) / _dpr);
+            }
+          }
+          expect(most, lessThanOrEqualTo(1), reason: '$band at $at');
+        }
+      },
+      skip: !ui.ImageFilter.isShaderFilterSupported,
+      tags: copies ? 'composer' : null,
     );
   }
 
-  testWidgets(
-    'nothing past a band reaches its blur or its '
-    'fill',
-    (tester) async {
-      for (final band in [
-        _hard(_fillOnly),
-        _hard(LiquidGlassFrostFill.none),
-      ]) {
-        final light = await _drawn(
+  // Glass over a band shows the band under it, filled: clear glass inside
+  // the band draws it beside itself and mixes its fill in under itself,
+  // regular glass of a control's size, which fills of its own, draws all of
+  // the band under itself, and glass that blurs, or lies past the band's
+  // edge, reads the band filled in its copy.
+  for (final (glass, settings, top, soft, joins, near, why) in [
+    (
+      'clear',
+      const LiquidGlassSettings.ios27Clear(),
+      30.0,
+      false,
+      true,
+      2.5,
+      '',
+    ),
+    (
+      'clear',
+      const LiquidGlassSettings.ios27Clear(),
+      30.0,
+      true,
+      true,
+      2.5,
+      '',
+    ),
+    (
+      'clear',
+      const LiquidGlassSettings.ios27Clear(),
+      96.0,
+      false,
+      false,
+      1.0,
+      '',
+    ),
+    (
+      'clear',
+      const LiquidGlassSettings.ios27Clear(),
+      96.0,
+      true,
+      true,
+      3.0,
+      "NEAR: the glass takes the band's mask at its middle row, where the "
+          'mask falls across it: 2.66 levels apart on average, 1.87 with no '
+          'fill.',
+    ),
+    (
+      'regular',
+      const LiquidGlassSettings.ios27Regular(),
+      30.0,
+      false,
+      true,
+      3.5,
+      "NEAR: the glass fills from the band drawn over its fill level, the "
+          "backdrop read from Impeller's blurs: 2.43 levels apart on "
+          'average.',
+    ),
+    (
+      'regular',
+      const LiquidGlassSettings.ios27Regular(),
+      30.0,
+      true,
+      true,
+      3.5,
+      "NEAR: the glass fills from the band drawn over its fill level, the "
+          "backdrop read from Impeller's blurs: 2.48 levels apart on "
+          'average.',
+    ),
+  ]) {
+    final kind = soft ? 'soft' : 'hard';
+    testWidgets(
+      '$glass glass at $top over a $kind band shows the band '
+      'filled under it as the backdrop read does',
+      (tester) async {
+        final rect = Rect.fromLTWH(200, top, 44, 44);
+        final band = soft ? _soft(_fill) : _hard(_fill);
+        final copied = await _drawn(
           tester,
           band,
-          page: _Page.light,
+          copies: true,
+          page: _Page.checker,
+          glass: true,
+          glassSettings: settings,
+          glassRect: rect,
         );
-        final darkBelow = await _drawn(
+        expect(
+          tester.layers
+              .whereType<LiquidGlassBackdropFilterLayer>()
+              .single
+              .drawsGroup,
+          joins,
+        );
+        final read = await _drawn(
           tester,
           band,
-          page: _Page.darkBelow,
+          copies: false,
+          page: _Page.checker,
+          glass: true,
+          glassSettings: settings,
+          glassRect: rect,
         );
-        var most = 0.0;
-        var at = Offset.zero;
-        for (var i = 0; i < (_band * _dpr).floor() * _width; i++) {
-          final delta = (light[i] - darkBelow[i]).abs();
-          if (delta > most) {
-            most = delta;
-            at = Offset((i % _width) / _dpr, (i ~/ _width) / _dpr);
+        final under = rect.deflate(6);
+        var sum = 0.0;
+        var count = 0;
+        for (var i = 0; i < copied.length; i++) {
+          if (!under.contains(
+            Offset((i % _width) / _dpr, (i ~/ _width) / _dpr),
+          )) {
+            continue;
           }
+          sum += (copied[i] - read[i]).abs();
+          count++;
         }
-        expect(most, lessThanOrEqualTo(1), reason: '$band at $at');
-      }
-    },
-    skip: !ui.ImageFilter.isShaderFilterSupported,
-  );
+        expect(sum / count, lessThan(near), reason: why);
+      },
+      skip: !ui.ImageFilter.isShaderFilterSupported,
+      tags: 'composer',
+    );
+  }
+
+  // The band and the glass read one copy, which holds what lies past the
+  // band's bottom for the glass; around the glass the band draws from the
+  // levels that copy carries.
+  for (final dpr in [3.0, 2.625]) {
+    testWidgets(
+      'nothing past a band that joins the glass over it reaches its '
+      'blur or its fill at $dpr',
+      (tester) async {
+        debugLiquidGlassReadsCopies = true;
+        for (final band in [
+          _hard(_fillOnly),
+          _hard(LiquidGlassFrostFill.none),
+        ]) {
+          final light = await _drawn(
+            tester,
+            band,
+            copies: true,
+            page: _Page.light,
+            glass: true,
+            dpr: dpr,
+          );
+          expect(
+            tester.layers
+                .whereType<LiquidGlassBackdropFilterLayer>()
+                .single
+                .drawsGroup,
+            isTrue,
+          );
+          final darkBelow = await _drawn(
+            tester,
+            band,
+            copies: true,
+            page: _Page.darkBelow,
+            glass: true,
+            dpr: dpr,
+          );
+          final width = math.sqrt(light.length).round();
+          final glass = _glass.inflate(4);
+          var most = 0.0;
+          var at = Offset.zero;
+          for (var i = 0; i < (_band * dpr).floor() * width; i++) {
+            final point = Offset((i % width) / dpr, (i ~/ width) / dpr);
+            if (glass.contains(point)) continue;
+            final delta = (light[i] - darkBelow[i]).abs();
+            if (delta > most) {
+              most = delta;
+              at = point;
+            }
+          }
+          expect(most, lessThanOrEqualTo(1), reason: '$band at $at');
+        }
+      },
+      skip: !ui.ImageFilter.isShaderFilterSupported,
+      tags: 'composer',
+    );
+  }
 }

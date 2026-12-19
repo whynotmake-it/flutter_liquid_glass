@@ -1,18 +1,17 @@
 // Run with `flutter test --enable-impeller --enable-flutter-gpu`: glass over a
-// copy is drawn by a runtime effect, which only Impeller draws. Without them
-// these tests return early.
+// copy is drawn by a runtime effect, which only Impeller draws.
 @Tags(['composer'])
 library;
 
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
 import 'package:liquid_glass_renderer/src/composer/group_atlas.dart';
 import 'package:liquid_glass_renderer/src/composer/site.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
@@ -25,55 +24,6 @@ import 'shared.dart';
 
 const _viewSize = Size(300, 300);
 
-// Keeps the image of every scene the view is given: a boundary's image is
-// taken outside a frame, which the composer does not plan.
-class _CapturingView extends TestFlutterView {
-  _CapturingView(WidgetTester tester)
-    : super(
-        view: tester.view,
-        platformDispatcher: tester.platformDispatcher,
-        display: tester.view.display,
-      ) {
-    physicalSize = _viewSize * 2;
-    devicePixelRatio = 2;
-  }
-
-  ui.Image? last;
-
-  @override
-  void render(ui.Scene scene, {Size? size}) {
-    last?.dispose();
-    last = scene.toImageSync(
-      _viewSize.width.toInt() * 2,
-      _viewSize.height.toInt() * 2,
-    );
-  }
-
-  Future<Uint8List> bytes(WidgetTester tester) async {
-    final data = (await tester.runAsync(last!.toByteData))!;
-    return data.buffer.asUint8List();
-  }
-}
-
-Widget _button(
-  double left,
-  double top, {
-  double width = 80,
-  double height = 40,
-}) => Positioned(
-  left: left,
-  top: top,
-  width: width,
-  height: height,
-  child: const RawGlassLayer(
-    settings: GlassOptics.ios27Regular(),
-    child: RawGlass(
-      shape: LiquidRoundedSuperellipse(radius: 20),
-      child: SizedBox.expand(),
-    ),
-  ),
-);
-
 // Hard edges under every button, where any shift of a read shows.
 Widget _stripes() => Column(
   children: [
@@ -85,7 +35,7 @@ Widget _stripes() => Column(
   ],
 );
 
-Widget _scene(_CapturingView view, List<Widget> children) => View(
+Widget _scene(CapturingView view, List<Widget> children) => View(
   view: view,
   child: Directionality(
     textDirection: TextDirection.ltr,
@@ -97,7 +47,7 @@ Widget _scene(_CapturingView view, List<Widget> children) => View(
 
 Future<(Uint8List, int)> _draw(
   WidgetTester tester,
-  _CapturingView view,
+  CapturingView view,
   List<Widget> children, {
   required bool groups,
 }) async {
@@ -118,7 +68,7 @@ Future<(Uint8List, int)> _draw(
   return (bytes, _layersOf(tester, view));
 }
 
-int _layersOf(WidgetTester tester, _CapturingView view) {
+int _layersOf(WidgetTester tester, CapturingView view) {
   final root = tester.binding.renderViews
       .firstWhere((candidate) => identical(candidate.flutterView, view))
       .debugLayer!;
@@ -161,8 +111,13 @@ void main() {
     required int layersOn,
     required int layersOff,
   }) async {
-    if (skipProperGlassTests) return;
-    final view = _CapturingView(tester);
+    // A boundary's image is taken outside a frame, which the composer does
+    // not plan: the view keeps the frame's own.
+    final view = CapturingView(
+      tester,
+      physicalSize: _viewSize * 2,
+      devicePixelRatio: 2,
+    );
     final (off, countOff) = await _draw(
       tester,
       view,
@@ -186,15 +141,15 @@ void main() {
     await expectSame(
       tester,
       [
-        _button(20, 20),
-        _button(120, 20),
-        _button(20, 80),
-        _button(120, 80),
+        glassButton(20, 20),
+        glassButton(120, 20),
+        glassButton(20, 80),
+        glassButton(120, 80),
       ],
       layersOn: 1,
       layersOff: 4,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('buttons of different tints draw in one layer as they do alone', (
     tester,
@@ -208,8 +163,10 @@ void main() {
         settings: const GlassOptics.ios27Regular(),
         child: RawGlass(
           shape: const LiquidRoundedSuperellipse(radius: 20),
-          appearance: GlassAppearance.ios27Regular(
-            brightness: Brightness.light,
+          appearance: GlassAppearance(
+            colorModel: const Ios27RegularLook(
+              brightness: Brightness.light,
+            ),
             tint: tint,
           ),
           child: const SizedBox.expand(),
@@ -227,11 +184,10 @@ void main() {
       layersOn: 1,
       layersOff: 4,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('glass of two shapes in a shared read draws no atlas of its '
       'own', (tester) async {
-    if (skipProperGlassTests) return;
     Widget pair(double left, double top, {double side = 40}) => Positioned(
       left: left,
       top: top,
@@ -260,7 +216,11 @@ void main() {
       layersOn: 1,
       layersOff: 2,
     );
-    final view = _CapturingView(tester);
+    final view = CapturingView(
+      tester,
+      physicalSize: _viewSize * 2,
+      devicePixelRatio: 2,
+    );
     await _draw(tester, view, [pair(20, 20), pair(140, 20)], groups: true);
     final renders = FlutterGpuGeometryRenderer.debugTotalRenderCount;
     final groupRenders = GroupAtlas.debugRenders;
@@ -274,7 +234,7 @@ void main() {
       View(view: view, child: const SizedBox()),
       wrapWithView: false,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('something painted over a later button leaves it out', (
     tester,
@@ -282,7 +242,7 @@ void main() {
     await expectSame(
       tester,
       [
-        _button(20, 20),
+        glassButton(20, 20),
         const Positioned(
           left: 120,
           top: 20,
@@ -290,12 +250,12 @@ void main() {
           height: 40,
           child: ColoredBox(color: Color(0xFFFF0000)),
         ),
-        _button(120, 20),
+        glassButton(120, 20),
       ],
       layersOn: 2,
       layersOff: 2,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('something painted beside a later button leaves it in', (
     tester,
@@ -303,7 +263,7 @@ void main() {
     await expectSame(
       tester,
       [
-        _button(20, 20),
+        glassButton(20, 20),
         const Positioned(
           left: 106,
           top: 30,
@@ -313,12 +273,12 @@ void main() {
             child: ColoredBox(color: Color(0xFFFF0000)),
           ),
         ),
-        _button(120, 20),
+        glassButton(120, 20),
       ],
       layersOn: 1,
       layersOff: 2,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('glass under other clips groups with its own neighbours', (
     tester,
@@ -336,13 +296,13 @@ void main() {
     await expectSame(
       tester,
       [
-        card(10, [_button(10, 20), _button(110, 20)]),
-        card(110, [_button(10, 20), _button(110, 20)]),
+        card(10, [glassButton(10, 20), glassButton(110, 20)]),
+        card(110, [glassButton(10, 20), glassButton(110, 20)]),
       ],
       layersOn: 2,
       layersOff: 4,
     );
-  });
+  }, skip: skipProperGlassTests);
 
   // The faded button reads an image of its own, in its own layer: a scene
   // read's filter would lose the opacity.
@@ -350,8 +310,8 @@ void main() {
     await expectSame(
       tester,
       [
-        _button(20, 20),
-        _button(120, 20),
+        glassButton(20, 20),
+        glassButton(120, 20),
         const Positioned(
           left: 20,
           top: 80,
@@ -372,20 +332,29 @@ void main() {
       layersOn: 1,
       layersOff: 2,
     );
-  });
+  }, skip: skipProperGlassTests);
 
+  // The button above holds part of the one below, which reads an image, in no
+  // layer of the scene's.
   testWidgets('glass that overlaps stays apart', (tester) async {
+    final reads = <int>{};
+    GlassComposer.debugOnPlan = (_, plan) => reads.add(plan.reads.length);
+    addTearDown(() => GlassComposer.debugOnPlan = null);
     await expectSame(
       tester,
-      [_button(20, 20), _button(60, 30)],
-      layersOn: 2,
-      layersOff: 2,
+      [glassButton(20, 20), glassButton(60, 30)],
+      layersOn: 1,
+      layersOff: 1,
     );
-  });
+    expect(reads.difference({0}), {2});
+  }, skip: skipProperGlassTests);
 
   testWidgets('glass moving together renders its atlas once', (tester) async {
-    if (skipProperGlassTests) return;
-    final view = _CapturingView(tester);
+    final view = CapturingView(
+      tester,
+      physicalSize: _viewSize * 2,
+      devicePixelRatio: 2,
+    );
     final offset = ValueNotifier<double>(0);
     addTearDown(offset.dispose);
     await tester.pumpWidget(
@@ -396,7 +365,7 @@ void main() {
               Transform.translate(offset: Offset(0, value), child: child),
           child: SizedBox.fromSize(
             size: _viewSize,
-            child: Stack(children: [_button(20, 20), _button(120, 20)]),
+            child: Stack(children: [glassButton(20, 20), glassButton(120, 20)]),
           ),
         ),
       ]),
@@ -419,5 +388,5 @@ void main() {
       View(view: view, child: const SizedBox()),
       wrapWithView: false,
     );
-  });
+  }, skip: skipProperGlassTests);
 }

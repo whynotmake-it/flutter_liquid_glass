@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/composer/backdrop_warning.dart';
+import 'package:liquid_glass_renderer/src/composer/composer_install.dart';
 import 'package:liquid_glass_renderer/src/composer/frame_report.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/composer/read.dart';
@@ -10,6 +12,7 @@ import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
 import 'package:liquid_glass_renderer/src/rendering/running_under_flutter_test.dart';
 
 /// The frame's composer: the planner ([GlassPlanner]) that plans one view's
@@ -35,10 +38,16 @@ final class GlassComposer implements GlassPlanner {
   GlassPlan? _last;
 
   @override
-  bool get readsCopies => debugLiquidGlassReadsCopies;
+  bool get readsCopies =>
+      composerReadsCopies &&
+      (kReleaseMode ? FullGlass.shaderFilters : debugLiquidGlassReadsCopies);
 
   @override
-  void plan(ContainerLayer root, {required bool Function() painted}) {
+  void plan(
+    ContainerLayer root, {
+    required bool Function() painted,
+    required Iterable<FrameSite> sites,
+  }) {
     final view = root.owner;
     if (view is! RenderView) return;
     final flutterView = view.flutterView;
@@ -55,15 +64,15 @@ final class GlassComposer implements GlassPlanner {
       screen: form.screen,
       devicePixelRatio: dpr,
       policy: glassPolicy,
-      copies: debugLiquidGlassReadsCopies,
+      copies: readsCopies,
       explain: listening || debugOnPlan != null,
     );
     final last = _last;
     final stands = last != null && planStands(last, form, basis, form.frame);
     if (stands) standPlan(last);
     // A paint empties the slots it fills, so a plan that stands is shown
-    // again.
-    final shows = !stands || painted();
+    // again, as it is where glass that drew the same since is finished.
+    final shows = !stands || painted() || form.frame >= _emit.dueAt;
     final kept = !stands && last != null
         ? keepPlan(last, form, _ledger, basis, form.frame)
         : null;
@@ -75,7 +84,11 @@ final class GlassComposer implements GlassPlanner {
       _last = plan;
     }
     final compiled = clock.elapsed;
+    if (kDebugMode && debugWarnLiquidGlassBackdropReads) {
+      debugWarnBackdropReads(_last!, form);
+    }
     if (shows) _emit.emit(_last!, form);
+    form.seedMasks();
     for (final node in form.siteNodes) {
       node.frameSite.endFrame();
     }
@@ -89,6 +102,13 @@ final class GlassComposer implements GlassPlanner {
         walk: walk,
         compiled: compiled,
         done: clock.elapsed,
+        sites: form.siteNodes,
+        view:
+            Offset.zero &
+            flutterView.physicalSize / flutterView.devicePixelRatio,
+        viewPixels:
+            flutterView.physicalSize.width.ceil() *
+            flutterView.physicalSize.height.ceil(),
       );
     }
   }
@@ -101,9 +121,11 @@ final class GlassComposer implements GlassPlanner {
 /// backdrop, where the frame's composer plans its view's glass: without the
 /// composer, glass always reads its backdrop.
 ///
-/// A switch for tests and measurements, not for apps: unlike most debug
-/// flags it holds in profile and release builds too, so a benchmark can
-/// compare the copies with reading the backdrop.
+/// A switch for tests and measurements, in debug and profile builds as
+/// `debugProfileBuildsEnabled` is, so a profile benchmark can compare the
+/// copies with reading the backdrop. Release builds read copies wherever
+/// Impeller renders; an app that wants none in every build says so when it
+/// installs the composer (`installLiquidGlassComposer`).
 ///
 /// It starts true wherever Impeller renders, and false under `flutter test`,
 /// so a test that checks what an app draws turns it on and puts it back.

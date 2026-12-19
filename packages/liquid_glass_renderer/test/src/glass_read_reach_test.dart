@@ -6,13 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_plan_site.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 
@@ -52,7 +52,7 @@ Future<SiteAsk> _askOf(
   await tester.pump();
   await tester.pump();
   return GlassPlanSite.of(
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single,
+    glassLayerOf(tester),
   ).ask(const ViewPixels(_dpr));
 }
 
@@ -116,8 +116,10 @@ void main() {
     'glass under Reduce Transparency reads what lies past it only as far as '
     "iOS's capture margin, where its blur would reach ten times as far",
     (tester) async {
-      const appearance = GlassAppearance.ios27Regular(
-        brightness: Brightness.light,
+      const appearance = GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
       );
       final clear = await _askOf(
         tester,

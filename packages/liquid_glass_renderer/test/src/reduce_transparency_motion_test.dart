@@ -11,6 +11,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
@@ -69,11 +70,15 @@ Widget _scene(_Case c, Offset at) {
                   radius: c.glass.shortestSide / 2,
                 ),
                 appearance: c.clear
-                    ? const GlassAppearance.ios27Clear(
-                        brightness: Brightness.light,
+                    ? const GlassAppearance(
+                        colorModel: Ios27ClearLook(
+                          brightness: Brightness.light,
+                        ),
                       )
-                    : const GlassAppearance.ios27Regular(
-                        brightness: Brightness.light,
+                    : const GlassAppearance(
+                        colorModel: Ios27RegularLook(
+                          brightness: Brightness.light,
+                        ),
                       ),
                 child: const SizedBox.expand(),
               ),
@@ -132,9 +137,7 @@ void main() {
   for (final c in cases) {
     testWidgets('glass under Reduce Transparency, ${c.name}, moving a point '
         'a frame changes its face smoothly', (tester) async {
-      tester.view.physicalSize = _view * _dpr;
-      tester.view.devicePixelRatio = _dpr;
-      addTearDown(tester.view.reset);
+      useView(tester, _view * _dpr, pixelRatio: _dpr);
       debugLiquidGlassReadsCopies = true;
       addTearDown(() => debugLiquidGlassReadsCopies = false);
       Offset at(double t) => c.across
@@ -144,9 +147,6 @@ void main() {
           ? _view.height - c.glass.height - 20
           : _view.width - c.glass.width - 20;
       await tester.pumpWidget(_scene(c, at(0)));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 300)),
-      );
       await tester.pump();
       List<int>? last;
       var worst = 0;
@@ -165,10 +165,11 @@ void main() {
         }
         last = line;
       }
-      // 3 to 6 as the glass slides over the stripes; 15 to 24 at each stripe
-      // where cut cells repeated the copy's edge, and 22 to 38 where the
-      // strip moved a cell under a ring that repeated the edge.
-      expect(worst, lessThanOrEqualTo(6), reason: 'at $worstAt');
+      // 3 to 7 as the glass slides over the stripes (7 once a fill cell
+      // averages by a tent two strides either side, 6 with one); 15 to 24 at
+      // each stripe where cut cells repeated the copy's edge, and 22 to 38
+      // where the strip moved a cell under a ring that repeated the edge.
+      expect(worst, lessThanOrEqualTo(7), reason: 'at $worstAt');
     }, skip: skipProperGlassTests);
   }
 }

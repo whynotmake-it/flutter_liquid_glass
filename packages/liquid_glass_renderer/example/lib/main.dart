@@ -1,8 +1,12 @@
 import 'package:flutter/widgets.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Optional: glass then reads copies of what lies under it and nearby glass
+  // shares one read, which costs the GPU far less than reading the screen.
+  installLiquidGlassComposer();
   // So the first glass is real glass, not fake glass while shaders load.
   await precacheLiquidGlass();
   runApp(const GlassExample());

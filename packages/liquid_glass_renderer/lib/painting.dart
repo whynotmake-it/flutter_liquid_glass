@@ -29,6 +29,8 @@ library;
 
 export 'src/painting/liquid_glass_backdrop.dart'
     show LiquidGlassBackdrop, LiquidGlassReadBackdrop, LiquidGlassSolidBackdrop;
+export 'src/painting/liquid_glass_backdrop_cause.dart'
+    show LiquidGlassBackdropCause;
 export 'src/painting/liquid_glass_backdrop_effect.dart'
     show
         LiquidGlassBackdropEffect,

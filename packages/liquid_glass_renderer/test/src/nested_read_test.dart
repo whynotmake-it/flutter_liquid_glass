@@ -5,8 +5,6 @@
 @Tags(['macos_pixels', 'composer'])
 library;
 
-import 'dart:ui' as ui;
-
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
@@ -15,11 +13,14 @@ import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
+import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/impeller.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+
+import 'shared.dart';
 
 Widget _glass(Rect rect, double glint, {double frost = 2}) =>
     Positioned.fromRect(
@@ -49,10 +50,7 @@ void main() {
   testWidgets('a smaller copy held by a moving sheet starts inside its image', (
     tester,
   ) async {
-    if (!ui.ImageFilter.isShaderFilterSupported) return;
-    tester.view.physicalSize = const Size(1206, 2622);
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(1206, 2622), pixelRatio: 3);
     // Over budget the sheet reads an image and the glass under it stays live,
     // as on a screen of glass: the budget is the glass's own five targets,
     // its filter, the two axes of its frost and the two layers of its haze.
@@ -81,9 +79,6 @@ void main() {
       ),
     );
     await tester.pumpWidget(frame(100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
     await tester.pumpWidget(frame(104));
     await tester.pumpWidget(frame(100));
 
@@ -101,15 +96,15 @@ void main() {
       ImpellerLayers.keepsWhole(copy.layerRect, image.copyBounds),
       isTrue,
     );
-    expect(copy.nestedIn(image).top, image.copyBounds.top);
-  });
+    expect(
+      copy.nestedIn(CornerPlace.inFrame(image).heldInFrame).top,
+      image.copyBounds.top,
+    );
+  }, skip: skipProperGlassTests);
 
   testWidgets('glass held by a copy over it keeps its filters while it holds '
       'still', (tester) async {
-    if (!ui.ImageFilter.isShaderFilterSupported) return;
-    tester.view.physicalSize = const Size(800, 1200);
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(800, 1200), pixelRatio: 2);
     GlassPlan? plan;
     GlassComposer.debugOnPlan = (_, next) => plan = next;
 
@@ -132,9 +127,6 @@ void main() {
       ),
     );
     await tester.pumpWidget(frame(60));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 200)),
-    );
     for (var i = 0; i < 4; i++) {
       await tester.pumpWidget(frame(60.0 + i));
     }
@@ -149,5 +141,5 @@ void main() {
       await tester.pumpWidget(frame(64.0 + i));
     }
     expect(GlassWork.filters, 0);
-  });
+  }, skip: skipProperGlassTests);
 }

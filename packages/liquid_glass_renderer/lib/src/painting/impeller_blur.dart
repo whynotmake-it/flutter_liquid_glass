@@ -5,7 +5,8 @@ import 'package:meta/meta.dart';
 /// What Impeller's Gaussian blur does to a sigma.
 @internal
 abstract final class ImpellerBlur {
-  /// The device sigma from which Impeller blurs at half resolution.
+  /// The device sigma from which Impeller blurs at half resolution: its
+  /// share ([share]) is 2 from here.
   static const double halfResolutionSigma = 4 * sqrt2;
 
   /// The fraction of the sigma asked that Impeller's blur delivers, which the

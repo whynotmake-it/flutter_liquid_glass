@@ -4,7 +4,10 @@ import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 /// What a frame did beyond its plan, counted where it happens.
 ///
 /// A renderer adds one to a count each time it does that work, in debug and
-/// profile builds; whoever reads the counts starts them again from zero.
+/// profile builds; a frame's report reads the counts and starts them again
+/// from zero. The counts run from the end of the last reported frame to the
+/// end of this one, so they hold what paint recorded and what the scene
+/// added too.
 @internal
 abstract final class GlassWork {
   /// Image filters made.

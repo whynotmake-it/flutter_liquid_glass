@@ -23,14 +23,14 @@ typedef LiquidGlassMaskFade = ({Rect rect, Shader shader});
 /// draws what it holds over the seed and erases each fade from the whole.
 /// Otherwise it pushes a shader mask for each fade, one pass each.
 ///
-/// A planner that draws copies of what lies under glass decides [seeded] in
-/// the frame it plans, before the scene is built: the
+/// Where a frame's composer is installed (`installLiquidGlassComposer`), it
+/// decides [seeded] in the frame it plans, before the scene is built: the
 /// layer seeds while a backdrop filter that reads its own backdrop, or glass
 /// or a filter the plan has read the backdrop, lies inside it, whatever else
 /// inside draws from copies, and draws its masks while copies of what lies
 /// under them serve them all, as copies read past the mask's pass. A copy of
 /// what lies under glass over the layer replays its masks, never its seed.
-/// Without one, the layer seeds.
+/// Without a composer, the layer seeds.
 ///
 /// The seed's pass takes the place of the masks' passes, and adds a read of
 /// the backdrop under [seedClip] (Measured on a Pixel 6a, under a floating
@@ -79,7 +79,7 @@ class LiquidGlassSeededMaskLayer extends ContainerLayer {
   }
 
   /// Whether the layer seeds its pass from the backdrop: true until the
-  /// frame's planner decides otherwise.
+  /// frame's composer decides otherwise.
   bool get seeded => _seeded;
   bool _seeded = true;
   @internal

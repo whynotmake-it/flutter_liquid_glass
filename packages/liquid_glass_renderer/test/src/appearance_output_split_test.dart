@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/flutter_gpu_geometry_renderer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
@@ -25,16 +27,26 @@ void runAppearanceOutputSplitTests(TestWidgetsFlutterBinding binding) {
   final sceneCapture = (binding as SubmittedSceneCapture)
     ..captureWidth = 240
     ..captureHeight = 180;
-  for (final retained in [false, true]) {
+  for (final (copies, retained) in [
+    (false, false),
+    (false, true),
+    (true, false),
+    (true, true),
+  ]) {
     for (final fractional in [false, true]) {
       testWidgets(
         fractional
             ? 'a look change after a fractional move draws the atlas a full '
-                  'build draws (retained=$retained)'
+                  'build draws (copies=$copies, retained=$retained)'
             : 'a change draws the atlas again only where the geometry or a '
                   'look changed, as a full build draws it '
-                  '(retained=$retained)',
+                  '(copies=$copies, retained=$retained)',
         (tester) async {
+          debugLiquidGlassReadsCopies = copies;
+          // A read that holds still moves to an image the next frame, which
+          // draws a level apart from the read of the scene (NEAR): every frame
+          // compared here reads the scene.
+          debugGlassPolicy = const PlanPolicy(imagePasses: 10000000);
           useView(tester, const Size(240, 180));
           const initialLooks = [
             GlassAppearance(
@@ -435,6 +447,7 @@ void runAppearanceOutputSplitTests(TestWidgetsFlutterBinding binding) {
           }
         },
         skip: skipProperGlassTests,
+        tags: copies ? 'composer' : null,
       );
     }
   }

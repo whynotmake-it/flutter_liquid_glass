@@ -13,8 +13,10 @@ import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
+import 'package:liquid_glass_renderer/src/rendering/ancestor_clip.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/clip_shape.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
@@ -22,6 +24,7 @@ import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
 import 'package:liquid_glass_renderer/src/rendering/retained_glass_clip.dart';
+import 'package:liquid_glass_renderer/src/rendering/seeded_mask_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
 
 part 'package:liquid_glass_renderer/src/composer/glass_form_layers.dart';
@@ -116,6 +119,8 @@ final class GlassForm implements PlanScenery {
   // The containers a copy draws as a layer apart, each after what it holds.
   final List<OpenNode> _withPasses = [];
 
+  final List<SeedMaskNode> _seedMasks = [];
+
   int _suppress = 0;
   int _next = 0;
   OpenNode? _owner;
@@ -128,8 +133,10 @@ final class GlassForm implements PlanScenery {
     _next = 0;
     _count = 0;
     _volatileCount = 0;
+    _goneAt.clear();
     _foreignSeen = false;
     _withPasses.clear();
+    _seedMasks.clear();
     final recycled = _lastSites;
     _lastSites = _sites;
     _sites = recycled;
@@ -163,6 +170,49 @@ final class GlassForm implements PlanScenery {
     );
   }
 
+  /// Has each seeded mask of the frame ([LiquidGlassSeededMaskLayer]) seed
+  /// its pass while something inside it reads its backdrop this frame, a
+  /// backdrop filter that reads its own or glass or a filter the plan has
+  /// read the backdrop, whatever else inside draws from copies, which read
+  /// past the mask's pass. Runs once the sites know their fates, before the
+  /// scene is built, so a seed is never a frame late.
+  void seedMasks() {
+    for (final mask in _seedMasks) {
+      (mask.layer as LiquidGlassSeededMaskLayer).seeded = _seeds(mask);
+    }
+  }
+
+  bool _seeds(SeedMaskNode mask) {
+    for (final node in _siteNodes) {
+      if (node.order <= mask.order) continue;
+      if (node.order >= mask.end) break;
+      if (_readsBackdrop(node.site)) return true;
+    }
+    for (var i = 0; i < _volatileCount; i++) {
+      if (_volatile[i] case final VolatileNode node
+          when node.kind == VolatileKind.backdropFilter &&
+              node.order > mask.order &&
+              node.order < mask.end) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static bool _readsBackdrop(PlanSite site) {
+    if (site
+        case TrackedPlanSite(
+          tracked: final LiquidGlassRenderObject glass,
+        )
+        when glass.attached && glass.readsBackdrop) {
+      return true;
+    }
+    return switch (site.fate) {
+      ShownFate(read: GlassRead(source: BackdropRead())) => true,
+      _ => false,
+    };
+  }
+
   void _checkForeign(Duration _) {
     _checkingForeign = false;
     for (var i = 0; i < _volatileCount; i++) {
@@ -182,7 +232,7 @@ final class GlassForm implements PlanScenery {
     if (held) return;
     final kept = Set<SiteFacts>.identity()..addAll(_sites);
     for (final site in last) {
-      if (!kept.contains(site)) dirty.add(-1, site.ask.drawn);
+      if (!kept.contains(site)) dirty.add(site.leftAt ?? -1, site.ask.drawn);
     }
   }
 
@@ -204,7 +254,14 @@ final class GlassForm implements PlanScenery {
 
   // A node that left has no order this frame. Its place is where the walk
   // stands: what comes next, the first that painted over it, gets [_next].
-  void _logGone(Rect rect) => _log(_next - 1, rect);
+  void _logGone(Rect rect) {
+    _goneAt.add(_next - 1);
+    _log(_next - 1, rect);
+  }
+
+  // Where the walk stood as each node that left this frame went, logged or
+  // not, in paint order.
+  final List<int> _goneAt = [];
 
   /// The root's node, once a [lower] found one.
   FormNode? get top => _top;
@@ -225,10 +282,65 @@ final class GlassForm implements PlanScenery {
 
   // Finds where each site may share a filter, once its rects are known.
   void _settleFloors() {
+    Map<PlanSite, SiteFacts>? glass;
     for (final site in _sites) {
       site.settleFloor(site.ask.hidden ? -1 : floorOf(site));
       if (site.countSitesUnderFloor(_sites)) _sitesChanged = true;
+      final pointwise = site.ask.pointwise && !site.ask.hidden;
+      final copyFloor = pointwise
+          ? copyFloorOf(
+              site,
+              glass ??= {for (final node in _siteNodes) node.site: node.facts},
+            )
+          : site.order - 1;
+      final node = pointwise && copyFloor >= 0 ? _flat[copyFloor] : null;
+      if (site.settleCopyFloor(copyFloor, node)) _sitesChanged = true;
     }
+  }
+
+  /// The order of the last thing a copy for [site] replays: a leaf that
+  /// meets what it reads, content that may reach it, or glass. Nothing from
+  /// there to the site reaches what it reads, so a site that reads only the
+  /// pixel it draws ([SiteAsk.pointwise]) reads the same copy taken there,
+  /// and rows of a list that move with it leave that copy as it was.
+  ///
+  /// Glass ends it where a read for [site] holds that glass, what the two
+  /// paint meeting ([SiteFacts.drawnInClip]): what a slot shows has no
+  /// bounds here, and a copy draws no other glass. [glass] holds the facts
+  /// of the sites a slot shows. Rects that only touch, but for rounding, do
+  /// not meet: a row's bounds end where the next row's begin.
+  int copyFloorOf(SiteFacts site, Map<PlanSite, SiteFacts> glass) {
+    final reads = site.ask.reads.deflate(precisionErrorTolerance);
+    var i = site.order - 1;
+    while (i >= 0) {
+      final node = _flat[i];
+      final parent = node.parent;
+      if (parent != null &&
+          parent.end <= site.order &&
+          !parent.holdsComposed &&
+          !meets(parent.bounds, reads)) {
+        i = parent.order - 1;
+        continue;
+      }
+      switch (node) {
+        case PictureNode(:final screen):
+          if (meets(screen, reads)) return i;
+        case final VolatileZone zone:
+          if (zone.reaches(this, reads)) return i;
+        case OutputNode(site: final shown?):
+          if (glass[shown] case final facts?
+              when !meets(facts.drawnInClip, site.drawnInClip)) {
+            break;
+          }
+          return i;
+        case SiteNode(:final facts):
+          if (meets(facts.ask.drawn, reads)) return i;
+        case OpenNode() || OutputNode():
+          break;
+      }
+      i--;
+    }
+    return -1;
   }
 
   /// The order of the last thing painted under [site]'s body: a leaf meeting
@@ -366,6 +478,26 @@ final class FormWorld {
 
   /// Bumped when anything above changed.
   int stamp = 1;
+
+  /// The shift from the canvas bounds of a picture painted here to where it
+  /// draws. Flutter records a picture's bounds in its painting context, and a
+  /// layer pushed in its parent's context, a leader or the opacity of
+  /// [PaintingContext.pushOpacity], moves what it holds but not those bounds.
+  Offset canvasShift = Offset.zero;
+
+  /// The canvas bounds the pictures of this painting context share, once a
+  /// picture showed them. A layer pushed in its parent's context shares the
+  /// instance; a context of its own records a new one.
+  Rect? canvas;
+
+  /// Writes [canvas] and [canvasShift]; true when the shift differs.
+  bool placeCanvas(Rect? canvas, Offset shift) {
+    this.canvas = canvas;
+    if (shift == canvasShift) return false;
+    canvasShift = shift;
+    stamp++;
+    return true;
+  }
 
   /// Where [local] lands on the screen.
   Rect reaching(Rect local) {

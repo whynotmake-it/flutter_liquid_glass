@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
 import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
@@ -352,5 +353,25 @@ void main() {
     expect(a, b);
     expect(a.hashCode, b.hashCode);
     expect(a, isNot(c));
+  });
+
+  test("an underlay's effects compare and print by every field", () {
+    LiquidGlassUnderlayEffects make({
+      double x = 4,
+      double radius = 6,
+      int alpha = 128,
+      double sigma = 3,
+    }) => LiquidGlassUnderlayEffects(
+      transform: Matrix4.translationValues(n(x), 0, 0),
+      clip: RRect.fromLTRBR(0, 0, 40, 20, Radius.circular(n(radius))),
+      alpha: int.parse('$alpha'),
+      blurSigma: n(sigma),
+    );
+    expectValue(make, [
+      make(x: 5),
+      make(radius: 7),
+      make(alpha: 64),
+      make(sigma: 4),
+    ]);
   });
 }

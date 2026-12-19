@@ -18,46 +18,34 @@ import 'shared.dart';
 
 const _key = ValueKey('screen');
 
-Widget _scene({double shift = 0, double opacity = 1}) => Directionality(
+Widget _scene({
+  double shift = 0,
+  double opacity = 1,
+  double scale = 1,
+}) => Directionality(
   textDirection: TextDirection.ltr,
   child: RepaintBoundary(
     key: _key,
     child: Stack(
       children: [
         Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: const [
-                  Color(0xFF1E3A8A),
-                  Color(0xFFF59E0B),
-                  Color(0xFF10B981),
-                ],
-                begin: Alignment(-1 + shift, -1),
-                end: Alignment.bottomRight,
-                tileMode: TileMode.mirror,
-              ),
-            ),
-            child: const Center(
-              child: Text(
-                'Page under the glass',
-                style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 22),
-              ),
-            ),
-          ),
+          child: underlayPage(shift: shift),
         ),
         Positioned.fromRect(
           rect: const Rect.fromLTWH(40, 70, 180, 60),
-          child: Opacity(
-            opacity: opacity,
-            child: RawGlassLayer(
-              fake: true,
-              settings: const GlassOptics.ios27Regular().copyWith(
-                blur: 6,
-              ),
-              child: const RawGlass(
-                shape: LiquidRoundedSuperellipse(radius: 30),
-                child: SizedBox.expand(),
+          child: Transform.scale(
+            scale: scale,
+            child: Opacity(
+              opacity: opacity,
+              child: RawGlassLayer(
+                fake: true,
+                settings: const GlassOptics.ios27Regular().copyWith(
+                  blur: 6,
+                ),
+                child: const RawGlass(
+                  shape: LiquidRoundedSuperellipse(radius: 30),
+                  child: SizedBox.expand(),
+                ),
               ),
             ),
           ),
@@ -77,9 +65,7 @@ void main() {
     'grouped fake glass over a copy draws what reading the '
     'backdrop draws',
     (tester) async {
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 200));
       await tester.runAsync(precacheLiquidGlass);
 
       // flutter_tester renders only a process's first backdrop filter
@@ -124,45 +110,60 @@ void main() {
     );
   });
 
-  testWidgets(
-    'frosted fake glass over a quarter-size copy stays near what reading '
-    'the backdrop draws',
-    (tester) async {
-      const dpr = 2.625;
-      tester.view.physicalSize = const Size(260 * dpr, 200 * dpr);
-      tester.view.devicePixelRatio = dpr;
-      addTearDown(tester.view.reset);
-      await tester.runAsync(precacheLiquidGlass);
-
-      debugLiquidGlassReadsCopies = false;
-      await tester.pumpWidget(_scene());
-      await tester.pump();
-      final reading = await boundaryPixels(
-        tester,
-        find.byKey(_key),
-        pixelRatio: dpr,
-      );
-
+  // A sheet at its middle detent stands a few percent smaller than its
+  // layout, its glass with it.
+  for (final scale in [0.964, 1.02]) {
+    testWidgets('fake glass scaled by $scale draws over a copy', (
+      tester,
+    ) async {
       debugLiquidGlassReadsCopies = true;
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(_scene(shift: 0.3));
-      await tester.pumpWidget(_scene());
+      await tester.runAsync(precacheLiquidGlass);
+      await tester.pumpWidget(_scene(shift: 0.3, scale: scale));
+      await tester.pumpWidget(_scene(scale: scale));
       expect(_glass(tester).debugDrewOverCopy, isTrue);
-      final copied = await boundaryPixels(
-        tester,
-        find.byKey(_key),
-        pixelRatio: dpr,
-      );
-      expect(
-        largestDifference(reading, copied),
-        lessThanOrEqualTo(28),
-        reason:
-            'NEAR: the shader frost (PlanPolicy.shaderFrost) of regular '
-            "glass, inside it over the test font's white blocks, the "
-            'hardest edges a frost meets.',
-      );
-    },
-    skip: skipProperGlassTests,
-    tags: 'macos_pixels',
-  );
+    }, skip: skipProperGlassTests);
+  }
+
+  for (final scale in [1.0, 0.964, 1.02]) {
+    testWidgets(
+      'frosted fake glass scaled by $scale over a quarter-size copy stays near '
+      'what reading the backdrop draws',
+      (tester) async {
+        const dpr = 2.625;
+        useView(tester, const Size(260 * dpr, 200 * dpr), pixelRatio: dpr);
+        await tester.runAsync(precacheLiquidGlass);
+
+        debugLiquidGlassReadsCopies = false;
+        await tester.pumpWidget(_scene(scale: scale));
+        await tester.pump();
+        final reading = await boundaryPixels(
+          tester,
+          find.byKey(_key),
+          pixelRatio: dpr,
+        );
+
+        debugLiquidGlassReadsCopies = true;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(_scene(shift: 0.3, scale: scale));
+        await tester.pumpWidget(_scene(scale: scale));
+        expect(_glass(tester).debugDrewOverCopy, isTrue);
+        final copied = await boundaryPixels(
+          tester,
+          find.byKey(_key),
+          pixelRatio: dpr,
+        );
+        expect(
+          largestDifference(reading, copied),
+          lessThanOrEqualTo(scale < 1 ? 30 : 28),
+          reason:
+              'NEAR: the shader frost (PlanPolicy.shaderFrost) of regular '
+              "glass, inside it over the test font's white blocks, the "
+              'hardest edges a frost meets; scaled down it is narrower, and '
+              'meets them a level or two harder.',
+        );
+      },
+      skip: skipProperGlassTests,
+      tags: 'macos_pixels',
+    );
+  }
 }

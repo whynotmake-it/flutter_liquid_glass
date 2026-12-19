@@ -2,11 +2,11 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
-import 'package:liquid_glass_renderer/src/painting/rect_scaling.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/impeller.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 import 'package:meta/meta.dart';
 
@@ -64,16 +64,17 @@ double _frostResidual(double sigma, {required int share}) {
 
 /// What glass blurs the copy it reads by, in logical pixels: the least and
 /// the most sigma of its blur inside the glass, and the sigma of the wide
-/// blur it mixes in, its fill (0 for none). The read lays out the levels
-/// they take beside its copy ([LevelStrip]).
+/// blur it mixes in, its fill (0 for none), and of a scroll edge's fill. The
+/// read lays out the levels they take beside its copy ([LevelStrip]).
 @immutable
 final class CopyLevels {
-  /// Levels for a blur from [least] to [most] and a fill of [fill], read
-  /// [margin] past the glass.
+  /// Levels for a blur from [least] to [most], a fill of [fill] and a scroll
+  /// edge's fill of [bandFill], read [margin] past the glass.
   const CopyLevels({
     this.least = 0,
     this.most = 0,
     this.fill = 0,
+    this.bandFill = 0,
     this.margin,
   });
 
@@ -85,6 +86,11 @@ final class CopyLevels {
 
   /// The sigma of the fill, 0 for none.
   final double fill;
+
+  /// The sigma of the fill a scroll edge mixes into its frost, 0 for none:
+  /// a level of its own, as glass that draws the band beside it fills by
+  /// another sigma.
+  final double bandFill;
 
   /// How far past the glass the copy holds what lies under it, in logical
   /// pixels, or null for as far as the blur reaches; the blur reads the
@@ -105,14 +111,33 @@ final class CopyLevels {
   /// Whether the glass mixes a fill in.
   bool get fills => fill > 0;
 
+  /// The levels that serve both these and [other]: from the lesser least
+  /// blur of the two that blur to the greater most, this fill, the scroll
+  /// edge's fill of either, and the farther margin.
+  CopyLevels joining(CopyLevels other) => CopyLevels(
+    least: !blurs
+        ? other.least
+        : !other.blurs
+        ? least
+        : min(least, other.least),
+    most: max(most, other.most),
+    fill: fill,
+    bandFill: max(bandFill, other.bandFill),
+    margin: switch ((margin, other.margin)) {
+      (final a?, final b?) => max(a, b),
+      _ => null,
+    },
+  );
+
   /// These levels for glass that adds [frost] to its blur ([blurAdding]);
-  /// its fill and margin stay.
+  /// its fills and margin stay.
   CopyLevels adding(double frost) => frost <= 0
       ? this
       : CopyLevels(
           least: blurAdding(least, frost),
           most: blurAdding(most, frost),
           fill: fill,
+          bandFill: bandFill,
           margin: margin,
         );
 
@@ -122,10 +147,11 @@ final class CopyLevels {
       other.least == least &&
       other.most == most &&
       other.fill == fill &&
+      other.bandFill == bandFill &&
       other.margin == margin;
 
   @override
-  int get hashCode => Object.hash(least, most, fill, margin);
+  int get hashCode => Object.hash(least, most, fill, bandFill, margin);
 }
 
 /// [sigma] with [frost] added, as Gaussians add: what glass blurring by
@@ -134,9 +160,9 @@ double blurAdding(double sigma, double frost) =>
     sqrt(sigma * sigma + frost * frost);
 
 /// What a site needs of a copy of its backdrop: how many device pixels along
-/// each side one pixel of the copy may stand for, and whether a scroll edge's
-/// shader frosts it ([FrostNeed]), glass blurs it from levels it carries
-/// ([LevelNeed]), or it is read as it is ([PlainNeed]).
+/// each side one pixel of the copy may stand for, and whether a frost's
+/// shader frosts it ([FrostNeed]), glass or a scroll edge blurs it from
+/// levels it carries ([LevelNeed]), or it is read as it is ([PlainNeed]).
 ///
 /// A site states the most a copy may be reduced for it; the read joining
 /// sites takes the least of their shares, and its [ReadLayout] decides the
@@ -203,7 +229,7 @@ sealed class CopyNeed {
     return LevelNeed(levels, share: share);
   }
 
-  /// The need of a scroll edge or fake glass whose frost shader frosts an
+  /// The need of a frost filter or fake glass whose frost shader frosts an
   /// unblurred copy by [sigma] logical pixels, to at most [maxShare], or to
   /// at most [fitShare] where the frost is too wide for the shader at
   /// [maxShare], or null where it is too wide at [fitShare] too. A copy whose
@@ -227,8 +253,8 @@ sealed class CopyNeed {
   /// Device pixels along each side one pixel of the copy may stand for.
   final int share;
 
-  /// The frost a scroll edge's shader draws over the copy, in logical
-  /// pixels; none but for a [FrostNeed].
+  /// The frost a frost's shader draws over the copy, in logical pixels;
+  /// none but for a [FrostNeed].
   double get shaderFrost => 0;
 
   /// Whether a frost shader draws over the copy ([shaderFrost]), where
@@ -239,7 +265,8 @@ sealed class CopyNeed {
   CopyLevels? get levels => null;
 
   /// The least blur, in logical pixels, a shader draws over all of the
-  /// copy it shows: a scroll edge's frost, or the least blur of glass.
+  /// copy it shows: a frost filter's frost, or the least blur of glass or
+  /// of a scroll edge.
   double get leastBlur;
 
   /// The logical pixels a shader frosting or blurring the copy reads around a
@@ -298,7 +325,7 @@ final class LevelNeed extends CopyNeed {
   int get hashCode => Object.hash(LevelNeed, share, levels);
 }
 
-/// A copy a scroll edge's or fake glass's shader frosts by [shaderFrost].
+/// A copy fake glass's or a frost filter's shader frosts by [shaderFrost].
 final class FrostNeed extends CopyNeed {
   /// A copy frosted by [shaderFrost] logical pixels, of [share] device
   /// pixels a pixel.
@@ -321,18 +348,6 @@ final class FrostNeed extends CopyNeed {
           share) /
       devicePixelRatio;
 
-  /// Whether a shader's written-out taps stay smooth drawing a band with this
-  /// need for glass with [glass]'s over one copy, on a screen of
-  /// [devicePixelRatio].
-  bool bandFits(CopyNeed glass, {required double devicePixelRatio}) {
-    final share = min(this.share, glass.share);
-    final residual = _frostResidual(
-      shaderFrost * devicePixelRatio,
-      share: share,
-    );
-    return residual / share <= frostEightMost;
-  }
-
   @override
   bool operator ==(Object other) =>
       other is FrostNeed &&
@@ -344,14 +359,17 @@ final class FrostNeed extends CopyNeed {
 }
 
 /// The frost, in logical pixels, a read's copy holds, frosted once at its own
-/// pixels so the scroll edge or fake glass over it takes one read per
+/// pixels so the frost filter or fake glass over it takes one read per
 /// fragment in place of its taps, or 0 where the shader frosts it.
 ///
 /// Only a copy that every reader frosts by at least [shaderFrost] holds it, at
-/// fewer pixels than the screen's: at the screen's pixels, or holding glass,
-/// which lies at them, the frost costs more than the taps it saves. Glass
-/// blurs from the levels beside its copy, which stays unfrosted, as does the
-/// copy of a band that glass draws.
+/// fewer pixels than the screen's: at the screen's pixels the frost costs
+/// more than the taps it saves. A coarser copy holds it whether or not it
+/// holds glass: left to the shader's sparse taps, a frost of 8 over glass in
+/// a copy of 8 x 8 pixels drew the copy's pixels as blocks, and an image of
+/// the copy and the copy in the frame stood 57 levels apart, now 27
+/// (read_source_fuzz.txt, seed 7). Glass blurs from the levels beside its
+/// copy, which stays unfrosted, as does the copy of a band that glass draws.
 ///
 /// Where the frost's program is not loaded yet the copy is drawn unfrosted
 /// and the shader frosts it.
@@ -359,11 +377,8 @@ final class FrostNeed extends CopyNeed {
 /// NEAR: the frost drawn into the copy weighs every pixel of the copy it
 /// reaches (_latticeTaps in copy_frost.dart), where the shader's own taps
 /// are sparse.
-double _bakedFrost({
-  required int share,
-  required bool nestsGlass,
-  required double shaderFrost,
-}) => share < 2 || nestsGlass ? 0 : shaderFrost;
+double _bakedFrost({required int share, required double shaderFrost}) =>
+    share < 2 ? 0 : shaderFrost;
 
 // The pairs along an axis a frost over every pixel of a copy reads, fewest
 // first.
@@ -423,10 +438,10 @@ double copyPixelBox(int share) => share > 1 ? copyPixelBoxVariance : 0;
 
 /// The variance, in a copy's pixels squared, a bilinear read of blur level
 /// [k] of a copy at [share] holds: the box a copy pixel averages
-/// ([copyPixelBox]), the tent the level averages its cells by and the tent
-/// of the read, each as wide as two of its cells, 4^k / 3 together; level 0
-/// is the copy itself. A level past [coarseSourceLevel] averages that level,
-/// so it carries [levelSourceTent] too.
+/// ([copyPixelBox]), the tent the level averages its cells by, reaching
+/// [levelReach] of them, and the tent of the read, 4^k / [levelSpanScale]
+/// together; level 0 is the copy itself. A level past [coarseSourceLevel]
+/// averages that level, so it carries [levelSourceTent] too.
 double levelVariance(int k, {required int share}) {
   final box = copyPixelBox(share);
   if (k == 0) return box + bilinearTapVariance;
@@ -447,58 +462,124 @@ int levelBelow(double variance, {required int share}) {
 
 const int _sourceCell = 1 << coarseSourceLevel;
 
-/// Where the levels of a copy lie: one row of cells under the copy in its
+// The cells a fill's window takes past those its reads weigh along each
+// side: a read's place among the cells, worked out in the shader's floats,
+// may round across a cell's middle.
+const int _fillCellSlack = 1;
+
+/// A rect of a fill level's cells (`LevelStrip.fillCellsReading`): the first
+/// and the last column and row, counted from its first cell, its ring at -1
+/// and at one past its last cell.
+typedef FillCells = ({int left, int top, int right, int bottom});
+
+/// The cells of a copy's fill levels its levels pass draws
+/// (`CopyLevelPasses.of`): of the fill level, then of a scroll edge's; null
+/// for all of them.
+typedef FillDraws = ({FillCells? fill, FillCells? bandFill});
+
+/// Every cell of a copy's fill levels.
+const FillDraws allFillCells = (fill: null, bandFill: null);
+
+/// The side of a copy its [LevelStrip] lies at.
+enum StripSide {
+  /// Under the copy, from its left edge.
+  below,
+
+  /// Over the copy, from its left edge.
+  above,
+
+  /// Right of the copy, from its top edge.
+  right,
+
+  /// Left of the copy, from its top edge.
+  left,
+}
+
+/// Where the levels of a copy lie: one row of cells beside the copy in its
 /// texture, which copy_levels.frag writes and the final shader reads
 /// (copy_levels.glsl).
 ///
-/// Blur level k averages 2^k x 2^k of the copy's pixels by a tent twice that
-/// wide, and the fill level a cell of its own stride the same way, each on a
-/// grid anchored at the screen: a copy that moves with its glass averages
-/// the same pixels into a cell, and its blur stays put. Cells counted from
-/// the copy's corner part the page another way at each step of the copy,
-/// and the glass flickers in patches as it moves. The levels up to
-/// [coarseSourceLevel] average the copy, the coarser ones and the fill level
-/// average that one, so the levels take two passes at most. A level's cells
-/// over the copy number one more along each side than the copy spans, as
-/// the screen's grid falls anywhere.
+/// Blur level k averages 2^k x 2^k of the copy's pixels, and the fill level
+/// a cell of its own stride, each by a tent reaching [levelReach] of its
+/// strides either side, on a grid anchored at the screen: a copy that moves
+/// with its glass averages the same pixels into a cell, and its blur stays
+/// put. Cells counted from the copy's corner part the page another way at
+/// each step of the copy, and the glass flickers in patches as it moves.
+/// The levels up to [coarseSourceLevel] average the copy, the coarser ones
+/// and the fill levels average that one, so the levels take two passes at
+/// most. A level's cells over the copy number one more along each side than
+/// the copy spans, as the screen's grid falls anywhere.
 ///
-/// The row holds the fill level first, then the blur levels from the finest
-/// ([first]) to the coarsest ([last]), each inside a ring of [levelRing]
-/// texels that repeats its edge.
+/// The row holds the fill level first, then a scroll edge's fill level, then
+/// the blur levels from the finest ([first]) to the coarsest ([last]), each
+/// inside a ring of [levelRing] texels that repeats its edge, then the rows
+/// of the fill levels read as rows ([fillRows]).
 @immutable
 final class LevelStrip {
   /// The strip of a copy of [copy] pixels, its top left at [grid] on the
   /// screen's grid of its pixels, each pixel [share] device pixels along each
   /// side on a screen of [devicePixelRatio], for glass blurring it from
-  /// [levels].
+  /// [levels], or for a scroll edge's band that reads [band] of it, at
+  /// [side] of the copy.
   factory LevelStrip(
     CopyLevels levels, {
     required double devicePixelRatio,
     required int share,
     required Size copy,
     required Offset grid,
+    Rect? band,
+    StripSide side = StripSide.below,
   }) {
-    final (:first, :last, :blurs, :fillStride) = _choose(
+    final pixels = devicePixelRatio / share;
+    final (:first, :last, :blurs) = _choose(
       levels,
-      pixels: devicePixelRatio / share,
+      pixels: pixels,
       share: share,
+    );
+    final source = blurs ? levelSourceTent : unreadSourceTent;
+    final fillStride = _fillStride(
+      levels.fill * pixels,
+      share: share,
+      source: source,
+    );
+    final bandFillStride = _fillStride(
+      levels.bandFill * pixels,
+      share: share,
+      source: source,
     );
     final cell = 1 << last;
     final width = (copy.width / cell).ceil() * cell;
+    int cells(int stride) => stride > 0 ? (width / stride).ceil() + 1 : 0;
+    final whole = Offset.zero & copy;
+    final within = switch (band?.intersect(whole)) {
+      final band? => Rect.fromLTRB(
+        band.left.ceilToDouble(),
+        band.top.ceilToDouble(),
+        band.right.floorToDouble(),
+        band.bottom.floorToDouble(),
+      ),
+      null => null,
+    };
     return LevelStrip._(
       first: first,
       last: last,
       blurs: blurs,
       fillStride: fillStride,
+      bandFillStride: bandFillStride,
       width: width,
       height: (copy.height / cell).ceil() * cell,
-      fillCells: fillStride > 0 ? (width / fillStride).ceil() + 1 : 0,
+      fillCells: cells(fillStride),
+      bandFillCells: cells(bandFillStride),
       copy: copy,
       grid: grid,
-      covers: switch (levels.margin) {
-        final margin? => margin < levels.reach,
-        null => false,
-      },
+      band: within == null || within == whole ? null : within,
+      covers:
+          bandFillStride > 0 ||
+          switch (levels.margin) {
+            final margin? => margin < levels.reach,
+            null => false,
+          },
+      side: side,
     );
   }
 
@@ -507,31 +588,33 @@ final class LevelStrip {
     required this.last,
     required this.blurs,
     required this.fillStride,
+    required this.bandFillStride,
     required this.width,
     required this.height,
     required this.fillCells,
+    required this.bandFillCells,
     required this.copy,
     required this.grid,
+    required this.band,
     required this.covers,
+    required this.side,
   });
 
   // The levels a copy at [share] carries for glass blurring it from
   // [levels] at [pixels] copy pixels a logical pixel: the blur levels from
-  // first to last, which take in the level the others average, whether the
-  // glass reads them, and the fill level's stride, 0 for none.
+  // first to last, which take in the level the others average, and whether
+  // the glass reads them.
   //
   // The glass reads the two levels whose blur brackets its own, so the least
   // blur picks the finest and the most the coarsest; level 0 is the copy
   // itself.
-  static ({int first, int last, bool blurs, int fillStride}) _choose(
+  static ({int first, int last, bool blurs}) _choose(
     CopyLevels levels, {
     required double pixels,
     required int share,
   }) {
-    final box = copyPixelBox(share);
     final least = levels.least * pixels;
     final most = levels.most * pixels;
-    final fill = levels.fill * pixels;
     final blurs = most > 0;
     final finest = blurs
         ? min(max(1, levelBelow(least * least, share: share)), levelMostDeep)
@@ -542,21 +625,33 @@ final class LevelStrip {
             levelMostDeep,
           )
         : coarseSourceLevel;
-    final across = sqrt(
-      max(levelSpanScale * (fill * fill - box - levelSourceTent), 0),
-    );
     return (
       first: min(finest, coarseSourceLevel),
       last: max(coarsest, coarseSourceLevel),
       blurs: blurs,
-      fillStride: fill > 0
-          ? _sourceCell *
-                (across / _sourceCell).round().clamp(
-                  1,
-                  levelMostPairs - 1,
-                )
-          : 0,
     );
+  }
+
+  // The stride, in copy pixels, of a fill level that blurs a copy at
+  // [share] by [sigma] copy pixels, 0 for none: whole cells of
+  // [coarseSourceLevel], which it averages, its tent of variance [source].
+  static int _fillStride(
+    double sigma, {
+    required int share,
+    required double source,
+  }) {
+    if (sigma <= 0) return 0;
+    final across = sqrt(
+      max(
+        levelSpanScale * (sigma * sigma - copyPixelBox(share) - source),
+        0,
+      ),
+    );
+    return _sourceCell *
+        (across / _sourceCell).round().clamp(
+          1,
+          (levelMostPairs - 1) ~/ levelReach,
+        );
   }
 
   /// The finest blur level the strip holds.
@@ -569,9 +664,17 @@ final class LevelStrip {
   /// strip only for the fill level to average.
   final bool blurs;
 
+  /// How many of their strides the tents of the blur levels reach:
+  /// [levelReach] where the glass reads them, [unreadLevelReach] where
+  /// level 2 lies in the strip only for the fill levels.
+  int get reach => blurs ? levelReach : unreadLevelReach;
+
   /// The fill level's stride in copy pixels, 0 for none: whole cells of
   /// [coarseSourceLevel], which it averages.
   final int fillStride;
+
+  /// The stride of a scroll edge's fill level, as [fillStride].
+  final int bandFillStride;
 
   /// The copy's width rounded up to whole cells of [last].
   final int width;
@@ -582,19 +685,35 @@ final class LevelStrip {
   /// The fill level's cells across, its ring aside.
   final int fillCells;
 
+  /// The scroll edge's fill level's cells across, its ring aside.
+  final int bandFillCells;
+
   /// The copy's size in its pixels.
   final Size copy;
 
   /// Where the copy's top left lies on the screen's grid of its pixels.
   final Offset grid;
 
-  /// Whether the coarser levels and the fill level weigh each pixel by how
+  /// The part of the copy, in its pixels from its top left, the levels
+  /// average: a scroll edge's band, as iOS 27's blur and fill read nothing
+  /// past the band, where the copy holds more of the screen (glass over the
+  /// band that shares it reads past the band, from the copy itself); null
+  /// for all the copy holds. Its whole pixels: a pixel the band's edge
+  /// splits holds what lies past it too.
+  final Rect? band;
+
+  /// Whether the coarser levels and the fill levels weigh each pixel by how
   /// much of it lies inside the copy (copy_levels_cover.frag): where the
   /// copy holds less than the blur reaches ([CopyLevels.margin]), its edge
-  /// cuts cells glass reads, which would step as the glass moves. Elsewhere
-  /// they weigh the edge's pixels again for what lies past it, which costs a
-  /// tab bar drag 2.7 % less GPU time on the Pixel 6a.
+  /// cuts cells glass reads, which would step as the glass moves, and where
+  /// a scroll edge fills, whose fill reads nothing past its copy, as iOS 27's
+  /// reads nothing past the band. Elsewhere they weigh the edge's pixels
+  /// again for what lies past it, which costs a tab bar drag 2.7 % less GPU
+  /// time on the Pixel 6a.
   final bool covers;
+
+  /// The side of the copy the strip lies at.
+  final StripSide side;
 
   /// This strip of a copy whose top left lies at [grid] on the screen's grid.
   LevelStrip withGrid(Offset grid) => grid == this.grid
@@ -604,30 +723,89 @@ final class LevelStrip {
           last: last,
           blurs: blurs,
           fillStride: fillStride,
+          bandFillStride: bandFillStride,
           width: width,
           height: height,
           fillCells: fillCells,
+          bandFillCells: bandFillCells,
           copy: copy,
           grid: grid,
+          band: band,
           covers: covers,
+          side: side,
         );
 
   /// The columns the fill level takes, its ring included.
   int get fillColumns => fillStride > 0 ? fillCells + 2 * levelRing : 0;
 
+  /// The columns the scroll edge's fill level takes, its ring included.
+  int get bandFillColumns =>
+      bandFillStride > 0 ? bandFillCells + 2 * levelRing : 0;
+
+  /// The pairs of [coarseSourceLevel]'s pixels the tent of a fill level of
+  /// [stride] reads for each of its cells, as copy_levels.frag's second
+  /// pass reads them: its middles fall on the level's pixels or between
+  /// them, so a side holds as many pairs as the tent reaches pixels.
+  static int pairsOf(int stride) {
+    final side = levelReach * stride ~/ _sourceCell;
+    return side * side;
+  }
+
+  /// Whether the fill level is read as rows: a pass between the two writes,
+  /// for each of its cell columns and each row of [coarseSourceLevel], that
+  /// row's average under the tent across, and the second pass averages them
+  /// down the column ([PlanPolicy.fillRowPairs]). The same sum, regrouped.
+  ///
+  /// NEAR: the rows are held in the layer's format, 8 bits a channel, so a
+  /// fill cell may round half a level more. On the host, over noise of 3 x 3
+  /// pixel blocks, a fill cell read as rows lies at most 1 level from the
+  /// cell read whole; over text and colored rows, a scroll edge and the
+  /// glass over it at most 1.
+  bool get fillRows => _readsAsRows(fillStride);
+
+  /// Whether the scroll edge's fill level is read as rows, as [fillRows].
+  bool get bandFillRows => _readsAsRows(bandFillStride);
+
+  static bool _readsAsRows(int stride) =>
+      stride > 0 && pairsOf(stride) >= PlanPolicy.fillRowPairs;
+
+  /// The columns the fill level's rows take, its ring included: none where
+  /// it is read whole.
+  int get fillRowColumns => fillRows ? fillColumns : 0;
+
+  /// The columns the scroll edge's fill level's rows take, as
+  /// [fillRowColumns].
+  int get bandFillRowColumns => bandFillRows ? bandFillColumns : 0;
+
+  /// The column, from the strip's left, the fill levels' rows start at, ring
+  /// included: past the coarsest level. Their rows lie on
+  /// [coarseSourceLevel]'s, ring included.
+  int get rowsAt => columnOf(last + 1) - levelRing;
+
   /// The column, from the strip's left, the cells of blur level [k] start
-  /// at, past its ring: the fill level's columns, then each finer level's
+  /// at, past its ring: the fill levels' columns, then each finer level's
   /// cells inside their ring.
   int columnOf(int k) =>
       fillColumns +
+      bandFillColumns +
       (width >> (first - 1)) -
       (width >> (k - 1)) +
       (1 + 2 * levelRing) * (k - first) +
       levelRing;
 
-  /// The row, from the copy's top, the strip starts at: right under the
-  /// copy.
-  double get top => copy.height;
+  /// The row, from the copy's top, the strip starts at.
+  double get top => switch (side) {
+    StripSide.below => copy.height,
+    StripSide.above => -rows.toDouble(),
+    StripSide.right || StripSide.left => 0,
+  };
+
+  /// The column, from the copy's left, the strip starts at.
+  double get left => switch (side) {
+    StripSide.right => copy.width,
+    StripSide.left => -columns.toDouble(),
+    StripSide.below || StripSide.above => 0,
+  };
 
   /// The row, from the copy's top, every level's cells start at, past their
   /// ring.
@@ -635,30 +813,101 @@ final class LevelStrip {
 
   /// Where the fill level's cells start, from the copy's top left, past
   /// their ring: the fill level comes first in the row.
-  Offset get fillCellsAt => Offset(levelRing.toDouble(), cellsTop);
+  Offset get fillCellsAt => Offset(left + levelRing, cellsTop);
+
+  /// Where the scroll edge's fill level's cells start, as [fillCellsAt]:
+  /// right after the fill level.
+  Offset get bandFillCellsAt =>
+      Offset(left + fillColumns + levelRing, cellsTop);
+
+  /// The fill level's cells along each side, its ring aside; with [band], the
+  /// scroll edge's fill level's.
+  (int, int) fillCellsOf({bool band = false}) {
+    final stride = band ? bandFillStride : fillStride;
+    if (stride <= 0) return (0, 0);
+    return (band ? bandFillCells : fillCells, (height / stride).ceil() + 1);
+  }
+
+  /// The cells of the fill level, with [band] the scroll edge's, that reads
+  /// of the copy inside [reads], in its pixels from its top left, take; null
+  /// for all of them, as where [reads] holds none of the copy.
+  ///
+  /// A read of the copy at a pixel p lies at q = (p + grid) / stride -
+  /// floor(grid / stride) among the cells and weighs the cells at
+  /// floor(q - 0.5) and the one after: those of [reads]' corners, and one
+  /// more along each side than they reach for the reads' rounding. Cells
+  /// that reach a first or last cell take the ring past it too.
+  FillCells? fillCellsReading(Rect reads, {bool band = false}) {
+    final stride = band ? bandFillStride : fillStride;
+    final within = reads.intersect(Offset.zero & copy);
+    if (stride <= 0 || within.isEmpty) return null;
+    final (across, down) = fillCellsOf(band: band);
+    (int, int) span(double from, double to, double grid, int cells) {
+      final zero = (grid / stride).floor();
+      int cell(double at) => ((at + grid) / stride - zero - 0.5).floor();
+      final first = cell(from) - _fillCellSlack;
+      final last = cell(to) + 1 + _fillCellSlack;
+      return (
+        first <= 0 ? -levelRing : first,
+        last >= cells - 1 ? cells - 1 + levelRing : last,
+      );
+    }
+
+    final (left, right) = span(within.left, within.right, grid.dx, across);
+    final (top, bottom) = span(within.top, within.bottom, grid.dy, down);
+    final all =
+        left == -levelRing &&
+        top == -levelRing &&
+        right == across - 1 + levelRing &&
+        bottom == down - 1 + levelRing;
+    return all ? null : (left: left, top: top, right: right, bottom: bottom);
+  }
 
   /// The cells of blur level [k] along each side, their ring aside.
   Size cellsOf(int k) =>
       Size(((width >> k) + 1).toDouble(), ((height >> k) + 1).toDouble());
 
   /// The strip's width in pixels.
-  int get across => columnOf(last + 1) - levelRing;
+  int get across => rowsAt + fillRowColumns + bandFillRowColumns;
 
   /// The strip's height in pixels: the finest level's cells and its ring.
   int get down => (height >> first) + 1 + 2 * levelRing;
 
-  /// The rows a layer keeps under the copy for the strip.
-  int get rows => down + ImpellerLayers.spareRows;
+  /// The rows a layer keeps beside the copy for the strip.
+  int get rows => down + ImpellerLayers.spare;
 
-  /// The size of what the copy and its strip take from the copy's top left.
-  Size get size => Size(
-    max(copy.width, across.toDouble()),
-    copy.height + rows,
-  );
+  /// The columns a layer keeps beside the copy for the strip.
+  int get columns => across + ImpellerLayers.spare;
+
+  /// The size of what the copy and its strip take from the copy's top left:
+  /// the copy alone, where the strip lies over it or left of it.
+  Size get size => switch (side) {
+    StripSide.below => Size(
+      max(copy.width, across.toDouble()),
+      copy.height + rows,
+    ),
+    StripSide.above => Size(max(copy.width, across.toDouble()), copy.height),
+    StripSide.right => Size(
+      copy.width + columns,
+      max(copy.height, rows.toDouble()),
+    ),
+    StripSide.left => Size(copy.width, max(copy.height, rows.toDouble())),
+  };
 
   /// The passes that draw the levels: one for the levels up to
-  /// [coarseSourceLevel], and one for the coarser ones and the fill level.
-  int get passes => last > coarseSourceLevel || fillStride > 0 ? 2 : 1;
+  /// [coarseSourceLevel], one for the coarser ones and the fill levels, and
+  /// one between for the rows of the fill levels read as rows.
+  int get passes => fillRows || bandFillRows
+      ? 3
+      : last > coarseSourceLevel || fillStride > 0 || bandFillStride > 0
+      ? 2
+      : 1;
+
+  /// The [passes] an image of the copy spares as the image rent weighs them
+  /// (`PlanPolicy.imageRent`): all but the one that writes the rows, which
+  /// with the second pass it lightens costs less than the second pass that
+  /// read the fill whole.
+  int get sparedPasses => fillRows || bandFillRows ? passes - 1 : passes;
 
   @override
   bool operator ==(Object other) =>
@@ -667,11 +916,14 @@ final class LevelStrip {
       other.last == last &&
       other.blurs == blurs &&
       other.fillStride == fillStride &&
+      other.bandFillStride == bandFillStride &&
       other.width == width &&
       other.height == height &&
       other.copy == copy &&
       other.grid == grid &&
-      other.covers == covers;
+      other.band == band &&
+      other.covers == covers &&
+      other.side == side;
 
   @override
   int get hashCode => Object.hash(
@@ -679,11 +931,14 @@ final class LevelStrip {
     last,
     blurs,
     fillStride,
+    bandFillStride,
     width,
     height,
     copy,
     grid,
+    band,
     covers,
+    side,
   );
 }
 
@@ -698,14 +953,19 @@ final class ReadLayout {
     required this.copyBox,
     required this.layer,
     required this.clip,
+    required this.bound,
     required this.bakedFrost,
     required this.frostLeftOut,
     required this.filter,
     required this.levels,
+    required this.levelSide,
+    required this.band,
     required this.imageGrid,
     required this.imageFilterBlurs,
+    required this.halvings,
     this.room,
     this.imageBox,
+    this.imageBlursInPlace = false,
   });
 
   /// The layout of a read asking [reads] of a copy of [askedShare] device
@@ -714,10 +974,11 @@ final class ReadLayout {
   ///
   /// A copy that holds glass drawn at the screen's pixels lands on the
   /// screen's own pixels ([atScreen]). [shaderFrost] is the frost, in logical
-  /// pixels, of the scroll edge or fake glass that leads the read, where no
+  /// pixels, of the frost filter or fake glass that leads the read, where no
   /// glass reads its copy. An image of a copy that Impeller blurs
   /// by [imageBlur] logical pixels, null for none, lies on the grid its blur
-  /// samples ([imageGrid]).
+  /// samples ([imageGrid]). A scroll edge's fill reads nothing of the copy
+  /// past [band], its band on the screen, where the read holds one.
   factory ReadLayout.resolve({
     required double devicePixelRatio,
     required int askedShare,
@@ -731,10 +992,16 @@ final class ReadLayout {
     required ImageReadLook? filter,
     required double? imageBlur,
     CopyLevels? levels,
+    Rect? band,
   }) {
     assert(
-      askedShare == 1 || askedShare == 2 || askedShare == 4 || askedShare == 8,
-      'A copy holds one, two, four or eight device pixels along each side.',
+      askedShare == 1 ||
+          askedShare == 2 ||
+          askedShare == 4 ||
+          askedShare == 8 ||
+          askedShare == 16,
+      'A copy holds one, two, four, eight or sixteen device pixels along '
+      'each side.',
     );
     assert(
       frostLeftOut <= 0 || (levels?.blurs ?? true),
@@ -748,79 +1015,128 @@ final class ReadLayout {
         .cover(reads, share: share)
         .intersect(view.cover(screen));
     final cut = clip?.intersect(screen);
+    final bound = cut ?? screen;
     final layer = switch (cut) {
       null => copyBox.outTo(share),
       // A smaller copy lies in its layer's corner, which a layer grown past
       // the clip leaves outside it, and Impeller draws none of the copy there
       // (host test): the layer starts inside the clip. NEAR: glass reads what
       // lies past the clip mirrored at it, as where a clip leaves no room to
-      // grow.
+      // grow, but where Impeller blurs the copy in place, which holds some of
+      // it in the room it leaves in its layer (`CornerPlace.lead`).
       _ when share > 1 => view.cover(
         view.logical(copyBox).intersect(cut),
         share: share,
       ),
       _ => ImpellerLayers.layerIn(copyBox, cut, view),
     };
+    final (withLevels, levelSide) = drawn == null || share > 1
+        ? (layer, StripSide.below)
+        : _withLevels(layer, copyBox, bound, drawn, view);
     return ReadLayout._(
       view: view,
       share: share,
       reads: reads.intersect(screen),
       copyBox: copyBox,
-      layer: drawn == null || share > 1
-          ? layer
-          : _withLevelRows(layer, copyBox, cut, drawn, view),
+      layer: withLevels,
       clip: cut,
-      bakedFrost: _bakedFrost(
-        share: share,
-        nestsGlass: nestsGlass,
-        shaderFrost: shaderFrost,
-      ),
+      bound: bound,
+      bakedFrost: _bakedFrost(share: share, shaderFrost: shaderFrost),
       frostLeftOut: frostLeftOut,
       filter: filter,
       levels: drawn,
+      levelSide: levelSide,
+      band: band,
       imageGrid: share * ImpellerBlur.share(imageSigma),
       imageFilterBlurs:
           imageBlur != null && ImpellerBlur.imageFilterMatches(imageSigma),
+      halvings: nestsGlass ? 0 : _halvingsOf(share),
     );
   }
 
-  // A copy at the screen's pixels fills its layer, which grows down by the
-  // rows its levels lie in ([LevelStrip]), past the screen or the clip where
-  // it must: they are a small part of the layer. Where the layer with them
-  // would not keep its corner ([ImpellerLayers.keepsCorner]), it is cut to
-  // the clip first. NEAR: as where a clip leaves no room to grow, its glass
-  // reads the copy mirrored at the clip.
-  static DeviceBox _withLevelRows(
+  // How many times a copy of [share] device pixels a pixel is halved after
+  // it is drawn at no more than [ImpellerLayers.mostDrawnShare].
+  static int _halvingsOf(int share) {
+    var halvings = 0;
+    while (share >> halvings > ImpellerLayers.mostDrawnShare) {
+      halvings++;
+    }
+    return halvings;
+  }
+
+  // A copy at the screen's pixels fills its layer, which grows by the room
+  // its levels lie in ([LevelStrip]): down, past its [bound], cut to a clip
+  // first where it must, while Impeller still draws it whole. Where it would
+  // not, as near the bottom of a clip, the layer grows to whichever side
+  // takes the fewest pixels, and into the bound, empty, until what lies past
+  // the bound is little enough of it to stay, with all of the copy where it
+  // can. Where the bound leaves no room at any side, it holds none: Impeller
+  // would cut the levels off at the bound, so the copy carries none
+  // ([CornerPlace.levels]), and under a clip it would start the layer's
+  // fragments at the clip's pixel instead of the layer's own, a column aside
+  // (read_source_fuzz_test). NEAR: as where a clip leaves no room to grow,
+  // its glass reads the copy mirrored at the clip.
+  static (DeviceBox, StripSide) _withLevels(
     DeviceBox layer,
     DeviceBox copyBox,
-    Rect? cut,
+    Rect bound,
     CopyLevels levels,
     ViewPixels view,
   ) {
-    DeviceBox grown(DeviceBox from) {
-      final copy = Size(
-        copyBox.right - from.left,
-        copyBox.bottom - from.top,
-      );
-      final rows = LevelStrip(
+    // [from], which holds the copy or the part of it inside the bound, grown
+    // by the strip at [side]. It grows past the cut there, so it holds all of
+    // the copy to that side.
+    DeviceBox grown(DeviceBox from, StripSide side) {
+      final held = from
+          .intersect(copyBox)
+          .holding(
+            switch (side) {
+                  StripSide.below => Offset(from.left, copyBox.bottom - 1),
+                  StripSide.above => Offset(from.left, copyBox.top),
+                  StripSide.right => Offset(copyBox.right - 1, from.top),
+                  StripSide.left => Offset(copyBox.left, from.top),
+                } &
+                const Size(1, 1),
+          );
+      final strip = LevelStrip(
         levels,
         devicePixelRatio: view.devicePixelRatio,
         share: 1,
-        copy: copy,
-        grid: from.topLeft,
-      ).rows;
-      return from.downTo(copyBox.bottom + rows);
+        copy: held.size,
+        grid: held.topLeft,
+        side: side,
+      );
+      return from.holding(
+        held.topLeft.translate(strip.left, strip.top) &
+            Size(strip.columns.toDouble(), strip.rows.toDouble()),
+      );
     }
 
-    final whole = grown(layer);
-    if (cut == null ||
-        ImpellerLayers.keepsCorner(
-          whole.rect,
-          cut.scaled(view.devicePixelRatio),
-        )) {
-      return whole;
+    final cuts = [
+      layer,
+      view.cover(view.logical(copyBox).intersect(bound)),
+    ];
+    for (final from in cuts) {
+      final box = grown(from, StripSide.below);
+      if (ImpellerLayers.keepsWholeOn(box, bound, view)) {
+        return (box, StripSide.below);
+      }
     }
-    return grown(view.cover(view.logical(copyBox).intersect(cut)));
+    for (final from in cuts) {
+      (DeviceBox, StripSide)? least;
+      var pixels = double.infinity;
+      for (final side in StripSide.values) {
+        final box = grown(from, side);
+        final inside = ImpellerLayers.layerIn(box, bound, view);
+        final area = inside.width * inside.height;
+        if (area < pixels && encloses(inside.rect, box.rect)) {
+          least = (inside, side);
+          pixels = area;
+        }
+      }
+      if (least != null) return least;
+    }
+    return (layer, StripSide.below);
   }
 
   /// The screen's pixels the copy is laid out on.
@@ -843,19 +1159,27 @@ final class ReadLayout {
   /// The layer the copy is drawn in: [copyBox] grown to whole pixels of the
   /// copy, grown where a clip would cut the layer, or the part of it inside a
   /// clip that leaves no room to grow or that cuts a copy smaller than the
-  /// screen; and under a copy at the screen's pixels the rows its [levels]
-  /// lie in.
+  /// screen; and beside a copy at the screen's pixels the room its [levels]
+  /// lie in ([levelSide]).
   final DeviceBox layer;
 
   /// The clip around the read's lead, on the screen, in logical pixels.
   final Rect? clip;
+
+  /// What Impeller cuts the copy's layer at, on the screen, in logical
+  /// pixels: the [clip], or where there is none the screen, which bounds a
+  /// layer as a clip does (`Canvas::GetLocalCoverageLimit`). Level rows the
+  /// layout put past a screen of 190 rows a copy filled, 100 of them, were
+  /// cut off, and glass read the copy's last row in their place.
+  final Rect bound;
 
   /// The frost the copy holds drawn in the frame, in logical pixels (see
   /// [_bakedFrost]).
   final double bakedFrost;
 
   /// The widest frost of a band left out of the copy under glass that
-  /// frosts as wide, which the glass adds to its own, in logical pixels.
+  /// frosts as wide, which the glass adds to its own, in logical pixels: the
+  /// sigma of the Gaussian it comes to, as glass's blur counts it.
   final double frostLeftOut;
 
   /// Equal while the image read filter the copy is drawn through draws alike,
@@ -866,6 +1190,14 @@ final class ReadLayout {
   /// added, or null where it reads it as it is: the blur the levels it
   /// carries beside it are laid out for.
   final CopyLevels? levels;
+
+  /// The side of the copy its levels lie at in the frame: below it where it
+  /// is smaller than the screen, in its layer's spare corner, as in an image.
+  final StripSide levelSide;
+
+  /// The band, on the screen in logical pixels, of the scroll edge the read
+  /// holds, past which its fill reads nothing, or null for none.
+  final Rect? band;
 
   /// How many device pixels along each side a cell of the grid holds that an
   /// image of the read starts on and spans whole cells of: the copy's pixels,
@@ -888,6 +1220,13 @@ final class ReadLayout {
   /// false for an image not blurred.
   final bool imageFilterBlurs;
 
+  /// How many times the copy's content is halved to the copy's pixels after
+  /// it is drawn at twice as many each time
+  /// ([ImpellerLayers.mostDrawnShare]): each halving a layer the copy is
+  /// drawn through, a pass of the frame. None for a copy that holds glass,
+  /// whose layers are laid out at the copy's own pixels.
+  final int halvings;
+
   /// The room an image of the read takes, as the plan chose it, in logical
   /// pixels, or null for a copy drawn in the frame.
   final Rect? room;
@@ -895,6 +1234,11 @@ final class ReadLayout {
   /// What an image of the read holds: [room] grown to whole pixels of the
   /// copy and cut at the screen's edge.
   final DeviceBox? imageBox;
+
+  /// Whether an image of the read blurs the copy where it lies, as Impeller
+  /// blurs the copy in the frame where its layer has no room for its levels
+  /// (`CornerPlace.blursInPlace`), instead of drawing its levels.
+  final bool imageBlursInPlace;
 
   /// The copy's pixels per logical pixel.
   double get pixels => view.devicePixelRatio / share;
@@ -911,32 +1255,66 @@ final class ReadLayout {
     null => null,
   };
 
-  /// This layout for an image of [room], on [screen].
-  ReadLayout withRoom(Rect room, Rect screen) => ReadLayout._(
+  /// This layout for an image of [room], on [screen], which holds no more of
+  /// the screen than [held] (device pixels, `CornerPlace.held`), or
+  /// all of [room] for null, and blurs the copy where it lies where
+  /// [blursInPlace] ([imageBlursInPlace]).
+  ReadLayout withRoom(
+    Rect room,
+    Rect screen, {
+    required Rect? held,
+    required bool blursInPlace,
+  }) => ReadLayout._(
     view: view,
     share: share,
     reads: reads,
     copyBox: copyBox,
     layer: layer,
     clip: clip,
+    bound: bound,
     bakedFrost: bakedFrost,
     frostLeftOut: frostLeftOut,
     filter: filter,
     levels: levels,
+    levelSide: levelSide,
+    band: band,
     imageGrid: imageGrid,
     imageFilterBlurs: imageFilterBlurs,
+    halvings: halvings,
     room: room,
-    imageBox: view.cover(room, share: imageGrid).intersect(view.cover(screen)),
+    imageBox: _imageOf(room, screen, held),
+    imageBlursInPlace: blursInPlace,
   );
+
+  // An image holds what a copy in the frame holds: where the copy's layer
+  // cuts it ([held]), the image is cut too. A clip that starts the layer
+  // inside the copy left glass in the frame reading the copy mirrored at the
+  // clip, while the levels of an image held what lay past it: 22 levels off
+  // over a saturated band above a sheet (clipped_image_read_test).
+  DeviceBox _imageOf(Rect room, Rect screen, Rect? held) {
+    final grid = view.cover(screen);
+    if (held == null) return view.cover(room, share: imageGrid).intersect(grid);
+    final copy = copyBox;
+    final pixels = view.devicePixelRatio;
+    final cut = Rect.fromLTRB(
+      held.left > copy.left ? max(room.left, held.left / pixels) : room.left,
+      held.top > copy.top ? max(room.top, held.top / pixels) : room.top,
+      held.right < copy.right
+          ? min(room.right, held.right / pixels)
+          : room.right,
+      held.bottom < copy.bottom
+          ? min(room.bottom, held.bottom / pixels)
+          : room.bottom,
+    );
+    return view.cover(cut, share: imageGrid).intersect(grid);
+  }
 
   /// The sigma, in device pixels, the shaders' taps frost a copy whose
   /// pixels hold [share] device pixels by for Impeller's blur by [sigma]
   /// screen logical pixels. The copy's own pixels already blur by what they
-  /// hold, which a band holding glass that a filter draws, at the screen's
+  /// hold, which a frost holding glass that a filter draws, at the screen's
   /// pixels whatever was asked, holds less of. NEAR there: the taps lie up to
-  /// 14 of its pixels apart, past the 3.5 a shader-frosted copy keeps to;
-  /// under the scroll edge over glass the frost is 0.55 levels off the
-  /// backdrop read on average at 2.625 dpr and 0.41 at 3 (host test).
+  /// 14 of its pixels apart, past the 3.5 a shader-frosted copy keeps to.
   double residualAt(int share, double sigma) => sigma > 0
       ? _frostResidual(sigma * view.devicePixelRatio, share: share)
       : 0;
@@ -959,46 +1337,59 @@ final class ReadLayout {
     return frostLatticeOf(inCopyPixels)?.passes ?? 1;
   }
 
-  /// The frost, in logical pixels, that stands for [sigma] over what the
-  /// copy left out.
-  double frostFor(double sigma) =>
-      sigma > 0 ? blurAdding(sigma, frostLeftOut) : sigma;
+  /// The frost, in logical pixels as Impeller's blur is asked, that stands
+  /// for [sigma] over what the copy left out.
+  double frostFor(double sigma) => sigma > 0
+      ? blurAdding(sigma, frostLeftOut / ImpellerBlur.deliveredFraction)
+      : sigma;
 
-  /// The part of [layer] to draw inside the copy of [outer], which holds
-  /// this read's glass, in logical pixels.
+  /// The part of [layer] to draw inside a copy that holds this read's glass
+  /// and [held] of the screen (`CornerPlace.heldInFrame`), in logical
+  /// pixels.
   ///
-  /// A smaller copy starts inside the copy box of the read nesting it, cut by
+  /// A smaller copy starts inside what the copy nesting it holds, cut by
   /// [clip], as [layer] does inside a clip: it lies in its layer's corner,
   /// which the cut would leave outside, and on Metal the glass over it then
   /// reads black (iPhone 16 Pro, a sheet moving over glass; Vulkan does not
   /// show it). NEAR: glass reads what lies past the cut mirrored at it, under
   /// the frost of the read holding it.
-  Rect nestedIn(ReadLayout outer) {
+  Rect nestedIn(Rect held) {
     final clip = this.clip;
-    final copyBox = outer.copyBounds;
-    final held = clip == null ? copyBox : copyBox.intersect(clip);
-    return share == 1 && ImpellerLayers.keepsWholeOn(layer, held, view)
+    final inside = clip == null ? held : held.intersect(clip);
+    return share == 1 && ImpellerLayers.keepsWholeOn(layer, inside, view)
         ? layerRect
-        : held;
+        : inside;
   }
 
   /// Whether a copy at this layout draws what one at [other] draws over
   /// the same backdrop: the same frost held and left out, through the same
-  /// image read filter, with the same levels beside it.
+  /// image read filter, with the same levels beside it, halved alike.
   bool drawsLike(ReadLayout other) =>
       bakedFrost == other.bakedFrost &&
       frostLeftOut == other.frostLeftOut &&
       filter == other.filter &&
-      levels == other.levels;
+      levels == other.levels &&
+      halvings == other.halvings;
 
-  /// Whether an image drawn at this layout serves a read at [next]: it
-  /// draws alike on the same pixels, and its room holds all [next] reads.
-  bool servesAsImage(ReadLayout next) {
+  /// Whether an image drawn at this layout serves a read at [next], whose
+  /// copy in the frame holds [held] of the screen and blurs where it lies
+  /// where [blursInPlace]: it draws alike on the same pixels, its room holds
+  /// all [next] reads, or [reads] where given, and it holds what an image
+  /// bought at [next] would.
+  bool servesAsImage(
+    ReadLayout next,
+    Rect screen, {
+    required Rect? held,
+    required bool blursInPlace,
+    Rect? reads,
+  }) {
     final room = this.room;
     return room != null &&
         share == next.share &&
         view == next.view &&
+        imageBlursInPlace == blursInPlace &&
         drawsLike(next) &&
-        encloses(room, next.reads);
+        encloses(room, reads ?? next.reads) &&
+        imageBox == next._imageOf(room, screen, held);
   }
 }

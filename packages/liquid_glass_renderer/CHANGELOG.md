@@ -35,7 +35,8 @@ The beta reworks the `1.0.0-dev` API around one idea: a layer is one glass.
   `LiquidGlassSupport`), `borderRadius:` to `radius:` on the rounded shapes,
   `ios27RegularLight()` and `ios27RegularDark()` to `ios27Regular()`.
 - **Libraries.** The main import holds `painting.dart` and `widgets.dart`;
-  `rendering.dart` (with `debugPaintLiquidGlassGeometry`) imports by name.
+  `rendering.dart` (with `debugPaintLiquidGlassGeometry`) and `composer.dart`
+  import by name.
 - **Removed:** `LgrLogs` and the `logging` dependency, `Equatable` on the
   values, `toJson` and `fromJson`, `LiquidGlassColorModel(parameters)`,
   `Offset.withResistance`, `LiquidGlassLayer.existsIn` and
@@ -43,8 +44,19 @@ The beta reworks the `1.0.0-dev` API around one idea: a layer is one glass.
 
 ### New
 
+- **The frame composer** (`composer.dart`, opt-in with
+  `installLiquidGlassComposer()`): glass and backdrop filters draw from
+  copies of the layers under them instead of reading the backdrop, glass
+  that lies together shares one copy, glass at rest over a still page is
+  shaded once, and a frame with no backdrop read skips Impeller's
+  offscreen pass. Measured on a Pixel 6a: glass-heavy
+  screens took 43 to 70 % less GPU time. `LiquidGlassFrameReports` tell what
+  each frame's glass read and cost, `debugWarnLiquidGlassBackdropReads`
+  names glass that keeps reading the backdrop, and
+  `LiquidGlassUnderlay.registerLayer` teaches the composer a layer type.
 - **`LiquidGlassBackdropFilter`:** frost, an image filter or your own
-  shader (`LiquidGlassFilterEffect`) under a panel.
+  shader (`LiquidGlassFilterEffect`) under a panel, drawn from the same
+  copies as glass.
 - **`LiquidGlass.live` and `LiquidGlassLayer.live`:** glass whose shape,
   tint, visibility and glow follow a listenable frame by frame, with no
   rebuild.

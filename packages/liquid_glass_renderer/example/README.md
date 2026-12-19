@@ -6,7 +6,7 @@ an iOS or Android Impeller device instead of `macos`.
 `lib/main.dart` is the short program to start from: one `LiquidGlassLayer`
 over a list that scrolls, a glass title, and two shapes in a
 `LiquidGlassBlendGroup` that melt into one when you drag one onto the other.
-Before `runApp` it precaches the shaders.
+Before `runApp` it installs the optional composer and precaches the shaders.
 
 ```sh
 cd packages/liquid_glass_renderer/example

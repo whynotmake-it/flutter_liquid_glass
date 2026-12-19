@@ -22,12 +22,18 @@ const List<ShaderProgram> copyPrograms = [
   ShaderProgram.backdropFrostAxis,
   ShaderProgram.copyLevels,
   ShaderProgram.copyLevelsCover,
+  ShaderProgram.copyLevelsRows,
+  ShaderProgram.copyLevelsFillRows,
+  ShaderProgram.copyLevelsFillRowsCover,
+  ShaderProgram.backdropBand,
 ];
 
 /// What the composer adds to the warm-up (`warmLiquidGlassPipelines`): every
-/// final shader as the filter of a read over a plain copy, one over copies
-/// drawn through their levels, with and without a fill, Impeller's blur and
-/// their frost in one pass and in a pass an axis, and a band's frost as a
+/// final shader as the filter of a read over a plain copy, and the first
+/// over copies drawn through each program of their levels (a glass fill read
+/// as rows, a fill read whole that weighs pixels by the copy, a scroll edge's
+/// fill read as rows), Impeller's blur and their frost in one pass and in a
+/// pass an axis, and a band's frost, from the copy and from its levels, as a
 /// backdrop filter and painted over a held image.
 @internal
 ({
@@ -62,13 +68,15 @@ warmCopies({
       (filter: filter, levels: null, blur: null, frost: null),
     (
       filter: finals.first,
-      levels: levelsOf(const CopyLevels(least: 1, most: 8, fill: 14)),
+      levels: levelsOf(const CopyLevels(least: 1, most: 8, fill: 40)),
       blur: null,
       frost: CopyFrost.of(_frostSampling(copySize, 1)),
     ),
     (
       filter: finals.first,
-      levels: levelsOf(const CopyLevels(least: 1, most: 1)),
+      levels: levelsOf(
+        const CopyLevels(least: 1, most: 1, fill: 14, margin: 0),
+      ),
       blur: ui.ImageFilter.blur(
         sigmaX: 2,
         sigmaY: 2,
@@ -76,12 +84,18 @@ warmCopies({
       ),
       frost: CopyFrost.of(_frostSampling(copySize, 3)),
     ),
+    (
+      filter: finals.first,
+      levels: levelsOf(
+        const CopyLevels(least: 1, most: 8, fill: 14, bandFill: 40),
+      ),
+      blur: null,
+      frost: null,
+    ),
   ];
   for (final read in reads) {
-    if (read.levels != null) {
-      drawn
-        ..add(ShaderProgram.copyLevels.key)
-        ..add(ShaderProgram.copyLevelsCover.key);
+    if (read.levels case final levels?) {
+      drawn.addAll([for (final program in levels.programs) program.key]);
     }
     if (read.frost case final frost?) drawn.add(frost.program);
   }
@@ -93,6 +107,27 @@ warmCopies({
     filters.add(frostFilter(_frostSampling(copySize, 4), null, band));
     solids.add(band);
     drawn.add(ShaderProgram.backdropFrost.key);
+  }
+  final levelled = GlassShaderPrograms.cached(
+    ShaderProgram.backdropBand.key,
+  )?.fragmentShader();
+  if (levelled != null) {
+    owned.add(levelled.dispose);
+    filters.add(
+      bandFilter(
+        _frostSampling(copySize, 4),
+        (
+          sigma: 4,
+          colorMatrix: null,
+          levels: copyLanes(strip: null, blur: GlassBlur.none),
+          fill: const [0.6, 0.4, 0.25, 0],
+          fillAt: bandFillLanes(null),
+        ),
+        levelled,
+      ),
+    );
+    solids.add(levelled);
+    drawn.add(ShaderProgram.backdropBand.key);
   }
   assert(
     drawn.every((key) => copyPrograms.any((program) => program.key == key)),
@@ -164,6 +199,6 @@ final class _CopyReadLayer extends Layer {
       copySize: _bounds.size,
       draw: () => builder.addPicture(origin, _copy),
     );
-    builder.pop();
+    PinnedLayers.pop(builder);
   }
 }

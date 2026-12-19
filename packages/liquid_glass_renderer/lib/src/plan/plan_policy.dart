@@ -3,7 +3,19 @@ import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
+
+/// What a test makes a read draw from in a frame, over what the plan would
+/// pick ([PlanPolicy.forceSource]).
+enum ReadForce {
+  /// The scene: the read lets go of its image and buys none, unless it can
+  /// read no scene, or a copy that shows what it cuts off holds its glass.
+  scene,
+
+  /// An image: the read buys one where it holds none.
+  image,
+}
 
 /// Decisions a person made once, from the measured trades of how copies are
 /// drawn to the bounds of a frame's plan. Only tests replace them, through
@@ -21,6 +33,10 @@ final class PlanPolicy {
     this.deadWeight = 3 / 7,
     this.imagePasses = 7.438,
     this.clipDeadRatio = 1.3,
+    this.glassWeight = 4,
+    this.finishedShare = 1,
+    this.finishAfter = 8,
+    this.forceSource,
   });
 
   /// Shapes one shared atlas can hold.
@@ -29,6 +45,11 @@ final class PlanPolicy {
   /// Passes a frame may issue before reads move to images. Counted as
   /// `GlassRead.passes` counts them: a read whose copy passes through
   /// levels or a frost is two to four (`CornerPlace.passes`).
+  ///
+  /// A guard against plans without bound, not a measured price: it was 8
+  /// while a read counted as one pass and became 24 when a read began to
+  /// count each of its passes. No untraced pair on the Pixel 6a has shown a
+  /// pass costing a frame anything beyond its pixels.
   final int maxPasses;
 
   /// Whether shaders draw the blurs of copies: glass blurs a copy it reads
@@ -43,8 +64,8 @@ final class PlanPolicy {
   /// test at a device pixel ratio of 1, glass blurred all over by the sigma
   /// Impeller's blur delivers, with no fill (a fixed blur), by 3 to 20
   /// px over copies of 1 to 4 device px a pixel, differs from the backdrop
-  /// filter by 0.3 to 0.9 channel levels on average, 8 to 12 at the 99th
-  /// percentile and at most 20 to 31. The backdrop draws no fill and one
+  /// filter by 0.2 to 0.7 channel levels on average, 4 to 11 at the 99th
+  /// percentile and at most 11 to 24. The backdrop draws no fill and one
   /// sigma for the whole face, so the paths differ by the recipe's ramp and
   /// fill besides. In return the copy takes at most two passes for its
   /// levels, whatever the blur and the fill.
@@ -117,9 +138,45 @@ final class PlanPolicy {
   /// time over twelve buttons on the Pixel 6a.
   final double clipDeadRatio;
 
+  /// How much a pixel the glass shader draws over an image weighs against a
+  /// copied one ([passPixels]), less what showing it finished takes: about
+  /// 1.4 to 1.6 GPU ms a million against 0.35 on the Pixel 6a.
+  final double glassWeight;
+
+  /// How many screens of pixels the finished glass of a view holds at most
+  /// ([finishRent]), at 4 bytes a pixel, or 8 on a wide gamut iPhone; 0
+  /// finishes none.
+  final double finishedShare;
+
+  /// How many frames glass draws the same at least before it is finished
+  /// ([finishRent]): less is a finger that holds still for a moment in a drag,
+  /// and the image of a whole sheet would be let go of in the next frame.
+  final int finishAfter;
+
+  /// What [ReadForce] a read keeps to in a frame, where it returns one; the
+  /// plan decides the rest as it would. A read let go of or bought by force
+  /// waits no longer for its next image, and a read forced to the scene is
+  /// left to it when the frame is over [maxPasses].
+  final ReadForce? Function(GlassRead read, int frame)? forceSource;
+
   /// The device pixels a quad cut to its glass keeps around each glass
   /// ([clipDeadRatio]), for its antialiased edge.
   static const double clipApron = 2;
+
+  /// The most times a wait doubles after holds that ended before what they
+  /// bought paid ([imageRent], [finishRent]): at most 64 times its rent.
+  static const int maxWaitDoublings = 6;
+
+  /// The pairs a fill level's tent reads for each of its cells
+  /// (`LevelStrip.pairsOf`) from which the level is read as rows
+  /// (`LevelStrip.fillRows`): one more pass a copy, and two loops of the
+  /// pairs along one side in place of one of their square. The second
+  /// levels pass shades each fill cell as one fragment looping over its
+  /// pairs, and on the Pixel 6a cost about 2.4 us a pair a cell: a scroll
+  /// edge's 30 pt fill at half size (484 pairs) took 1.1 to 1.5 ms where a
+  /// pass that draws no fill took 0.13 to 0.23. A glass's 15.5 pt fill at
+  /// half size (144 pairs) stays whole.
+  static const int fillRowPairs = 400;
 
   /// This policy with the given decisions replaced.
   PlanPolicy copyWith({
@@ -132,6 +189,10 @@ final class PlanPolicy {
     double? deadWeight,
     double? imagePasses,
     double? clipDeadRatio,
+    double? glassWeight,
+    double? finishedShare,
+    int? finishAfter,
+    ReadForce? Function(GlassRead read, int frame)? forceSource,
   }) => PlanPolicy(
     maxPasses: maxPasses ?? this.maxPasses,
     maxShapes: maxShapes ?? this.maxShapes,
@@ -142,6 +203,10 @@ final class PlanPolicy {
     deadWeight: deadWeight ?? this.deadWeight,
     imagePasses: imagePasses ?? this.imagePasses,
     clipDeadRatio: clipDeadRatio ?? this.clipDeadRatio,
+    glassWeight: glassWeight ?? this.glassWeight,
+    finishedShare: finishedShare ?? this.finishedShare,
+    finishAfter: finishAfter ?? this.finishAfter,
+    forceSource: forceSource ?? this.forceSource,
   );
 
   @override
@@ -155,7 +220,11 @@ final class PlanPolicy {
       other.passPixels == passPixels &&
       other.deadWeight == deadWeight &&
       other.imagePasses == imagePasses &&
-      other.clipDeadRatio == clipDeadRatio;
+      other.clipDeadRatio == clipDeadRatio &&
+      other.glassWeight == glassWeight &&
+      other.finishedShare == finishedShare &&
+      other.finishAfter == finishAfter &&
+      other.forceSource == forceSource;
 
   @override
   int get hashCode => Object.hash(
@@ -168,6 +237,10 @@ final class PlanPolicy {
     deadWeight,
     imagePasses,
     clipDeadRatio,
+    glassWeight,
+    finishedShare,
+    finishAfter,
+    forceSource,
   );
 
   /// The device pixels a copy of [footprint] at [share] takes on a screen
@@ -198,6 +271,15 @@ final class PlanPolicy {
             (passes +
                 copyPixels(footprint, share, devicePixelRatio) / passPixels))
         .ceil(),
+  );
+
+  /// How many frames glass over an image must draw the same before [pixels]
+  /// of it are finished into an image of their own: what that image costs,
+  /// [imagePasses] as any, over what the shader takes in a frame
+  /// ([glassWeight]), and no fewer than [finishAfter].
+  int finishRent(double pixels) => math.max(
+    finishAfter,
+    (imagePasses * passPixels / (glassWeight * pixels)).ceil(),
   );
 }
 

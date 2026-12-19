@@ -8,6 +8,16 @@ mixin _Matrix on OpenNode {
     if (_own case final own?) out.transform(own);
   }
 
+  // Flutter pushes a transform with the bounds of its children's context.
+  @override
+  bool get paintsInPlace => false;
+
+  @override
+  Offset? get moves => switch (_own) {
+    final own? => MatrixUtils.getAsTranslation(own),
+    null => Offset.zero,
+  };
+
   Matrix4? _ownedBase;
   double _ownedDx = 0;
   double _ownedDy = 0;
@@ -77,6 +87,19 @@ final class TransformNode extends OpenNode with _Matrix {
   /// Creates the node.
   TransformNode(TransformLayer super.layer);
 
+  // Flutter bounds a transform's context by its parent's bounds taken back
+  // through the transform, so a shift those carry is taken back with them.
+  @override
+  Offset freshShift(FormWorld outside) {
+    final shift = outside.canvasShift;
+    final own = _own;
+    if (shift == Offset.zero || own == null) return Offset.zero;
+    final back = Matrix4.tryInvert(own);
+    if (back == null) return Offset.zero;
+    return MatrixUtils.transformPoint(back, shift) -
+        MatrixUtils.transformPoint(back, Offset.zero);
+  }
+
   // Most transforms sit at a zero offset and keep their matrix, so the walk
   // compares it without building the effective one.
   @override
@@ -134,6 +157,21 @@ final class AlphaNode extends OpenNode {
   StateChain? _chainParent;
   int? _chainAlpha;
   Offset _placed = Offset.zero;
+  bool _passChanged = false;
+
+  // The engine draws what a fade holds in a pass of its own, which starts
+  // and ends with the fade.
+  @override
+  bool get passChanged => _passChanged;
+
+  // An opacity that is a repaint boundary paints a context of its own; one of
+  // [PaintingContext.pushOpacity] paints in its parent's, which its pictures
+  // tell where they show it.
+  @override
+  bool get paintsInPlace => false;
+
+  @override
+  Offset? get moves => (layer as OpacityLayer).offset;
 
   @override
   bool get shows => (layer as OpacityLayer).alpha != 0;
@@ -160,6 +198,7 @@ final class AlphaNode extends OpenNode {
     final layer = this.layer as OpacityLayer;
     final alpha = layer.alpha ?? 255;
     final offset = layer.offset;
+    _passChanged = _chainAlpha != null && (_chainAlpha! < 255) != (alpha < 255);
     if (_chainAlpha != alpha || offset != _placed) {
       edited = true;
       _placed = offset;
@@ -193,6 +232,12 @@ final class FilterNode extends OpenNode {
   ui.ImageFilter? _chainFilter;
   ui.ImageFilter? _read;
   Offset _placed = Offset.zero;
+
+  @override
+  bool get paintsInPlace => false;
+
+  @override
+  Offset? get moves => (layer as ImageFilterLayer).offset;
 
   // What the filter takes beside its layer is not known: the engine tells
   // nothing of a filter.
@@ -366,6 +411,81 @@ final class MaskNode extends OpenNode {
   }
 }
 
+/// A seeded mask ([LiquidGlassSeededMaskLayer]): a shader mask for each of
+/// its fades. A copy replays the masks, never the seed, which the frame's
+/// plan decides ([GlassForm.seedMasks]).
+@internal
+final class SeedMaskNode extends OpenNode {
+  /// Creates the node.
+  SeedMaskNode(LiquidGlassSeededMaskLayer super.layer);
+
+  StateChain? _chain;
+  StateChain? _chainParent;
+  List<LiquidGlassMaskFade>? _fades;
+  Rect _extra = Rect.zero;
+
+  @override
+  Rect get extra => _extra;
+
+  @override
+  bool refreshIn(GlassForm form, FormWorld outside) {
+    form._seedMasks.add(this);
+    return super.refreshIn(form, outside);
+  }
+
+  @override
+  int passes({required bool flat}) =>
+      (layer as LiquidGlassSeededMaskLayer).fades.length;
+
+  @override
+  void enter(SceneOut out, Rect footprint) {
+    for (final fade in (layer as LiquidGlassSeededMaskLayer).fades) {
+      out.push(
+        (builder) =>
+            builder.pushShaderMask(fade.shader, fade.rect, BlendMode.dstOut),
+      );
+    }
+  }
+
+  @override
+  bool updateWorld(FormWorld outside) {
+    final fades = (layer as LiquidGlassSeededMaskLayer).fades;
+    final shaded = fades.any((fade) => fade.shader is ui.FragmentShader);
+    if (shaded || !identical(fades, _fades)) edited = true;
+    if (fades.isEmpty) {
+      _fades = fades;
+      _extra = Rect.zero;
+      return world.inherit(outside);
+    }
+    if (_chain == null ||
+        shaded ||
+        !identical(_chainParent, outside.state) ||
+        !identical(_fades, fades)) {
+      var chain = outside.state;
+      var extra = Rect.zero;
+      for (final fade in fades) {
+        chain = StateChain(
+          StateChain(chain, fade.rect),
+          fade.shader is ui.FragmentShader ? Object() : fade.shader,
+        );
+        extra = _union(extra, outside.reaching(fade.rect));
+      }
+      _chain = chain;
+      _chainParent = outside.state;
+      _fades = fades;
+      _extra = extra;
+    }
+    return world.set(
+      outside.base,
+      outside.dx,
+      outside.dy,
+      outside.clip,
+      _chain!,
+      spread: outside.spread,
+    );
+  }
+}
+
 /// A clip of any shape.
 @internal
 final class ClipNode extends OpenNode {
@@ -380,40 +500,19 @@ final class ClipNode extends OpenNode {
   StateChain? _chainParent;
   int _seen = 0;
 
-  (Object?, Clip) _read() => switch (layer) {
-    ClipRectLayer(:final clipRect, :final clipBehavior) => (
-      clipRect,
-      clipBehavior,
-    ),
-    ClipRRectLayer(:final clipRRect, :final clipBehavior) => (
-      clipRRect,
-      clipBehavior,
-    ),
-    ClipRSuperellipseLayer(:final clipRSuperellipse, :final clipBehavior) => (
-      clipRSuperellipse,
-      clipBehavior,
-    ),
-    ClipPathLayer(:final clipPath, :final clipBehavior) => (
-      clipPath,
-      clipBehavior,
-    ),
-    NativeClipLayer(:final enabled, :final shape, :final clipBehavior) => (
-      enabled ? shape : null,
-      clipBehavior,
-    ),
-    _ => (null, Clip.none),
-  };
+  ClipShape? _shapeOf(Object? clip) =>
+      clip == _clipOfLayer ? _shape : shapeOfLayerClip(clip);
 
-  ClipShape? _shapeOf(Object? clip) => clip == _clipOfLayer
-      ? _shape
-      : switch (clip) {
-          final Rect rect => RectClip(rect),
-          final RRect rrect => RRectClip(rrect),
-          final RSuperellipse rse => RSuperellipseClip(rse),
-          final Path path => PathClip(path),
-          final ClipShape shape => shape,
-          _ => null,
-        };
+  // Flutter's clips push their children's context with the clip's bounds,
+  // and a rect clip holds that very rect.
+  @override
+  bool get paintsInPlace => false;
+
+  @override
+  Rect? get ownCanvas => switch (layer) {
+    ClipRectLayer(:final clipRect) => clipRect,
+    _ => null,
+  };
 
   @override
   int passes({required bool flat}) =>
@@ -421,7 +520,7 @@ final class ClipNode extends OpenNode {
 
   @override
   void enter(SceneOut out, Rect footprint) {
-    final (clip, behavior) = _read();
+    final (clip, behavior) = clipOfLayer(layer);
     final shape = _shapeOf(clip);
     if (shape == null || behavior == Clip.none) return;
     // A rect that cuts nothing of the read costs a layer for nothing.
@@ -437,7 +536,7 @@ final class ClipNode extends OpenNode {
 
   @override
   bool updateWorld(FormWorld outside) {
-    final (clip, behavior) = _read();
+    final (clip, behavior) = clipOfLayer(layer);
     final shape = _shapeOf(clip);
     _clipOfLayer = clip;
     final same = _behavior == behavior && _shape == shape;

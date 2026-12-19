@@ -124,9 +124,7 @@ void main() {
     testWidgets('a held read sees a retained layer that came under it', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(400, 400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(400, 400));
       debugLiquidGlassReadsCopies = true;
       await tester.pumpWidget(places(glassFirst: true));
       for (var i = 0; i < 60; i++) {
@@ -141,9 +139,7 @@ void main() {
   testWidgets('a held read sees it when a follower of what it holds leaves', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(400, 800));
     debugLiquidGlassReadsCopies = true;
     const settings = GlassOptics.ios27Regular();
 
@@ -212,9 +208,7 @@ void main() {
 
   testWidgets('a shape that grows under the glass own repaint boundary '
       'shows in the same frame', (tester) async {
-    tester.view.physicalSize = const Size(400, 800);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(400, 800));
     debugLiquidGlassReadsCopies = true;
     final width = ValueNotifier<double>(100);
     addTearDown(width.dispose);
@@ -402,9 +396,7 @@ void main() {
       testWidgets('a held read sees it when the lower glass $what', (
         tester,
       ) async {
-        tester.view.physicalSize = const Size(400, 800);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+        useView(tester, const Size(400, 800));
         debugLiquidGlassReadsCopies = true;
         await tester.pumpWidget(scene());
         for (var i = 0; i < 60; i++) {

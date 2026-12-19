@@ -28,6 +28,14 @@ abstract final class ImpellerLayers {
   /// little below whole pixels the floor always falls the same way. The
   /// read's own layers are placed by rounding, so nothing on the screen
   /// moves. Measured on the device only: no host test sees it.
+  ///
+  /// An image of a copy coarser than the screen is drawn as far above and
+  /// left, with its passes: there text lies on the quarter of the copy's
+  /// pixel it falls on (`CopyPlace.quartersText`), and text set on whole
+  /// points falls on the edges of the quarters, a quarter aside in the frame
+  /// for 1/32 of a pixel. Glass frosted by 2 points stepped over it by up to
+  /// 23 levels on Metal as it went between an image and the frame
+  /// (text_image_read_test).
   static const double nestedOriginBias = 1 / 32;
 
   /// The skew under which text drawn into a smaller copy lies where it is
@@ -37,12 +45,26 @@ abstract final class ImpellerLayers {
   /// changes.
   static const double glyphSkew = 1e-6;
 
-  /// The rows a layer keeps past the rows pinned in it. Impeller sometimes
-  /// sizes a layer drawn under a transform a hair off whole pixels, as a
-  /// pressed sheet's, a row short; without the spare row the copy's levels
-  /// lose their last row, the glass reads the copy unblurred there, and it
-  /// flickers from frame to frame.
-  static const int spareRows = 1;
+  /// The most device pixels along each side one pixel of the target a
+  /// copy's content is drawn into may stand for.
+  ///
+  /// Impeller draws into a target with four samples a pixel, so an edge it
+  /// draws lands on a quarter of a pixel of the target: in a copy of 8
+  /// device pixels a side, on every second device pixel. Under a frost of an
+  /// eighth-size copy (macOS host, dpr 3), solid rows moving down a device
+  /// pixel a frame moved what it showed every other frame, two at once, and
+  /// moving sideways the frost's mean stepped 8 levels every other frame, as
+  /// each rect covered a quarter of the copy's pixel more or less. A copy
+  /// coarser than this is drawn at this many and halved to its own pixels
+  /// (`ReadLayout.halvings`).
+  static const int mostDrawnShare = 4;
+
+  /// The rows and columns a layer keeps past the pixels pinned in it. Impeller
+  /// sometimes sizes a layer drawn under a transform a hair off whole pixels,
+  /// as a pressed sheet's, a row short; without the spare row the copy's
+  /// levels lose their last row, the glass reads the copy unblurred there, and
+  /// it flickers from frame to frame.
+  static const int spare = 1;
 
   // Impeller draws a layer whole while a clip cuts off less than this part of
   // it along each axis, against the part left.
@@ -57,19 +79,42 @@ abstract final class ImpellerLayers {
         (layer.height - cut.height) / cut.height < _mostCut;
   }
 
+  /// How far past its size a pinned layer's pin reaches, in its pixels.
+  ///
+  /// Impeller sizes a filtered layer by what its pin covers with the
+  /// fraction cut off, and a pin of whole pixels drawn through a read's
+  /// transform covers a hair less than them: glass under a clip at a
+  /// fraction of a pixel lost its last row, 34 levels apart from its
+  /// backdrop. Pinned half a pixel past, the layer keeps its own pixels.
+  static const double pinPast = 0.5;
+
+  /// Whether Impeller draws a pinned layer of [layer] whole inside a clip of
+  /// [clip], both in the screen's device pixels.
+  ///
+  /// It weighs the layer's pin, [pinPast] past it, against the clip, which
+  /// it rounds to whole pixels where the clip has hard edges and weighs as
+  /// it lies where it anti-aliases (EntityPassClipStack::RecordClip); a
+  /// layer is kept whole here only where it is either way. A copy's level
+  /// rows a hard-edged clip at a fraction of a pixel cut by 29.6 % of the
+  /// rest, 30.1 % so weighed, were cut off, and the glass read rows of
+  /// nothing, 131 levels off its backdrop (read_source_fuzz_test).
+  static bool keepsPinnedWhole(Rect layer, Rect clip) {
+    final pinned =
+        layer.topLeft & Size(layer.width + pinPast, layer.height + pinPast);
+    final rounded = Rect.fromLTRB(
+      clip.left.roundToDouble(),
+      clip.top.roundToDouble(),
+      clip.right.roundToDouble(),
+      clip.bottom.roundToDouble(),
+    );
+    return keepsWhole(pinned, clip) && keepsWhole(pinned, rounded);
+  }
+
   /// Whether Impeller draws a layer of [layer] whole inside [clip] (logical
   /// pixels). It measures the layer as drawn: the whole pixels it grows to
   /// can tip a layer just under the bound over it.
   static bool keepsWholeOn(DeviceBox layer, Rect clip, ViewPixels view) =>
       keepsWhole(layer.rect, clip.scaled(view.devicePixelRatio));
-
-  /// Whether Impeller starts the fragments of a layer of [layer] inside a
-  /// clip of [clip], both in the same space, at the layer's top left: where
-  /// the clip cuts neither its top nor its left, or where it draws the layer
-  /// whole.
-  static bool keepsCorner(Rect layer, Rect clip) =>
-      (layer.left >= clip.left && layer.top >= clip.top) ||
-      keepsWhole(layer, clip);
 
   /// The layer, at the screen's pixels, that holds [footprint] inside [clip]
   /// (logical pixels).

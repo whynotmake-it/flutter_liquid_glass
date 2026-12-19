@@ -1,8 +1,9 @@
+import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
 import 'package:liquid_glass_renderer/src/composer/fake_glass_plan_site.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_plan_site.dart';
-import 'package:liquid_glass_renderer/src/composer/read.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
 import 'package:liquid_glass_renderer/src/composer/site.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -71,12 +72,15 @@ abstract base class TrackedPlanSite implements PlanSite, PlannerAttachment {
   void showAttached(GlassRead read, ReadPixels pixels) {}
 
   @override
-  void addOutput(SceneOut out, ReplayedCopy outer) {
+  void addOutput(SceneOut out, CornerRead outer) {
     if (tracked.attached) addAttachedOutput(out, outer);
   }
 
   /// Adds the read the attached render object leads to [out].
-  void addAttachedOutput(SceneOut out, ReplayedCopy outer) {}
+  void addAttachedOutput(SceneOut out, CornerRead outer) {}
+
+  @override
+  Map<LiquidGlassPassKind, LiquidGlassPassWork> get standingWork => const {};
 
   // The slot it is shown in holds what it draws; the tracking layer holds only
   // where it lies.

@@ -7,15 +7,19 @@ import 'package:liquid_glass_renderer/src/composer/copy_frost.dart'
     show InPlaceFrost, frostInPlace;
 import 'package:liquid_glass_renderer/src/composer/copy_levels.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
+import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
 import 'package:liquid_glass_renderer/src/composer/site.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
+import 'package:liquid_glass_renderer/src/plan/impeller.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
+import 'package:liquid_glass_renderer/src/plan/work.dart';
 import 'package:liquid_glass_renderer/src/rendering/flutter_gpu_geometry_renderer.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_blur.dart';
 
@@ -38,15 +42,8 @@ final class ReplayedCopy {
 
   final GlassForm _form;
 
-  /// Where the copy of [inner], whose glass this copy holds, lies inside this
-  /// one, or null where none of it does.
-  CornerRead? cornerOf(GlassRead inner) => switch (CornerPlace.nestedIn(
-    inner.layout,
-    read.layout,
-  )) {
-    final place? => CornerRead(ReplayedCopy(inner, _form), place),
-    null => null,
-  };
+  /// The copy of [inner], which this one holds.
+  ReplayedCopy of(GlassRead inner) => ReplayedCopy(inner, _form);
 
   /// Adds the copy at [place]'s corner, inside [within]. What holds between
   /// scenes is kept in [retained], the layers of the reader [builder]'s part
@@ -62,11 +59,11 @@ final class ReplayedCopy {
     builder.pop();
   }
 
-  // Adds the glass of [site] if this copy holds its read.
-  void _addRetainedSite(PlanSite site, SceneOut out) {
+  // Adds the glass of [site] if this copy, drawn at [at], holds its read.
+  void _addRetainedSite(PlanSite site, SceneOut out, CornerRead at) {
     if (site.fate case LeadFate(read: final led)
         when read.nested.contains(led)) {
-      site.addOutput(out, this);
+      site.addOutput(out, at);
     }
   }
 
@@ -76,26 +73,54 @@ final class ReplayedCopy {
     Offset origin,
     RetainedLayers retained,
   ) {
+    final halvings = place.layout.halvings;
+    if (!kReleaseMode) {
+      for (var i = 1; i <= halvings; i++) {
+        GlassWork.addPass(
+          LiquidGlassPassKind.halving,
+          passOver(place.replayed.size / (1 << i).toDouble()),
+        );
+      }
+    }
+    if (halvings > 0) builder.pushOffset(origin.dx, origin.dy);
+    for (var i = 0; i < halvings; i++) {
+      builder.pushImageFilter(halvingFilter);
+    }
     final out = SceneOut(
       builder,
-      place.deviceToCopy(origin),
+      place.deviceToCopy(halvings > 0 ? Offset.zero : origin),
       retained,
       flat: read.flat,
     );
     final rect = place.layout.view.logical(place.replayed);
     final top = _form.top;
-    if (top is OpenNode) _Replay(out, this, rect).from(top);
+    if (top is OpenNode) {
+      // An image holds what the copy in the frame does, and has room for it
+      // (_Tile.reach).
+      final at = switch (place) {
+        final CornerPlace corner => CornerRead(this, corner),
+        ImagePlace() => CornerRead.inFrame(this),
+      };
+      _Replay(out, this, at, rect).from(top);
+    }
     out.finish();
+    for (var i = 0; i < halvings; i++) {
+      builder.pop();
+    }
+    if (halvings > 0) builder.pop();
   }
 }
 
-// Adds what lies before a read's lead in a rect of the screen. Stops at the
-// lead: past it, nothing of the frame lies under the glass.
+// Adds what lies before a read's stop in a rect of the screen: past it,
+// nothing of the frame lies under the glass.
 final class _Replay {
-  _Replay(this.out, this.copy, this.rect) : stop = copy.read.lead.order;
+  _Replay(this.out, this.copy, this.at, this.rect) : stop = copy.read.stop;
 
   final SceneOut out;
   final ReplayedCopy copy;
+
+  // The copy where it is drawn, for the glass it holds.
+  final CornerRead at;
   final Rect rect;
   final int stop;
 
@@ -126,7 +151,7 @@ final class _Replay {
           if (!kReleaseMode) GlassWork.replayed++;
           out.picture(layer.picture!);
         case OutputNode(:final site?):
-          copy._addRetainedSite(site, out);
+          copy._addRetainedSite(site, out, at);
         case OutputNode():
           break;
         case VolatileNode(
@@ -145,7 +170,9 @@ final class _Replay {
           }
           out.mark();
           site.enter(out, rect);
-          if (site.site.outputsInPlace) copy._addRetainedSite(site.site, out);
+          if (site.site.outputsInPlace) {
+            copy._addRetainedSite(site.site, out, at);
+          }
           final through = site.site.drawsChildren
               ? children(site)
               : site.end <= stop;
@@ -250,6 +277,36 @@ final class _Tile {
 
   bool get filtered => imageRead is! PlainImage;
 
+  // How far into the image, in its pixels, the copy reaches before it is
+  // halved to its own pixels ([ReadLayout.halvings]), and glass it holds at
+  // finer pixels than its own before that is halved into it: Impeller draws
+  // a layer no further than the image it draws into. Cut there, a frost at a
+  // copy of 8 x 8 or 16 x 16 pixels kept a part of what it held and left the
+  // rest of its glass sharp, 182 to 190 levels off the frame
+  // (clipped_image_read_test), and glass the width of the copy read half of
+  // what it held and drew it at half its size (nested_level_bound_test).
+  Offset get reach {
+    final share = layout.share.toDouble();
+    final drawn = (1 << layout.halvings).toDouble();
+    var reach = offset + bounds.size.bottomRight(Offset.zero) * drawn;
+    for (final inner in copy.read.nested) {
+      if (inner.source is! SceneRead) continue;
+      final corner = CornerPlace.nestedIn(
+        inner.layout,
+        CornerPlace.inFrame(layout),
+      );
+      if (corner == null || corner.layerHalvings == 0) continue;
+      final finer = (1 << corner.layerHalvings).toDouble();
+      final end =
+          (corner.device.topLeft +
+              corner.layerSize.bottomRight(Offset.zero) * finer -
+              place.zero) /
+          share;
+      reach = Offset(max(reach.dx, end.dx), max(reach.dy, end.dy));
+    }
+    return reach;
+  }
+
   bool get layered => layout.imageFilterBlurs;
 
   late final InPlaceFrost inPlace = frostInPlace(place);
@@ -258,6 +315,8 @@ final class _Tile {
     final strip? => CopyLevelPasses.of(strip, Offset.zero),
     null => null,
   };
+
+  late final ui.ImageFilter? blur = blurInPlace(place);
 }
 
 // Every image drawn on its own costs the raster thread a render pass, a
@@ -267,6 +326,14 @@ final class _ImageCopies {
   static const int _gap = 2;
   static const int _rowWidth = 2048;
   static const int _maxHeight = 4096;
+
+  // A copy that lies text on quarters of its pixels is drawn with its passes
+  // into an image as far above and left of their pixels as the frame adds
+  // the read's layers, where the read has a copy in the frame.
+  static const _bias = Offset(
+    ImpellerLayers.nestedOriginBias,
+    ImpellerLayers.nestedOriginBias,
+  );
 
   // The copies' blurs, held across frames: dart:ui converts each new filter
   // to a native one again.
@@ -290,6 +357,20 @@ final class _ImageCopies {
   final _layers = RetainedLayers();
 
   ImageCopy? held(GlassRead read) => _held[read.lead.id];
+
+  /// Gives [read] the image [ImageCopy] that [carrier] holds.
+  void share(GlassRead read, GlassRead carrier) {
+    final copy = _held[carrier.lead.id]!;
+    final id = read.lead.id;
+    final own = _held[id];
+    if (own != null &&
+        own.image.isCloneOf(copy.image) &&
+        own.placement == copy.placement) {
+      return;
+    }
+    own?.image.dispose();
+    _held[id] = copy.clone();
+  }
 
   // Draws [tiles], which hold no glass one of them reads from an image not yet
   // drawn.
@@ -339,7 +420,12 @@ final class _ImageCopies {
         if (tile.height > row) row = tile.height;
       }
       start += tiles.length;
-      _draw(tiles, width, y + row);
+      var reach = Offset(width.toDouble(), (y + row).toDouble());
+      for (final tile in tiles) {
+        final own = tile.reach;
+        reach = Offset(max(reach.dx, own.dx), max(reach.dy, own.dy));
+      }
+      _draw(tiles, reach.dx.ceil(), reach.dy.ceil());
     }
   }
 
@@ -358,17 +444,24 @@ final class _ImageCopies {
       if (!tile.filtered) {
         final filter = tile.inPlace.filter;
         final levels = tile.levels;
-        if (filter == null && levels == null) {
+        final blur = tile.blur;
+        final biased =
+            tile.place.quartersText && tile.copy.read.inFrame != null;
+        if (biased) b.pushOffset(-_bias.dx, -_bias.dy);
+        if (filter == null && levels == null && blur == null) {
           add(tile, tile.bounds);
         } else {
           final size = tile.bounds.size;
           b.pushOffset(tile.offset.dx, tile.offset.dy);
+          if (blur != null) {
+            b.pushClipRect(Offset.zero & size, clipBehavior: Clip.hardEdge);
+          }
           drawThroughCopyPasses(
             b,
             origin: Offset.zero,
             levels: levels,
             levelSize: tile.reserved,
-            blur: null,
+            blur: blur,
             frost: filter,
             copySize: size,
             draw: () {
@@ -377,8 +470,10 @@ final class _ImageCopies {
               b.pop();
             },
           );
+          if (blur != null) b.pop();
           b.pop();
         }
+        if (biased) b.pop();
       } else if (tile.layered) {
         layered
             .putIfAbsent((tile.imageRead.key, tile.layout.share), () => [])
@@ -393,6 +488,12 @@ final class _ImageCopies {
       var bounds = first.bounds;
       for (final tile in group.skip(1)) {
         bounds = bounds.expandToInclude(tile.bounds);
+      }
+      if (!kReleaseMode) {
+        GlassWork.addPass(
+          LiquidGlassPassKind.blur,
+          impellerBlurOver(bounds.size),
+        );
       }
       b
         ..pushClipRect(bounds, clipBehavior: Clip.hardEdge)
@@ -417,19 +518,36 @@ final class _ImageCopies {
     // alone; drawn straight into the image, Impeller blurs the whole image.
     for (final tile in isolated) {
       final imageRead = tile.imageRead;
+      final clip =
+          imageRead.clip?.intersect(tile.place.rect) ?? tile.place.rect;
+      // Impeller takes a backdrop filter's matrix about where its clip starts
+      // once the canvas is moved, as the copy's place moves it. Starting the
+      // canvas at the clip and carrying the filter there and back keeps the
+      // matrix in the screen's coordinates.
+      final there = Matrix4.translationValues(clip.left, clip.top, 0);
+      final back = Matrix4.translationValues(-clip.left, -clip.top, 0);
       final filter = switch (imageRead) {
-        FilteredImage(:final filter) => filter,
+        FilteredImage(:final filter) => ui.ImageFilter.compose(
+          outer: ui.ImageFilter.matrix(back.storage),
+          inner: ui.ImageFilter.compose(
+            outer: filter,
+            inner: ui.ImageFilter.matrix(there.storage),
+          ),
+        ),
         BlurredImage(:final x, :final y) => _blur(x, y),
         PlainImage() => throw StateError('A plain image is not filtered.'),
       };
+      if (!kReleaseMode) {
+        GlassWork.addPass(
+          LiquidGlassPassKind.blur,
+          impellerBlurOver(clip.size),
+        );
+      }
       b.pushClipRect(tile.bounds, clipBehavior: Clip.antiAliasWithSaveLayer);
       add(tile, tile.bounds);
       b
-        ..pushTransform(tile.place.screenToImage.storage)
-        ..pushClipRect(
-          imageRead.clip?.intersect(tile.place.rect) ?? tile.place.rect,
-          clipBehavior: Clip.hardEdge,
-        )
+        ..pushTransform(tile.place.screenToImage.multiplied(there).storage)
+        ..pushClipRect(Offset.zero & clip.size, clipBehavior: Clip.hardEdge)
         ..pushBackdropFilter(filter, blendMode: imageRead.blendMode)
         ..pop()
         ..pop()
@@ -437,6 +555,12 @@ final class _ImageCopies {
         ..pop();
     }
     final scene = b.build();
+    if (!kReleaseMode) {
+      GlassWork.addPass(
+        LiquidGlassPassKind.copy,
+        LiquidGlassPassWork(passes: 1, pixels: width * height),
+      );
+    }
     final image = scene.toImageSync(width, height);
     scene.dispose();
     for (final tile in tiles) {
@@ -472,6 +596,10 @@ final class _ImageCopies {
 @internal
 final class GlassEmit {
   final _imageCopies = _ImageCopies();
+  final _finisher = GlassFinisher();
+
+  /// The first frame that shows glass otherwise under a plan that stands.
+  int get dueAt => _finisher.dueAt;
 
   final _backdropKeys = <BackdropKey>[];
 
@@ -492,6 +620,7 @@ final class GlassEmit {
   /// nests is drawn by then.
   ///
   void emit(GlassPlan plan, GlassForm form) {
+    _finisher.begin(form.frame, plan.basis);
     final reads = plan.reads;
     var mostNesting = 0;
     final keep = Set<Object>.identity();
@@ -509,6 +638,7 @@ final class GlassEmit {
       for (final read in reads) {
         if (read.nesting != nesting) continue;
         if (read.source case ImageRead(:final held)) {
+          if (read.imageOf != null) continue;
           if (held && _imageCopies.held(read) != null) continue;
           tiles.add(
             _Tile(
@@ -520,12 +650,19 @@ final class GlassEmit {
       }
       if (tiles.isNotEmpty) _imageCopies.draw(tiles);
       for (final read in reads) {
+        if (read.nesting == nesting && read.source is ImageRead) {
+          if (read.imageOf case final carrier?) {
+            _imageCopies.share(read, carrier);
+          }
+        }
+      }
+      for (final read in reads) {
         if (read.nesting != nesting) continue;
         form.siteNodes[read.lead.index].site.show(read, switch (read.source) {
           SceneRead() => ScenePixels(
             CornerRead.inFrame(ReplayedCopy(read, form)),
           ),
-          ImageRead() => ImagePixels(_imageCopies.held(read)!),
+          ImageRead() => ImagePixels(_imageCopies.held(read)!, _finisher),
           BackdropRead() => BackdropPixels(_backdropKeyOf(read)),
         });
       }

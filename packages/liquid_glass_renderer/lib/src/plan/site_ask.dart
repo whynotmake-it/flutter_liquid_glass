@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
@@ -17,7 +18,10 @@ final class GlassLook {
     this.census = ShapeCensus.one,
   });
 
-  /// Whether this glass's shader can draw a scroll edge beside it.
+  /// Whether this glass's shader can draw a scroll edge beside it: glass
+  /// that blurs nothing it shows, so the levels of the copy they share blur
+  /// for the band alone. Glass that fills of its own draws the band under
+  /// itself and fills from its fill level beside the band's.
   final bool drawsBand;
 
   /// The tint, which one filter can draw per shape, but not beside a band.
@@ -100,7 +104,9 @@ final class FilterLook {
 /// What a site asks of a frame, in the screen's logical pixels.
 ///
 /// A site makes one each frame and the form keeps the last while they are
-/// equal, so the plan's inputs from a site changed exactly when its ask did.
+/// equal. The plan's inputs from a site changed exactly when the ask stops
+/// planning as the last ([plansAs]); what it [paints] only tells the reads
+/// over it what they hold changed.
 @immutable
 final class SiteAsk {
   /// Creates the ask of a site that draws this frame.
@@ -113,7 +119,9 @@ final class SiteAsk {
     this.groupsBackdrop = true,
     this.paints,
     this.clip,
-    this.backdropOnly = false,
+    this.backdropOnly,
+    this.pointwise = false,
+    this.glows = 0,
   }) : hidden = false;
 
   const SiteAsk._none()
@@ -123,9 +131,11 @@ final class SiteAsk {
       role = null,
       noJoin = null,
       groupsBackdrop = false,
-      backdropOnly = false,
+      backdropOnly = null,
+      pointwise = false,
       paints = null,
       clip = null,
+      glows = 0,
       hidden = true;
 
   /// A site that draws nothing this frame.
@@ -146,14 +156,20 @@ final class SiteAsk {
   /// What keeps it out of every group, if anything does.
   final NoJoin? noJoin;
 
-  /// Whether its backdrop read may share one backdrop read with the glass
-  /// beside it: it draws through its geometry or a band's paint that the shared
-  /// filter takes.
+  /// Whether its read of the backdrop, where it reads one, may share one
+  /// backdrop with the reads beside it: glass with no shape to draw shares
+  /// none.
   final bool groupsBackdrop;
 
-  /// Whether its read can only be the backdrop: it lies turned on the
-  /// screen, where no copy lines up with it, or no copy can replay it.
-  final bool backdropOnly;
+  /// Why its read can only be the backdrop, or null where a copy may serve
+  /// it: it lies turned on the screen, where no copy lines up with it, or no
+  /// copy can replay it.
+  final LiquidGlassBackdropCause? backdropOnly;
+
+  /// Whether it reads only the pixel it draws, as a color filter does: the
+  /// backdrop gives it what a copy would, under a scale resampled as
+  /// Impeller draws a backdrop through it.
+  final bool pointwise;
 
   /// Equal while what it paints is the same in place: what a read over it
   /// holds of it.
@@ -163,12 +179,16 @@ final class SiteAsk {
   /// the walk does not pass on its way to the site, or null for none.
   final Rect? clip;
 
+  /// How many glowing shapes its shader lights: a read that several glass
+  /// share lights at most `glowSlotCount` of all of theirs.
+  final int glows;
+
   /// Whether it draws nothing this frame.
   final bool hidden;
 
-  @override
-  bool operator ==(Object other) =>
-      other is SiteAsk &&
+  /// Whether [other] asks the plan for what this ask does: equal in all but
+  /// what they [paints].
+  bool plansAs(SiteAsk other) =>
       other.drawn == drawn &&
       other.reads == reads &&
       other.look == look &&
@@ -176,9 +196,14 @@ final class SiteAsk {
       other.noJoin == noJoin &&
       other.groupsBackdrop == groupsBackdrop &&
       other.backdropOnly == backdropOnly &&
-      other.paints == paints &&
+      other.pointwise == pointwise &&
       other.clip == clip &&
+      other.glows == glows &&
       other.hidden == hidden;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SiteAsk && other.paints == paints && plansAs(other);
 
   @override
   int get hashCode => Object.hash(
@@ -189,8 +214,10 @@ final class SiteAsk {
     noJoin,
     groupsBackdrop,
     backdropOnly,
+    pointwise,
     paints,
     clip,
+    glows,
     hidden,
   );
 }
@@ -245,6 +272,15 @@ abstract base class SiteFacts {
   /// The order of the last thing painted under its body.
   int get floor;
 
+  /// The order of the last thing a copy for it replays: from there to its
+  /// own place nothing reaches the pixels it reads. One under its own order
+  /// where its read reaches past the pixel it draws.
+  int get copyFloor;
+
+  /// Whether [copyFloor] stops at another layer than it did the last frame,
+  /// so that a copy held for it may lack what it reads now.
+  bool get copyFloorMoved;
+
   /// Inherited alpha, filters and clips.
   StateChain get state;
 
@@ -256,6 +292,13 @@ abstract base class SiteFacts {
   /// The clip around what it draws on the screen, if any: the clips the walk
   /// found around it and those its [ask] names below it.
   Rect? get clip;
+
+  /// What it paints, inside its [clip]: a read holds glass painted under it
+  /// where the two meet.
+  Rect get drawnInClip => switch (clip) {
+    final clip? => ask.drawn.intersect(clip),
+    null => ask.drawn,
+  };
 
   /// Its index in the frame's sites and in [GlassPlan.fates].
   int get index;
@@ -280,9 +323,11 @@ enum ReadLimit {
   backdropOnly;
 
   /// Whether a read under this limit keeps to the backdrop: one that may not
-  /// read the scene has only an image to fall back on.
-  bool keepsToBackdrop({required bool noScene}) =>
-      this == backdropOnly || (noScene && this == sceneOnly);
+  /// read the scene has only an image to fall back on, which a [pointwise]
+  /// read would buy again every frame what lies under it changes, where the
+  /// backdrop gives it the same pixels.
+  bool keepsToBackdrop({required bool noScene, bool pointwise = false}) =>
+      this == backdropOnly || (noScene && (pointwise || this == sceneOnly));
 }
 
 /// Inherited alpha, filters and clips, one link per layer that adds any.
@@ -325,9 +370,6 @@ enum NoJoin {
   /// Part of a fused field, or its shapes have appearances of their own.
   field,
 
-  /// Its glow is drawn per surface.
-  glow,
-
   /// Its backdrop shrinks, pulls or parts around its own center.
   ownCenter,
 
@@ -337,7 +379,8 @@ enum NoJoin {
   /// It has no geometry yet, or draws through no filter it could share.
   noGeometry,
 
-  /// Scaled, so its shapes lie in no atlas the others share.
+  /// Scaled, so its shapes lie in no atlas the others share: it joins only
+  /// a band, as the one glass that draws it.
   scaled,
 }
 

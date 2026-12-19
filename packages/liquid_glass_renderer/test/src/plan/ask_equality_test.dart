@@ -2,11 +2,13 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 
 // A plan is kept while its sites ask as they did, so an ask that differs in
-// anything the plan reads must not equal the last.
+// anything the plan reads must not plan as the last; one that differs only in
+// what it paints still marks the reads over it.
 SiteAsk _ask({
   Rect drawn = const Rect.fromLTWH(10, 20, 100, 40),
   Rect reads = const Rect.fromLTWH(0, 10, 120, 60),
@@ -16,11 +18,12 @@ SiteAsk _ask({
   Object? tint = const Color(0x40FF0000),
   ShapeCensus census = const ShapeCensus(shapes: 2),
   ImageReadFilter? imageRead = const BlurredImage(2, 2),
-  NoJoin? noJoin = NoJoin.glow,
+  NoJoin? noJoin = NoJoin.ownCenter,
   bool groupsBackdrop = true,
   Object? paints = 'paints',
   Rect? clip = const Rect.fromLTWH(0, 0, 200, 200),
-  bool backdropOnly = false,
+  LiquidGlassBackdropCause? backdropOnly,
+  int glows = 1,
 }) => SiteAsk(
   drawn: drawn,
   reads: reads,
@@ -39,6 +42,7 @@ SiteAsk _ask({
   paints: paints,
   clip: clip,
   backdropOnly: backdropOnly,
+  glows: glows,
 );
 
 void main() {
@@ -58,10 +62,12 @@ void main() {
       'groupsBackdrop': _ask(groupsBackdrop: false),
       'paints': _ask(paints: 'other'),
       'clip': _ask(clip: const Rect.fromLTWH(0, 0, 201, 200)),
-      'backdropOnly': _ask(backdropOnly: true),
+      'backdropOnly': _ask(backdropOnly: LiquidGlassBackdropCause.turned),
+      'glows': _ask(glows: 2),
     };
     for (final MapEntry(key: field, value: other) in others.entries) {
       expect(other, isNot(_ask()), reason: field);
+      expect(other.plansAs(_ask()), field == 'paints', reason: field);
     }
   });
 }

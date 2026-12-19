@@ -3,7 +3,6 @@
 @Tags(['composer'])
 library;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
@@ -68,18 +67,12 @@ Widget _scene(double top, double frost) => Directionality(
 
 // The green channel inside the glass, at the screen's pixels.
 Future<List<int>> _underGlass(WidgetTester tester) async {
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(() => boundary.toImage(pixelRatio: 3)))!;
-  final bytes = (await tester.runAsync(image.toByteData))!.buffer.asUint8List();
-  final width = image.width;
-  image.dispose();
+  final image = await boundaryImage(tester, find.byKey(_key), pixelRatio: 3);
   final inner = _glass.deflate(10);
   return [
     for (var y = (inner.top * 3).round(); y < (inner.bottom * 3).round(); y++)
       for (var x = (inner.left * 3).round(); x < (inner.right * 3).round(); x++)
-        bytes[(y * width + x) * 4 + 1],
+        image.rgbaAt(x, y).g,
   ];
 }
 
@@ -90,9 +83,7 @@ void main() {
   for (final frost in [2.0, 4.5]) {
     testWidgets('text under glass frosted by $frost moves with every pixel '
         'of the screen', (tester) async {
-      tester.view.physicalSize = const Size(260, 360) * 3;
-      tester.view.devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 360) * 3, pixelRatio: 3);
       final steps = <double>[];
       List<int>? last;
       for (var i = 0; i <= 12; i++) {

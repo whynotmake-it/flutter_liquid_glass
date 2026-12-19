@@ -9,6 +9,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -84,53 +85,60 @@ List<double> _middleShift(Uint8List a, Uint8List b, {required int half}) {
 }
 
 void main() {
-  for (final fake in [false, true]) {
-    final how = '${fake ? 'fake' : 'full'} glass over its backdrop';
-    testWidgets('$how under a growing scale reads the backdrop where it '
-        'lies, and draws each frame as the same scale at rest', (
-      tester,
-    ) async {
-      useView(tester, _view);
-      final scale = ValueNotifier<double>(1);
-      addTearDown(scale.dispose);
+  for (final copies in [false, true]) {
+    for (final fake in [false, true]) {
+      final how =
+          '${fake ? 'fake' : 'full'} glass '
+          '${copies ? 'over copies' : 'over its backdrop'}';
+      testWidgets('$how under a growing scale reads the backdrop where it '
+          'lies, and draws each frame as the same scale at rest', (
+        tester,
+      ) async {
+        debugLiquidGlassReadsCopies = copies;
+        addTearDown(() => debugLiquidGlassReadsCopies = false);
+        useView(tester, _view);
+        final scale = ValueNotifier<double>(1);
+        addTearDown(scale.dispose);
 
-      await tester.pumpWidget(_scene(scale, fake: fake));
-      await tester.pump();
-      final whole = await _pixels(tester);
-
-      const steps = [0.01, 0.2, 0.5, 0.75, 1.25, 1.0];
-      final moving = <double, Uint8List>{};
-      scale.value = steps.first;
-      await tester.pump();
-      await tester.pump();
-      for (final step in steps) {
-        scale.value = step;
+        await tester.pumpWidget(_scene(scale, fake: fake));
         await tester.pump();
-        moving[step] = await _pixels(tester);
-      }
+        final whole = await _pixels(tester);
 
-      for (final step in steps) {
-        final rest = ValueNotifier<double>(step);
-        addTearDown(rest.dispose);
-        await tester.pumpWidget(const SizedBox());
-        await tester.pumpWidget(_scene(rest, fake: fake));
+        const steps = [0.01, 0.2, 0.5, 0.75, 1.25, 1.0];
+        final moving = <double, Uint8List>{};
+        scale.value = steps.first;
         await tester.pump();
-        final still = await _pixels(tester);
-        expect(
-          largestDifference(moving[step]!, still),
-          lessThanOrEqualTo(1),
-          reason: 'scale $step moving against at rest',
-        );
-        // A read of the backdrop a few pixels off moves the mean along the
-        // gradient.
-        if (step >= 0.2) {
-          expect(
-            _middleShift(moving[step]!, whole, half: 12),
-            everyElement(inInclusiveRange(-0.5, 0.5)),
-            reason: 'the middle at scale $step against scale 1',
-          );
+        await tester.pump();
+        for (final step in steps) {
+          scale.value = step;
+          await tester.pump();
+          moving[step] = await _pixels(tester);
         }
-      }
-    }, skip: skipProperGlassTests);
+
+        for (final step in steps) {
+          final rest = ValueNotifier<double>(step);
+          addTearDown(rest.dispose);
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(_scene(rest, fake: fake));
+          await tester.pump();
+          final still = await _pixels(tester);
+          expect(
+            largestDifference(moving[step]!, still),
+            lessThanOrEqualTo(1),
+            reason: 'scale $step moving against at rest',
+          );
+          // Pixel by pixel, glass over copies rounds apart from scale 1 by
+          // up to 3 levels here, with no sign; a read of the backdrop a few
+          // pixels off moves the mean along the gradient.
+          if (step >= 0.2) {
+            expect(
+              _middleShift(moving[step]!, whole, half: 12),
+              everyElement(inInclusiveRange(-0.5, 0.5)),
+              reason: 'the middle at scale $step against scale 1',
+            );
+          }
+        }
+      }, skip: skipProperGlassTests);
+    }
   }
 }

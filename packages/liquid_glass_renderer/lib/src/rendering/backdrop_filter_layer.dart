@@ -13,13 +13,34 @@ import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
 import 'package:liquid_glass_renderer/src/rendering/held_clips.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_filter.dart';
 
-/// A backdrop filter of [effect] over [clip], which reads its backdrop as a
-/// [BackdropFilterLayer] does.
+/// A backdrop filter of [effect] over [clip].
+///
+/// Without the frame's composer it reads its backdrop as a
+/// [BackdropFilterLayer] does. Where the app installed the composer
+/// (`installLiquidGlassComposer`, from `composer.dart`), it filters a copy of
+/// what is painted under it wherever the composer can draw those layers
+/// again, so a frame whose backdrop effects all draw from copies keeps clear
+/// of the offscreen pass Impeller renders a whole frame in for any backdrop
+/// filter, and of its split at every read. A frost the shader can draw
+/// ([LiquidGlassFilterEffect.frost] or a band), composited with
+/// [BlendMode.srcOver], is drawn over the copy unblurred in the frame itself
+/// and frosted as it is drawn; an app's shader
+/// ([LiquidGlassFilterEffect.shader]) or color filter (a [ui.ColorFilter]
+/// as [LiquidGlassFilterEffect.image]), composited the same way, filters the
+/// copy in the frame while what lies under it moves and an image of it while
+/// it rests; any other copy is drawn into a small image, filtered as the
+/// backdrop would be, which serves later frames while those layers are
+/// unchanged. Under a texture, a platform view, a backdrop filter
+/// or a layer type the copy cannot draw (see `LiquidGlassUnderlay`) it reads
+/// the backdrop.
+///
+/// The filter applies to the screen-aligned backdrop: under a transform that
+/// scales or turns the layer, it reads the backdrop.
 ///
 /// A shader of the app's ([LiquidGlassFilterEffect.shader]) is given the
-/// clip on the screen as its rect, the backdrop's fragments taken as the
-/// screen's device pixels; the layer is added again whenever that rect
-/// moves.
+/// clip on the screen as its rect wherever it reads the backdrop, the
+/// backdrop's fragments taken as the screen's device pixels; the layer is
+/// added again whenever that rect moves.
 ///
 /// The render object that holds the layer mixes in
 /// [LiquidGlassBackdropFilterHost].
@@ -35,6 +56,10 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   }
 
   /// What the layer does to what lies under [clip].
+  ///
+  /// Where the frame's composer is installed, the children of a band
+  /// ([LiquidGlassFrostBand]) are left out of the frames in which glass over
+  /// the band draws it in its own filter.
   LiquidGlassBackdropEffect get effect => _effect;
   LiquidGlassBackdropEffect _effect;
   set effect(LiquidGlassBackdropEffect value) {
@@ -51,7 +76,12 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   /// How the filtered backdrop composites over the backdrop, as
   /// [BackdropFilterLayer.blendMode] does.
   ///
-  /// A soft band dissolves only with [BlendMode.srcOver].
+  /// A band's frost dissolves only with [BlendMode.srcOver]. Where the frame's
+  /// composer is installed, glass draws a band in its own filter only with
+  /// it too, and a copy drawn in the filter's place holds the backdrop's own
+  /// alpha and composites as [BlendMode.srcOver]: under a fractional
+  /// opacity, whose pass starts empty, the filter's mode would find nothing
+  /// to draw over.
   BlendMode get blendMode => _blendMode;
   BlendMode _blendMode;
   set blendMode(BlendMode value) {
@@ -65,6 +95,9 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   /// backdrop once, at the first read of the key in the frame, so a later
   /// read of it does not see what was painted after that one. Null for a
   /// backdrop of its own.
+  ///
+  /// Where the frame's composer is installed, its plan decides which reads
+  /// share a backdrop, and this key goes unused.
   BackdropKey? get backdropKey => _backdropKey;
   BackdropKey? _backdropKey;
   set backdropKey(BackdropKey? value) {
@@ -424,6 +457,11 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
 /// lives until the last render object registered with it detaches. A view
 /// whose backdrop filter layers are held by no such render object fails an
 /// assertion in a debug build.
+///
+/// Where the app installed the frame's composer
+/// (`installLiquidGlassComposer`, from `composer.dart`), the layer shares
+/// copies of what lies under it as glass does; without it, the layer reads
+/// its backdrop every frame.
 mixin LiquidGlassBackdropFilterHost on RenderObject {
   /// The [LiquidGlassBackdropFilterLayer] this render object holds, or null
   /// while it holds none.

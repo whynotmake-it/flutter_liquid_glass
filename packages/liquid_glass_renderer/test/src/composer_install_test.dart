@@ -3,7 +3,6 @@ library;
 
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/composer_install.dart';
@@ -15,35 +14,17 @@ import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'hosted_band.dart';
 import 'shared.dart';
-
-Widget _glass() => const RawGlassLayer(
-  settings: GlassOptics.ios27Regular(),
-  child: SizedBox(
-    width: 120,
-    height: 60,
-    child: RawGlass(
-      shape: LiquidRoundedSuperellipse(radius: 20),
-      child: SizedBox.expand(),
-    ),
-  ),
-);
-
-RenderLiquidGlassLayer _glassLayer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
-List<GlassFrames> _frames() =>
-    GlassFrames.debugAllUnder(RendererBinding.instance.rootPipelineOwner);
 
 void main() {
   for (final (name, glass) in [
-    ('a glass layer', _glass()),
+    ('a glass layer', regularGlass),
     (
       'a fake glass layer',
       const RawGlassLayer(
@@ -78,12 +59,12 @@ void main() {
         await tester.pumpWidget(
           Directionality(textDirection: TextDirection.ltr, child: glass),
         );
-        expect(_frames().single.debugPlanner, isA<DirectReads>());
+        expect(glassFrames().single.debugPlanner, isA<DirectReads>());
 
         installLiquidGlassComposer();
         tester.binding.scheduleFrame();
         await tester.pump();
-        expect(_frames().single.debugPlanner, isA<GlassComposer>());
+        expect(glassFrames().single.debugPlanner, isA<GlassComposer>());
       },
     );
   }
@@ -96,13 +77,13 @@ void main() {
       debugLiquidGlassReadsCopies = true;
       addTearDown(installLiquidGlassComposer);
       await tester.pumpWidget(
-        Directionality(
+        const Directionality(
           textDirection: TextDirection.ltr,
-          child: Opacity(opacity: 0.5, child: _glass()),
+          child: Opacity(opacity: 0.5, child: regularGlass),
         ),
       );
-      final frames = _frames().single;
-      final layer = _glassLayer(tester);
+      final frames = glassFrames().single;
+      final layer = glassLayerOf(tester);
       bool seeded() => tester.layers.whereType<OpacitySeedLayer>().any(
         (seed) => seed.seeded,
       );
@@ -117,6 +98,28 @@ void main() {
       expect(frames.debugPlanner, isA<GlassComposer>());
       expect(layer.debugDrewOverCopy, isTrue);
       expect(seeded(), isFalse, reason: 'glass over a copy reads no backdrop');
+    },
+    skip: skipProperGlassTests,
+  );
+
+  testWidgets(
+    'the first install decides whether glass reads copies, and a later one '
+    'keeps it',
+    (tester) async {
+      debugUninstallGlassComposer();
+      addTearDown(() => composerReadsCopies = true);
+      addTearDown(installLiquidGlassComposer);
+      debugLiquidGlassReadsCopies = true;
+      installLiquidGlassComposer(readsCopies: false);
+      installLiquidGlassComposer();
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: regularGlass,
+        ),
+      );
+      expect(glassFrames().single.debugPlanner, isA<GlassComposer>());
+      expect(glassLayerOf(tester).debugDrewOverCopy, isFalse);
     },
     skip: skipProperGlassTests,
   );
@@ -152,7 +155,7 @@ void main() {
         (seed) => seed.seeded,
       );
       await tester.pumpWidget(scene(visibility: 1));
-      expect(_glassLayer(tester).debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
       expect(seeded(), isFalse);
 
       await tester.pumpWidget(scene(visibility: 0));
@@ -163,14 +166,40 @@ void main() {
   );
 
   testWidgets(
+    'glass that reads a copy paints into the same slot layer frame after '
+    'frame',
+    (tester) async {
+      debugLiquidGlassReadsCopies = true;
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: regularGlass,
+        ),
+      );
+      final layer = glassLayerOf(tester);
+      final slot = tester.layers.whereType<GlassSlotLayer>().single;
+      for (var i = 0; i < 3; i++) {
+        layer.markNeedsPaint();
+        await tester.pump();
+        expect(layer.debugDrewOverCopy, isTrue);
+        expect(tester.layers.whereType<GlassSlotLayer>().single, same(slot));
+      }
+    },
+    skip: skipProperGlassTests,
+  );
+
+  testWidgets(
     'glass turned to its backdrop while it shows paints again without a '
     'copy slot, and back',
     (tester) async {
       debugLiquidGlassReadsCopies = true;
       await tester.pumpWidget(
-        Directionality(textDirection: TextDirection.ltr, child: _glass()),
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: regularGlass,
+        ),
       );
-      final layer = _glassLayer(tester);
+      final layer = glassLayerOf(tester);
       bool slotted() => tester.layers.whereType<GlassSlotLayer>().isNotEmpty;
       expect(layer.debugDrewOverCopy, isTrue);
       expect(slotted(), isTrue);
@@ -201,81 +230,41 @@ void main() {
     debugUninstallGlassComposer();
     debugLiquidGlassReadsCopies = true;
     addTearDown(installLiquidGlassComposer);
-    tester.view
-      ..physicalSize = const Size(260, 200)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     LiquidGlassBackdropFilterLayer band() =>
         tester.layers.whereType<LiquidGlassBackdropFilterLayer>().single;
 
     await tester.pumpWidget(
-      const Directionality(
+      Directionality(
         textDirection: TextDirection.ltr,
         child: Stack(
           children: [
-            Positioned.fill(
+            const Positioned.fill(
               child: ColoredBox(
                 color: Color(0xFF3060C0),
                 child: Center(child: Text('Page under the band')),
               ),
             ),
-            Positioned(left: 0, right: 0, top: 0, height: 60, child: _Band()),
+            Positioned(left: 0, right: 0, top: 0, height: 60, child: _band),
           ],
         ),
       ),
     );
-    expect(_frames().single.debugPlanner, isA<DirectReads>());
+    expect(glassFrames().single.debugPlanner, isA<DirectReads>());
     expect(band().serves, isFalse);
 
     installLiquidGlassComposer();
     tester.binding.scheduleFrame();
     await tester.pump();
-    expect(_frames().single.debugPlanner, isA<GlassComposer>());
+    expect(glassFrames().single.debugPlanner, isA<GlassComposer>());
     expect(band().serves, isTrue);
   }, skip: skipProperGlassTests);
 }
 
-class _Band extends LeafRenderObjectWidget {
-  const _Band();
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBand();
-}
-
-class _RenderBand extends RenderBox with LiquidGlassBackdropFilterHost {
-  final _layer = LayerHandle<LiquidGlassBackdropFilterLayer>();
-
-  @override
-  LiquidGlassBackdropFilterLayer? get backdropFilterLayer => _layer.layer;
-
-  @override
-  bool get sizedByParent => true;
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  bool get isRepaintBoundary => true;
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      constraints.biggest;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final layer = (_layer.layer ??= LiquidGlassBackdropFilterLayer(
-      effect: LiquidGlassFilterEffect.image(
-        ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-        reach: 3,
-      ),
-      clip: offset & size,
-    ))..clip = offset & size;
-    context.pushLayer(layer, (_, _) {}, offset);
-  }
-
-  @override
-  void dispose() {
-    _layer.layer = null;
-    super.dispose();
-  }
-}
+final _band = HostedBand(
+  LiquidGlassFilterEffect.image(
+    ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
+    reach: 3,
+  ),
+  repaintBoundary: true,
+);

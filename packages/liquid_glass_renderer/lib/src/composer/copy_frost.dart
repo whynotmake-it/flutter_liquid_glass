@@ -3,15 +3,19 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/composer/copy_levels.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
 import 'package:liquid_glass_renderer/src/composer/pinned_layer.dart';
 import 'package:liquid_glass_renderer/src/painting/frost_dissolve.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
+import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
+import 'package:liquid_glass_renderer/src/plan/work.dart';
 import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_filter.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
@@ -38,53 +42,138 @@ CopyNeed? frostNeed(double sigma, {required double devicePixelRatio}) {
   );
 }
 
+/// Whether a band draws its law, the blur its mask narrows and its fill:
+/// from the levels beside a copy ([bandNeed]) or from reads of its backdrop.
+/// Not where shader frost is off, the renderer is not Impeller or the
+/// programs are not loaded yet: there every read of a band, a copy Impeller
+/// filtered or its backdrop, frosts by the mask's alpha over one blur, so a
+/// band looks the same in a frame whichever way it reads.
+@internal
+bool get bandLawDrawn =>
+    glassPolicy.shaderBlurs &&
+    FullGlass.shaderFilters &&
+    GlassShaderPrograms.load(ShaderProgram.backdropBand.key) != null &&
+    CopyLevelPasses.ready;
+
+/// The need of a copy `backdrop_band.frag` draws [band]'s frost from, out of
+/// the levels beside it, or null where the band does not draw its law
+/// ([bandLawDrawn]).
+///
+/// The levels run from the blur where the band's mask is least to all of
+/// it, with a level of the band's fill. The copy holds the band alone: as
+/// iOS 27's scroll edge does, the blur and the fill read nothing past the
+/// band's edges and weigh what they read inside them as a whole.
+///
+/// NEAR: a band shown before the programs load, which the warm-up loads,
+/// frosts as the baked filter does for those frames, by the mask's alpha
+/// over one blur with no fill, and from its levels after. The policy and
+/// the platform do not change while it shows, so that is the one change of
+/// look it has.
+@internal
+CopyNeed? bandNeed(
+  LiquidGlassFrostBand band, {
+  required double devicePixelRatio,
+}) {
+  if (!bandLawDrawn) return null;
+  final whole = band.sigma;
+  return CopyNeed.levelled(
+    CopyLevels(
+      least: whole * band.taperAt(band.leastMask),
+      most: whole,
+      bandFill: band.fill.fills ? band.fill.sigma : 0,
+      margin: 0,
+    ),
+    devicePixelRatio: devicePixelRatio,
+    maxShare: glassPolicy.maxCopyShare,
+    fittedBlur: true,
+  );
+}
+
 /// Records an image copy as a backdrop filter over its part of the screen
 /// draws it: frosted by `backdrop_frost.frag` where a frost is given, or as
 /// the copy holds it, filtered already. It owns the frost's shader.
 @internal
 final class ImageFilterRecorder {
   ui.FragmentShader? _shader;
+  ui.FragmentShader? _bandShader;
 
   /// The part [shown] of [copy], in screen coordinates, drawn into
-  /// coordinates that [origin] shifts to the screen's: frosted by [frost]
-  /// where given, cut to [outline], in the drawn coordinates, where there is
-  /// one, and dissolving into what lies under it between the screen's
-  /// logical rows of [dissolve].
+  /// coordinates that [screenToLocal] takes the screen's to: frosted by
+  /// [frost] where given, cut to [outline], in the drawn coordinates, where
+  /// there is one, and dissolving into what lies under it between the
+  /// screen's logical rows of [dissolve]. The frost reads the copy no further
+  /// than [cut] (`ImagePlace.frostSampling`).
   ui.Picture record(
     ImageCopy copy,
     Rect shown,
-    Offset origin, {
+    Matrix4 screenToLocal, {
     LiquidGlassFrostFilterEffect? frost,
     Path? outline,
     FrostDissolve dissolve = FrostDissolve.none,
+    DeviceBox? cut,
   }) => switch (frost) {
     final frost? => _recordFrostedCopy(
       copy,
       shown,
-      origin,
+      screenToLocal,
       frost: frost,
       shader: _shader ??= newFrostShader(),
       outline: outline,
       dissolve: dissolve,
+      cut: cut,
     ),
     null => _recordFilteredCopy(
       copy,
       shown,
-      origin,
+      screenToLocal,
       outline: outline,
       dissolve: dissolve,
     ),
   };
 
   /// The part [shown] of [copy], in screen coordinates, drawn into
-  /// coordinates that [origin] shifts to the screen's, through the filter
+  /// coordinates that [screenToLocal] takes the screen's to as
+  /// `backdrop_band.frag` draws [frost] from the copy and the levels beside
+  /// it, its mask's rows [dissolve] in the screen's logical rows, reading the
+  /// copy no further than [cut] (`ImagePlace.frostSampling`).
+  ui.Picture recordBand(
+    ImageCopy copy,
+    Rect shown,
+    Matrix4 screenToLocal, {
+    required BandFrost frost,
+    FrostDissolve dissolve = FrostDissolve.none,
+    DeviceBox? cut,
+  }) {
+    final shader = _bandShader ??= newBandShader();
+    final read = copy.readOf(shown);
+    _setBand(
+      shader,
+      read.bandSampling(dissolve: dissolve, cut: cut),
+      frost,
+    );
+    shader.setImageSampler(0, copy.image, filterQuality: FilterQuality.low);
+    if (!kReleaseMode) GlassWork.pictures++;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)..transform(screenToLocal.storage);
+    read.toImage(canvas);
+    canvas.drawRect(
+      read.source,
+      Paint()
+        ..shader = shader
+        ..isAntiAlias = false,
+    );
+    return recorder.endRecording();
+  }
+
+  /// The part [shown] of [copy], in screen coordinates, drawn into
+  /// coordinates that [screenToLocal] takes the screen's to, through the filter
   /// [filterFor] makes for where [shown] lies in the fragments it filters:
   /// the copy's own pixels, counted from its corner. The copy is filtered
   /// once into an image of its own, which the picture draws.
   ui.Picture recordShaded(
     ImageCopy copy,
     Rect shown,
-    Offset origin,
+    Matrix4 screenToLocal,
     ui.ImageFilter Function(Rect shown) filterFor,
   ) {
     final source = copy.readOf(copy.rect).source;
@@ -103,21 +192,50 @@ final class ImageFilterRecorder {
     if (!kReleaseMode) GlassWork.pictures++;
     final drawn = ui.PictureRecorder();
     Canvas(drawn)
-      ..clipRect(shown.shift(-origin), doAntiAlias: false)
-      ..drawImageRect(
-        image,
-        Offset.zero & size,
-        copy.rect.shift(-origin),
-        _asIs,
-      );
+      ..transform(screenToLocal.storage)
+      ..clipRect(shown, doAntiAlias: false)
+      ..drawImageRect(image, Offset.zero & size, copy.rect, _asIs);
     image.dispose();
     return drawn.endRecording();
   }
 
-  /// Lets go of the frost's shader.
+  /// The part [shown] of [copy], in screen coordinates, drawn through
+  /// [color] over what lies under it, cut to [shown] at whole pixels as a
+  /// backdrop filter of the color in a clip draws it, into the coordinates
+  /// [screenToLocal] maps the screen's to.
+  ///
+  /// The whole copy is drawn and the clip cuts it: an image whose edge lies
+  /// inside a pixel covers that pixel in part under Impeller's multisampling,
+  /// whether or not the paint antialiases.
+  ui.Picture recordColored(
+    ImageCopy copy,
+    Rect shown,
+    Matrix4 screenToLocal,
+    ui.ColorFilter color,
+  ) {
+    if (!kReleaseMode) GlassWork.pictures++;
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder)
+      ..transform(screenToLocal.storage)
+      ..clipRect(shown, doAntiAlias: false)
+      ..drawImageRect(
+        copy.image,
+        copy.readOf(copy.rect).source,
+        copy.rect,
+        Paint()
+          ..colorFilter = color
+          ..filterQuality = FilterQuality.none
+          ..isAntiAlias = false,
+      );
+    return recorder.endRecording();
+  }
+
+  /// Lets go of the frost's and the band's shaders.
   void dispose() {
     _shader?.dispose();
     _shader = null;
+    _bandShader?.dispose();
+    _bandShader = null;
   }
 }
 
@@ -126,8 +244,8 @@ final _asIs = Paint()
   ..blendMode = BlendMode.src
   ..filterQuality = FilterQuality.none;
 
-// A filtered [copy] drawn into coordinates that [origin] shifts to the
-// screen's: the part [shown], in screen coordinates, cut to [outline], in
+// A filtered [copy] drawn into coordinates that [screenToLocal] takes the
+// screen's to: the part [shown], in screen coordinates, cut to [outline], in
 // the drawn coordinates, when there is one.
 //
 // The copy already holds the filtered backdrop composited over the
@@ -137,7 +255,7 @@ final _asIs = Paint()
 ui.Picture _recordFilteredCopy(
   ImageCopy copy,
   Rect shown,
-  Offset origin, {
+  Matrix4 screenToLocal, {
   Path? outline,
   FrostDissolve dissolve = FrostDissolve.none,
 }) {
@@ -145,7 +263,7 @@ ui.Picture _recordFilteredCopy(
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   if (outline != null) canvas.clipPath(outline);
-  canvas.translate(-origin.dx, -origin.dy);
+  canvas.transform(screenToLocal.storage);
   if (dissolve.isNone) {
     canvas.drawImageRect(copy.image, copy.readOf(shown).source, shown, _asIs);
   } else {
@@ -166,9 +284,74 @@ ui.FragmentShader newFrostShader() =>
     GlassShaderPrograms.cached(ShaderProgram.backdropFrost.key)!
         .fragmentShader();
 
+/// The shader `backdrop_band.frag` draws a band's frost with; its owner
+/// disposes it.
+@internal
+ui.FragmentShader newBandShader() =>
+    GlassShaderPrograms.cached(ShaderProgram.backdropBand.key)!
+        .fragmentShader();
+
+/// What `backdrop_band.frag` draws of a band from a copy beside the copy's
+/// sampling: the sigma, in the copy's pixels, of its blur where its mask is
+/// whole, its color matrix, the levels the copy carries
+/// ([PlacedCopy.bandLanes]), how it mixes its fill in ([bandFillOf]) and
+/// where it reads the fill ([bandFillLanes]).
+@internal
+typedef BandFrost = ({
+  double sigma,
+  List<double>? colorMatrix,
+  List<double> levels,
+  List<double> fill,
+  List<double> fillAt,
+});
+
+/// How [band] mixes its fill in, as `bandFillMix` takes it: how far a
+/// channel moves toward the fill where it is lighter and where it is darker,
+/// how much of the result the fill covers, and 1 where all three fall with
+/// the mask, 0 where they hold.
+@internal
+List<double> bandFillOf(LiquidGlassFrostBand band) {
+  final fill = band.fill;
+  if (!fill.fills) return const [0, 0, 0, 0];
+  return [
+    clampDouble(fill.lighten, 0, 1),
+    clampDouble(fill.darken, 0, 1),
+    clampDouble(fill.cover, 0, 1),
+    if (band.fillFollowsMask) 1 else 0,
+  ];
+}
+
+/// What `backdrop_band.frag` draws of [band] from [copy], on a screen of
+/// [devicePixelRatio].
+@internal
+BandFrost bandFrostOf(
+  LiquidGlassFrostBand band,
+  PlacedCopy copy, {
+  required double devicePixelRatio,
+}) => (
+  sigma: band.sigma * devicePixelRatio / copy.place.share,
+  colorMatrix: band.colorMatrix,
+  levels: copy.bandLanes,
+  fill: bandFillOf(band),
+  fillAt: band.fill.fills
+      ? bandFillLanes(copy.place.levels, at: copy.place.levelAt)
+      : const [0, 0, 0],
+);
+
+/// The filter that draws [frost] as [sampling] says.
+@internal
+ui.ImageFilter bandFilter(
+  FrostSampling sampling,
+  BandFrost frost,
+  ui.FragmentShader shader,
+) {
+  _setBand(shader, sampling, frost);
+  return inputShaderFilterNow(shader);
+}
+
 // [frost] drawn from the unblurred [copy] by [shader], into
-// coordinates that [origin] shifts to the screen's: the part [shown], in
-// screen coordinates, cut to [outline], in the drawn coordinates, when
+// coordinates that [screenToLocal] takes the screen's to: the part [shown],
+// in screen coordinates, cut to [outline], in the drawn coordinates, when
 // there is one.
 //
 // A rect drawn in the copy image's pixels, so that the shader's fragment
@@ -176,16 +359,17 @@ ui.FragmentShader newFrostShader() =>
 ui.Picture _recordFrostedCopy(
   ImageCopy copy,
   Rect shown,
-  Offset origin, {
+  Matrix4 screenToLocal, {
   required LiquidGlassFrostFilterEffect frost,
   required ui.FragmentShader shader,
   Path? outline,
   FrostDissolve dissolve = FrostDissolve.none,
+  DeviceBox? cut,
 }) {
   final read = copy.readOf(shown);
   _setFrost(
     shader,
-    read.frostSampling(frost.sigma, dissolve: dissolve),
+    read.frostSampling(frost.sigma, dissolve: dissolve, cut: cut),
     frost.colorMatrix,
   );
   shader.setImageSampler(0, copy.image, filterQuality: FilterQuality.low);
@@ -193,7 +377,7 @@ ui.Picture _recordFrostedCopy(
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
   if (outline != null) canvas.clipPath(outline);
-  canvas.translate(-origin.dx, -origin.dy);
+  canvas.transform(screenToLocal.storage);
   read.toImage(canvas);
   final source = read.source;
   final paint = Paint()
@@ -202,13 +386,6 @@ ui.Picture _recordFrostedCopy(
   canvas.drawRect(source, paint);
   return recorder.endRecording();
 }
-
-/// From the screen's device pixels to a frost's coordinates, which begin at
-/// [origin] of the screen.
-@internal
-Matrix4 frostToLocal(Offset origin, double devicePixelRatio) =>
-    Matrix4.translationValues(-origin.dx, -origin.dy, 0)
-      ..scaleByDouble(1 / devicePixelRatio, 1 / devicePixelRatio, 1, 1);
 
 /// The filter that frosts as [sampling] says, through [colorMatrix].
 @internal
@@ -226,7 +403,7 @@ ui.ImageFilter frostFilter(
 /// each axis of it.
 @internal
 final class CopyFrost extends PinnedPasses {
-  const CopyFrost._(super.filters, this.program);
+  const CopyFrost._(super.filters, this.program, {required this.reads});
 
   /// What frosts a layer as [sampling] says, or null before its program is
   /// loaded: one pass of nine reads, a pass an axis over every pixel of the
@@ -243,9 +420,11 @@ final class CopyFrost extends PinnedPasses {
     if (lattice != null) return _inPlaceFilters[sampling] = lattice;
     _setFrost(shader, sampling, null);
     // The one shader holds other uniforms by the time a scene takes this.
-    final sparse = CopyFrost._([
-      inputShaderFilterNow(shader),
-    ], ShaderProgram.backdropFrost.key);
+    final sparse = CopyFrost._(
+      [inputShaderFilterNow(shader)],
+      ShaderProgram.backdropFrost.key,
+      reads: _sparseTaps,
+    );
     // Sparse taps that stand in until the lattice's program loads are not
     // kept.
     final standsIn = frostLatticeOf(sampling.frost) != null;
@@ -254,6 +433,18 @@ final class CopyFrost extends PinnedPasses {
 
   /// The asset key of the program that draws the frost.
   final String program;
+
+  /// The texels each pass reads for a pixel.
+  final int reads;
+
+  /// What the passes draw over a copy of [size].
+  LiquidGlassPassWork workOver(Size size) {
+    var work = const LiquidGlassPassWork();
+    for (var i = 0; i < filters.length; i++) {
+      work += passOver(size, reads: reads);
+    }
+    return work;
+  }
 }
 
 /// What a copy holds of a frost drawn into it at its own pixels: the layers
@@ -419,8 +610,16 @@ CopyFrost? _latticeOf(FrostSampling sampling) {
     passes.length == lattice.passes,
     'FrostLattice.passes counts the passes a ${lattice.name} frost builds',
   );
-  return CopyFrost._(passes, key);
+  return CopyFrost._(
+    passes,
+    key,
+    reads: square ? latticeSquarePairs * latticeSquarePairs : latticeMostPairs,
+  );
 }
+
+// The most taps backdrop_frost.frag reads a pixel of a sparse frost
+// (frost.glsl's frostSixteen).
+const _sparseTaps = 16;
 
 // Chrome over a scroll keeps a copy's place, so its filter too.
 final _inPlaceFilters = <FrostSampling, CopyFrost>{};
@@ -436,7 +635,8 @@ final class _FrostLayout {
       shown = uniformAt(shader, 'uShown'),
       matrix = uniformAt(shader, 'uMatrix'),
       offset = uniformAt(shader, 'uOffset'),
-      dissolve = uniformAt(shader, 'uDissolve');
+      dissolve = uniformAt(shader, 'uDissolve'),
+      origin = uniformAt(shader, 'uOrigin');
 
   final int size;
   final int bounds;
@@ -446,6 +646,7 @@ final class _FrostLayout {
   final int matrix;
   final int offset;
   final int dissolve;
+  final int origin;
 }
 
 _FrostLayout? _frostLayout;
@@ -463,6 +664,7 @@ void _setFrost(
     :texelsPerFragment,
     :shown,
     :dissolve,
+    :origin,
   ) = sampling;
   final m = colorMatrix ?? identityColorMatrix;
   final layout = _frostLayout ??= _FrostLayout(shader);
@@ -488,5 +690,74 @@ void _setFrost(
   putFloats(shader, layout.offset, [
     for (var row = 0; row < 4; row++) m[row * 5 + 4] / 255,
   ]);
-  putFloats(shader, layout.dissolve, [dissolve.whole, dissolve.gone]);
+  putFloats(shader, layout.dissolve, [
+    dissolve.whole,
+    dissolve.gone,
+    dissolve.floor,
+  ]);
+  putFloats(shader, layout.origin, [origin.dx, origin.dy]);
+}
+
+// Where backdrop_band.frag takes each uniform block, read from the program
+// by name: its instances share one layout.
+final class _BandLayout {
+  _BandLayout(ui.FragmentShader shader)
+    : size = uniformAt(shader, 'uSize'),
+      band = uniformAt(shader, 'uBandFrost'),
+      copy = uniformAt(shader, 'uCopy'),
+      origin = uniformAt(shader, 'uOrigin');
+
+  final int size;
+  final int band;
+  final int copy;
+  final int origin;
+}
+
+_BandLayout? _bandLayout;
+
+// The uniforms of backdrop_band.frag.
+void _setBand(
+  ui.FragmentShader shader,
+  FrostSampling sampling,
+  BandFrost frost,
+) {
+  final FrostSampling(
+    :size,
+    :bounds,
+    :texelsPerFragment,
+    :shown,
+    :dissolve,
+    :origin,
+  ) = sampling;
+  final m = frost.colorMatrix ?? identityColorMatrix;
+  List<double> column(int at) => [
+    for (var row = 0; row < 4; row++) m[row * 5 + at],
+  ];
+  final layout = _bandLayout ??= _BandLayout(shader);
+  putFloats(shader, layout.size, [size.width, size.height]);
+  putLanes(shader, layout.band, BandFrostLane.values, {
+    BandFrostLane.fromRed: column(0),
+    BandFrostLane.fromGreen: column(1),
+    BandFrostLane.fromBlue: column(2),
+    BandFrostLane.fromAlpha: column(3),
+    BandFrostLane.offset: [
+      for (var row = 0; row < 4; row++) m[row * 5 + 4] / 255,
+    ],
+    BandFrostLane.bounds: [
+      bounds.left,
+      bounds.top,
+      bounds.right,
+      bounds.bottom,
+    ],
+    BandFrostLane.shown: [shown.left, shown.top, shown.right, shown.bottom],
+    BandFrostLane.taper: dissolve.taper.stops,
+    BandFrostLane.rows: [dissolve.whole, dissolve.gone, dissolve.floor],
+    BandFrostLane.fadesOut: [if (dissolve.fadesOut) 1 else 0],
+    BandFrostLane.scale: [texelsPerFragment],
+    BandFrostLane.sigma: [frost.sigma],
+    BandFrostLane.fill: frost.fill,
+    BandFrostLane.fillAt: frost.fillAt,
+  });
+  putFloats(shader, layout.copy, frost.levels);
+  putFloats(shader, layout.origin, [origin.dx, origin.dy]);
 }

@@ -44,10 +44,9 @@ Future<int Function(int x, int y)> _inScene(Size size, Rect clip) {
   final builder = ui.SceneBuilder()
     ..pushClipRect(clip, clipBehavior: ui.Clip.hardEdge);
   PinnedLayers.push(builder, _clamped, Offset.zero, size);
-  builder
-    ..addPicture(Offset.zero, square.endRecording())
-    ..pop()
-    ..pop();
+  builder.addPicture(Offset.zero, square.endRecording());
+  PinnedLayers.pop(builder);
+  builder.pop();
   final scene = builder.build();
   final image = scene.toImageSync(_canvas, _canvas);
   scene.dispose();

@@ -2,8 +2,11 @@ import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/composer/rig_fill.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -11,7 +14,11 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'shared.dart';
 
 void main() {
-  group('glass', () {
+  group('glass reading its backdrop directly', () {
+    setUp(() {
+      debugLiquidGlassReadsCopies = false;
+    });
+
     Widget glass() => const RawGlassLayer(
       child: RawGlass(
         shape: LiquidOval(),
@@ -60,7 +67,11 @@ void main() {
     });
   });
 
-  group('a LiquidGlassBackdropFilter', () {
+  group('a LiquidGlassBackdropFilter reading its backdrop directly', () {
+    setUp(() {
+      debugLiquidGlassReadsCopies = false;
+    });
+
     final effect = LiquidGlassFilterEffect.image(
       ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4),
       reach: 12,
@@ -133,5 +144,21 @@ void main() {
       );
       expect(keys, [isNull, isNull]);
     });
+  });
+
+  test("a planned read keeps the backdrop the plan gave it", () {
+    final rig = BackdropRig();
+    final filter = ui.ImageFilter.blur(sigmaX: 1, sigmaY: 1);
+    final planned = BackdropKey();
+    rig.bindFilter(filter);
+    RigFill(rig).showBackdrop(planned, work: const {});
+    rig.bindFilter(filter);
+    expect(rig.filterLayer!.backdropKey, same(planned));
+
+    final group = BackdropKey();
+    rig
+      ..bindFilter(filter)
+      ..shareBackdrop(group);
+    expect(rig.filterLayer!.backdropKey, same(group));
   });
 }

@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
@@ -34,8 +35,12 @@ final class ImageRead extends ReadSource {
 
 /// A backdrop filter: the frame goes offscreen, and splits once per read.
 final class BackdropRead extends ReadSource {
-  /// Creates the source, in backdrop [group] where it shares one.
-  const BackdropRead({this.group});
+  /// Creates the source, read for [cause], in backdrop [group] where it
+  /// shares one.
+  const BackdropRead({required this.cause, this.group});
+
+  /// Why the read takes the backdrop.
+  final LiquidGlassBackdropCause cause;
 
   /// The group of backdrop reads that share one copy of the backdrop, taken
   /// at the first of them, or null for a read on its own.
@@ -49,15 +54,23 @@ final class GlassRead {
     : footprint = lead.ask.reads,
       drawn = lead.ask.drawn,
       askedShare = lead.ask.look.need.share,
-      shapes = lead.ask.look.shapes {
+      shapes = lead.ask.look.shapes,
+      glows = lead.ask.glows {
     members.add(lead);
   }
 
   /// The shapes in its members' shared atlas.
   int shapes;
 
+  /// The glowing shapes its members' shaders light.
+  int glows;
+
   /// The first member in paint order; the filter draws at its place.
   final SiteFacts lead;
+
+  /// The order its copy replays up to: nothing from there to its [lead]
+  /// reaches what it reads ([SiteFacts.copyFloor]).
+  int get stop => lead.copyFloor + 1;
 
   /// Everything drawn from this read, in paint order.
   final List<SiteFacts> members = [];
@@ -69,6 +82,29 @@ final class GlassRead {
   /// The glass that draws the band leading this read, in the band's place.
   SiteFacts? get bandPainter =>
       lead.isBand && members.length > 1 ? members[1] : null;
+
+  /// Where on the screen its glass reads the fill of its copy: what its
+  /// glass members read, refracted reads included.
+  Rect get fillReads => _readsOf(glassMembers);
+
+  /// Where on the screen the fill of the scroll edge leading it is read:
+  /// where the band draws, and where its glass reads, which draws the band
+  /// under it or fills from the band's fill.
+  Rect get bandFillReads {
+    final glass = fillReads;
+    if (!lead.isBand) return glass;
+    final band = lead.ask.drawn;
+    return glass.isEmpty ? band : band.expandToInclude(glass);
+  }
+
+  static Rect _readsOf(Iterable<SiteFacts> sites) {
+    Rect? union;
+    for (final site in sites) {
+      final reads = site.ask.reads;
+      union = union?.expandToInclude(reads) ?? reads;
+    }
+    return union ?? Rect.zero;
+  }
 
   /// What this read holds of what lies under it.
   Rect footprint;
@@ -115,6 +151,10 @@ final class GlassRead {
   /// Whether what it holds differs from the last frame.
   bool changed = false;
 
+  /// The read whose image it draws from, an [ImageRead] over the same layers
+  /// whose image holds this one's too, or null where it reads its own.
+  GlassRead? imageOf;
+
   /// Whether the glass drawn from it cuts its filter's quad to itself
   /// ([PlanPolicy.clipDeadRatio]).
   bool clipsToGlass = false;
@@ -137,19 +177,43 @@ final class GlassRead {
   /// image, else [scenePasses].
   int get passes => source is ImageRead ? 0 : scenePasses;
 
+  /// Its copy as the frame lays it out, which an image of it holds alike, or
+  /// null for a read that only ever reads an image.
+  CornerPlace? get inFrame =>
+      lead.ask.look.imageOnly ? null : CornerPlace.inFrame(layout);
+
+  /// Whether it reads an image in every frame it can: its lead reads no
+  /// scene, or its copy in the frame has no room for its fill
+  /// ([CornerPlace.losesFill]).
+  bool get readsNoScene => lead.readsNoScene || (inFrame?.losesFill ?? false);
+
+  /// Whether an image of it blurs its copy where it lies
+  /// ([ReadLayout.imageBlursInPlace]), as its copy in the frame does.
+  bool get imageBlursInPlace => switch (inFrame) {
+    final place? => place.blursInPlace && !place.losesFill,
+    null => false,
+  };
+
   /// The passes it issues drawn in the scene: its filter's layer, the layers
   /// its copy passes through where it lies ([CornerPlace.passes]), what its
   /// copy draws apart of the screen, and all of that again for each read it
   /// holds that is no image, where its copy holds some of it.
-  int get scenePasses =>
-      source is BackdropRead ? 1 : _drawnIn(CornerPlace.inFrame(layout));
+  int get scenePasses => source is BackdropRead
+      ? 1
+      : _drawnIn(CornerPlace.inFrame(layout), (place) => place.passes);
 
-  int _drawnIn(CornerPlace place) {
-    var total = 1 + passesUnder + place.passes;
+  /// The [scenePasses] an image of the read spares as the image rent weighs
+  /// them ([CornerPlace.sparedPasses]).
+  int get sparedPasses => source is BackdropRead
+      ? 1
+      : _drawnIn(CornerPlace.inFrame(layout), (place) => place.sparedPasses);
+
+  int _drawnIn(CornerPlace place, int Function(CornerPlace) passesOf) {
+    var total = 1 + passesUnder + passesOf(place);
     for (final inner in nested) {
       if (inner.source is ImageRead) continue;
-      if (CornerPlace.nestedIn(inner.layout, layout) case final place?) {
-        total += inner._drawnIn(place);
+      if (CornerPlace.nestedIn(inner.layout, place) case final held?) {
+        total += inner._drawnIn(held, passesOf);
       }
     }
     return total;
@@ -161,7 +225,7 @@ sealed class SiteFate {
   const SiteFate();
 }
 
-/// Idle, off screen or outside its clips.
+/// Idle, or on no pixel of the screen inside its clips.
 final class HiddenFate extends SiteFate {
   /// Creates the fate.
   const HiddenFate();

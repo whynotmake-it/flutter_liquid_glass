@@ -45,7 +45,6 @@ void main() {
   testWidgets('the levels drawn repeat each period of the grid', (
     tester,
   ) async {
-    if (!ui.ImageFilter.isShaderFilterSupported) return;
     await tester.runAsync(precacheLiquidGlass);
     expect(CopyLevelPasses.ready, isTrue);
     for (final levels in const [
@@ -94,5 +93,5 @@ void main() {
         isTrue,
       );
     }
-  });
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
 }

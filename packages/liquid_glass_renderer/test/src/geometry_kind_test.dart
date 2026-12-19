@@ -62,10 +62,7 @@ void main() {
         await tester.pumpWidget(
           _scene(left: 20 + (step < 3 ? 0 : step * 7.0), shapes: shapes),
         );
-        final layer = tester.allRenderObjects
-            .whereType<RenderLiquidGlassLayer>()
-            .toSet()
-            .single;
+        final layer = glassLayerOf(tester);
         final fate = layer.debugFate;
         expect(fate, isA<LeadFate>(), reason: 'step $step');
         final read = (fate! as LeadFate).read;

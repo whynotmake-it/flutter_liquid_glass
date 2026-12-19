@@ -77,26 +77,15 @@ Widget _page({
 );
 
 Future<void> _screen(WidgetTester tester, Widget page) async {
-  tester.view.physicalSize = const Size(400, 800);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(400, 800));
   await tester.pumpWidget(page);
   await tester.pump();
 }
 
 Future<Color> _pixel(WidgetTester tester, Offset at) async {
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const Key('page')),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final data = (await tester.runAsync(image.toByteData))!;
-  final i = (at.dy.round() * image.width + at.dx.round()) * 4;
-  return Color.fromARGB(
-    255,
-    data.getUint8(i),
-    data.getUint8(i + 1),
-    data.getUint8(i + 2),
-  );
+  final image = await boundaryImage(tester, find.byKey(const Key('page')));
+  final (:r, :g, :b, a: _) = image.rgbaAt(at.dx.round(), at.dy.round());
+  return Color.fromARGB(255, r, g, b);
 }
 
 void main() {
@@ -121,7 +110,6 @@ void main() {
     }, skip: skipProperGlassTests);
 
     testWidgets('draws the glass inside it, over the backdrop', (tester) async {
-      if (!ui.ImageFilter.isShaderFilterSupported) return;
       await tester.runAsync(precacheLiquidGlass);
       await _screen(tester, _page(foreign: _glass()));
       final report = await expectGlassBudget(tester, backdropReads: 1);
@@ -141,9 +129,7 @@ void main() {
 
     testWidgets('reads the backdrop under all glass on the first frame of its '
         'type', (tester) async {
-      tester.view.physicalSize = const Size(400, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(400, 800));
       LiquidGlassFrameReport? first;
       void note(LiquidGlassFrameReport report) => first ??= report;
       LiquidGlassFrameReports.addListener(note);

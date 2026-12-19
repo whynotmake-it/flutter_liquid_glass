@@ -1,6 +1,8 @@
 part of 'backdrop_rig.dart';
 
-/// A [BackdropRig] that paints the filter of a fake glass layer.
+/// A [BackdropRig] that also remembers the filter, frost and clip a fake
+/// glass layer last painted through it ([painted]), for a planner that draws
+/// that filter over a copy of what lies under it.
 @internal
 class FakeBackdropRig extends BackdropRig {
   /// Creates a rig whose backdrop reads share the backdrop of [key], if any.

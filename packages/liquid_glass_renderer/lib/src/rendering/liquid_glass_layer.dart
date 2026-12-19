@@ -1154,7 +1154,12 @@ extension RenderLiquidGlassLayerDebug on RenderLiquidGlassLayer {
   Tiling? get debugTiling => _drift.tiling;
 }
 
-/// What the package and its tests read of a [RenderLiquidGlassLayer].
+/// What the frame's composer reads of a [RenderLiquidGlassLayer] and does to
+/// it, to draw the glass from copies. With the `@internal` members of
+/// [LiquidGlassRenderObject] (what the plan has it read, its retained clip,
+/// its compositor translation and its shadows) and
+/// [TransformTrackingRenderObjectMixin.attachment], it is the whole seam
+/// between the glass and the composer's side of it.
 @internal
 extension ComposedGlassLayer on RenderLiquidGlassLayer {
   /// How the glass reads its backdrop.

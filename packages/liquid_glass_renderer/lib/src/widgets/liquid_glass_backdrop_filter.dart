@@ -7,17 +7,30 @@ import 'package:liquid_glass_renderer/src/rendering/render_backdrop_filter.dart'
 /// paints [child] over that: what a [BackdropFilter] inside a [ClipRect]
 /// draws.
 ///
-/// It reads its backdrop as a [BackdropFilter] does. It filters its own
-/// bounds, where a [BackdropFilter] filters everything inside the clip
-/// around it; a clip above it, such as a [ClipRRect], cuts it further.
-/// Filters made with [LiquidGlassBackdropFilter.grouped] under one
-/// [BackdropGroup], or given one [backdropGroupKey], take one backdrop
-/// between them, as [BackdropFilter]s do.
+/// Where the app installed the frame's composer
+/// (`installLiquidGlassComposer`, from `composer.dart`), the effect is drawn
+/// from a copy of the layers under it wherever the composer can draw them
+/// again, so the frame keeps clear of the offscreen pass Impeller renders a
+/// whole frame in for any backdrop filter; it reads the backdrop as a
+/// [BackdropFilter] does without the composer, under a texture, a platform
+/// view or a layer type the composer does not know, and where it is scaled
+/// or turned. A frost drawn over a copy is near Impeller's blur, not equal
+/// to it.
+///
+/// It filters its own bounds, where a [BackdropFilter] filters everything
+/// inside the clip around it; a clip above it, such as a [ClipRRect], cuts
+/// it further. Without the composer, filters made with
+/// [LiquidGlassBackdropFilter.grouped] under one [BackdropGroup], or given
+/// one [backdropGroupKey], take one backdrop between them, as
+/// [BackdropFilter]s do; with it, the composer decides which reads share a
+/// backdrop, and each filter draws from a copy of its own.
 ///
 /// The effect is a frost ([LiquidGlassFilterEffect.frost]), an image
 /// filter ([LiquidGlassFilterEffect.image]) or a fragment shader of the
-/// app's ([LiquidGlassFilterEffect.shader]); the band of a scroll edge is
-/// its holder's, which paints the band's fade.
+/// app's ([LiquidGlassFilterEffect.shader]), which is drawn from copies
+/// wherever the composer can, as the screen's own backdrop would show it;
+/// the band of a scroll edge is its holder's, which paints the band's
+/// fade.
 class LiquidGlassBackdropFilter extends SingleChildRenderObjectWidget {
   /// Creates a filter of [effect] under [child], composited by [blendMode],
   /// drawn while [enabled], which shares the backdrop of [backdropGroupKey]

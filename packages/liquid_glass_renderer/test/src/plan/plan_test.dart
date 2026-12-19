@@ -10,6 +10,7 @@ import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/painting/frost_dissolve.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
@@ -95,7 +96,7 @@ extension on WritableSiteFacts {
     SiteRole? role,
     NoJoin? noJoin,
     bool? groupsBackdrop,
-    bool? backdropOnly,
+    LiquidGlassBackdropCause? backdropOnly,
   }) => SiteAsk(
     drawn: ask.drawn,
     reads: ask.reads,
@@ -112,15 +113,13 @@ final class _Glass extends GlassSiteRole {
 }
 
 const _bandLook = BandLook(
-  sigma: 2,
   band: LiquidGlassFrostBand.soft(
     sigma: 2,
     edge: AxisDirection.up,
-    fade: Color(0x00000000),
+    fadeColor: Color(0x00000000),
     fadeStart: 0,
   ),
   dissolve: FrostDissolve(0, 0),
-  origin: Offset.zero,
   shown: Rect.fromLTWH(0, 0, 411, 100),
   devicePixelRatio: 1,
 );
@@ -159,7 +158,9 @@ _Scene _generated(int seed) {
       sites.last.takeAsk(sites.last._with(noJoin: NoJoin.field));
     }
     if (random.nextInt(40) == 0) {
-      sites.last.takeAsk(sites.last._with(backdropOnly: true));
+      sites.last.takeAsk(
+        sites.last._with(backdropOnly: LiquidGlassBackdropCause.turned),
+      );
     }
     if (random.nextInt(30) == 0) sites.last.takeAsk(SiteAsk.none);
   }
@@ -224,7 +225,7 @@ Object _remembered(PlanLedger ledger) => {
       memo.changedAt,
       memo.misses,
       memo.boughtAt,
-      memo.forBudget,
+      memo.boughtEarly,
       memo.seenAt,
       memo.nested,
       memo.lastFootprint,
@@ -368,15 +369,18 @@ void main() {
 
     test('a band joins the glass over it that can draw it', () {
       final band = _site(0, const Rect.fromLTWH(0, 0, 411, 100));
-      band.takeAsk(
+      void bandNeeds(CopyNeed need) => band.takeAsk(
         SiteAsk(
           drawn: band.ask.drawn,
           reads: band.ask.reads,
-          look: const FilterLook(
-            key: null,
-            need: FrostNeed(2, share: 2),
-          ),
+          look: FilterLook(key: null, need: need),
           role: const BandSiteRole(_bandLook),
+        ),
+      );
+      bandNeeds(
+        const LevelNeed(
+          CopyLevels(least: 0.7, most: 2.9, margin: 0),
+          share: 2,
         ),
       );
       final glass = _site(2, const Rect.fromLTWH(8, 50, 44, 44));
@@ -391,8 +395,135 @@ void main() {
       );
       final beside = _site(4, const Rect.fromLTWH(8, 110, 44, 44));
       beside.takeAsk(beside._with(look: glass.ask.look));
-      expect(_plan(_Scene([band, glass])).reads, hasLength(1));
+      final joined = _plan(_Scene([band, glass])).reads;
+      expect(joined, hasLength(1));
+      expect(
+        joined.single.layout.levels,
+        const CopyLevels(least: 0.7, most: 2.9, margin: 0),
+        reason: 'the copy carries the levels the band blurs from',
+      );
       expect(_plan(_Scene([band, beside])).reads, hasLength(2));
+      bandNeeds(const PlainNeed(share: 2));
+      expect(
+        _plan(_Scene([band, glass])).reads,
+        hasLength(2),
+        reason: 'a band whose copy holds its frost has no levels to draw from',
+      );
+    });
+
+    test('glass that fills of its own joins a band only from inside it', () {
+      final band = _site(0, const Rect.fromLTWH(0, 0, 411, 79));
+      void bandFills(double fill) => band.takeAsk(
+        SiteAsk(
+          drawn: band.ask.drawn,
+          reads: band.ask.reads,
+          look: FilterLook(
+            key: null,
+            need: LevelNeed(
+              CopyLevels(least: 1, most: 3.8, bandFill: fill, margin: 0),
+              share: 2,
+            ),
+          ),
+          role: const BandSiteRole(_bandLook),
+        ),
+      );
+      WritableSiteFacts glassAt(Rect drawn, {required double fill}) {
+        final glass = _site(2, drawn);
+        glass.takeAsk(
+          glass._with(
+            look: FilterLook(
+              key: fill,
+              need: LevelNeed(CopyLevels(fill: fill), share: 2),
+              glass: const GlassLook(drawsBand: true),
+            ),
+          ),
+        );
+        return glass;
+      }
+
+      const inside = Rect.fromLTWH(348, 20, 52, 52);
+      const across = Rect.fromLTWH(348, 40, 52, 52);
+      for (final fill in [30.2, 0.0]) {
+        bandFills(fill);
+        final joined = _plan(
+          _Scene([band, glassAt(inside, fill: 15.5)]),
+        ).reads;
+        expect(joined, hasLength(1), reason: 'band fill $fill');
+        expect(
+          joined.single.layout.levels,
+          CopyLevels(least: 1, most: 3.8, fill: 15.5, bandFill: fill),
+          reason: 'the copy carries the fill of each',
+        );
+        expect(
+          _plan(_Scene([band, glassAt(across, fill: 15.5)])).reads,
+          hasLength(2),
+          reason: 'band fill $fill',
+        );
+        expect(
+          _plan(
+            _Scene([band, glassAt(inside.translate(0, -24), fill: 15.5)]),
+          ).reads,
+          hasLength(1),
+          reason: 'glass past the screen draws nothing there',
+        );
+      }
+      expect(
+        _plan(_Scene([band, glassAt(across, fill: 0)])).reads,
+        hasLength(1),
+        reason:
+            'glass that fills nothing draws a band that fills nothing '
+            'from anywhere over it',
+      );
+    });
+
+    test('scaled glass joins a band alone, and no other glass', () {
+      final band = _site(0, const Rect.fromLTWH(0, 0, 411, 79));
+      band.takeAsk(
+        SiteAsk(
+          drawn: band.ask.drawn,
+          reads: band.ask.reads,
+          look: const FilterLook(
+            key: null,
+            need: LevelNeed(
+              CopyLevels(least: 1, most: 3.8, margin: 0),
+              share: 2,
+            ),
+          ),
+          role: const BandSiteRole(_bandLook),
+        ),
+      );
+      WritableSiteFacts glass(int order, double left, {bool scaled = false}) {
+        final site = _site(order, Rect.fromLTWH(left, 20, 52, 52));
+        return site..takeAsk(
+          site._with(
+            look: const FilterLook(
+              key: 'a',
+              need: LevelNeed(CopyLevels(fill: 15.5), share: 2),
+              glass: GlassLook(drawsBand: true),
+            ),
+            noJoin: scaled ? NoJoin.scaled : null,
+          ),
+        );
+      }
+
+      List<int> members(List<WritableSiteFacts> sites) => [
+        for (final read in _plan(_Scene(sites)).reads) read.members.length,
+      ];
+      expect(members([band, glass(2, 8, scaled: true)]), [2]);
+      expect(members([band, glass(2, 8), glass(4, 348)]), [3]);
+      expect(
+        members([band, glass(2, 8, scaled: true), glass(4, 348)]),
+        [2, 1],
+      );
+      expect(
+        members([band, glass(2, 8), glass(4, 348, scaled: true)]),
+        [2, 1],
+      );
+      expect(
+        members([glass(2, 8), glass(4, 68, scaled: true)]),
+        [1, 1],
+        reason: 'without a band there is nothing it could join',
+      );
     });
 
     test('glass stays over the glass it overlaps', () {
@@ -424,6 +555,27 @@ void main() {
       final plan = _plan(_Scene([low, top]));
       expect(plan.reads, hasLength(2));
       expect(plan.reads[1].nested, [plan.reads[0]]);
+    });
+
+    test('glass whose clip keeps it beside the glass over it is not held', () {
+      final low = _site(0, const Rect.fromLTWH(0, 0, 400, 60))
+        .._place(clip: const Rect.fromLTWH(200, 0, 200, 60));
+      final top = _site(2, const Rect.fromLTWH(20, 10, 160, 40));
+      top.takeAsk(
+        top._with(
+          look: const FilterLook(
+            key: 'thick',
+            need: FrostNeed(20, share: 4),
+          ),
+        ),
+      );
+      top.settleFloor(-1);
+      final plan = _plan(_Scene([low, top]));
+      expect(plan.reads, hasLength(2));
+      expect(plan.reads[1].nested, isEmpty);
+      low._place(clip: const Rect.fromLTWH(100, 0, 300, 60));
+      final held = _plan(_Scene([low, top]));
+      expect(held.reads[1].nested, [held.reads[0]]);
     });
 
     test('chrome at both ends of the screen does not share a whole screen', () {
@@ -466,6 +618,102 @@ void main() {
       expect(read.source, isA<ImageRead>());
       expect((read.source as ImageRead).held, isTrue);
     });
+
+    test('a read a test lets go of reads the scene, buys no image, and '
+        'waits no longer for it', () {
+      final scene = _Scene(_row(1));
+      final ledger = PlanLedger();
+      final basis = _basis(
+        policy: PlanPolicy(forceSource: (_, _) => ReadForce.scene),
+      );
+      for (var frame = 1; frame <= 60; frame++) {
+        final read = _plan(
+          scene,
+          ledger: ledger,
+          basis: basis,
+          frame: frame,
+        ).reads.single;
+        expect(
+          read.source,
+          isA<SceneRead>().having((source) => source.wait, 'wait', isNull),
+        );
+      }
+      expect(ledger.reads.values.single.misses, 0);
+    });
+
+    test('a read a test forces to an image buys it in the frame its '
+        'backdrop changed', () {
+      final scene = _Scene(_row(1))..changedAt = 100;
+      final basis = _basis(
+        policy: PlanPolicy(forceSource: (_, _) => ReadForce.image),
+      );
+      expect(
+        _plan(scene, basis: basis).reads.single.source,
+        const ImageRead(held: false),
+      );
+    });
+
+    test('an image of glass under a clip that cuts its copy in the frame is '
+        'cut there too, and kept', () {
+      final site = _site(0, const Rect.fromLTWH(20, 200, 200, 90))
+        .._place(clip: const Rect.fromLTWH(0, 200, 400, 300));
+      final scene = _Scene([site]);
+      final ledger = PlanLedger();
+      var images = 0;
+      for (var frame = 1; frame <= 60; frame++) {
+        images += _newImages(_plan(scene, ledger: ledger, frame: frame));
+      }
+      expect(images, 1);
+      final read = _plan(scene, ledger: ledger, frame: 61).reads.single;
+      expect(read.source, const ImageRead(held: true));
+      final layout = read.layout;
+      expect(layout.copyBounds.top, lessThan(200));
+      expect(layout.imageRect!.top, layout.layerRect.top);
+      expect(
+        layout.imageRect!.bottom,
+        greaterThanOrEqualTo(read.footprint.bottom),
+      );
+    });
+
+    for (final (clipMoves, name) in const [
+      (false, 'a clip that holds still'),
+      (true, 'a clip moving with it'),
+    ]) {
+      test('glass moving under $name shows an image only where it holds what '
+          'the copy in the frame would', () {
+        final site = _site(0, const Rect.fromLTWH(20, 200, 200, 90));
+        final scene = _Scene([site]);
+        final ledger = PlanLedger();
+        var imageFrames = 0;
+        for (var frame = 1; frame <= 120; frame++) {
+          final drawn = Rect.fromLTWH(20, 300.0 - frame, 200, 90);
+          site
+            ..takeAsk(
+              SiteAsk(drawn: drawn, reads: drawn.inflate(8), look: _look(0)),
+            )
+            .._place(
+              clip: clipMoves
+                  ? Rect.fromLTWH(0, drawn.top, 400, 300)
+                  : const Rect.fromLTWH(0, 220, 400, 400),
+            );
+          final read = _plan(scene, ledger: ledger, frame: frame).reads.single;
+          if (read.source is! ImageRead) continue;
+          imageFrames++;
+          final layout = read.layout;
+          expect(
+            layout.imageRect!.top,
+            layout.layerRect.top > layout.copyBounds.top
+                ? layout.layerRect.top
+                : lessThanOrEqualTo(layout.copyBounds.top),
+            reason: 'frame $frame',
+          );
+        }
+        // Where the clip holds still, the image is kept as the glass moves
+        // through its room. Where it moves with the glass, each image cut at
+        // it stands for one frame.
+        expect(imageFrames, clipMoves ? lessThan(10) : greaterThan(100));
+      });
+    }
 
     FilterLook look(double blur, {ImageReadFilter? imageRead}) => FilterLook(
       key: 'glass',
@@ -958,6 +1206,75 @@ void main() {
         _plan(_Scene(many)).reads.length,
         _plan(_Scene(few)).reads.length,
       );
+    });
+  });
+
+  group('showing', () {
+    const phone = PlanBasis(
+      screen: Rect.fromLTWH(0, 0, 402, 874),
+      devicePixelRatio: 2,
+    );
+
+    test('glass its clip leaves a hair of the screen shows nothing', () {
+      // A sheet's first frame as it rises from under the screen: its clip
+      // starts a float's hair above the screen's bottom edge.
+      final sheet = _site(0, const Rect.fromLTRB(-1, 873.0078, 387, 1345))
+        .._place(clip: const Rect.fromLTRB(0, 873.9999999999998, 386, 1344));
+      final plan = _plan(_Scene([sheet]), basis: phone);
+      expect(plan.reads, isEmpty);
+      expect(plan.fates.single, isA<HiddenFate>());
+    });
+
+    test('a read led by glass that shows holds some of the screen', () {
+      // 400 logical pixels lie on whole cells of every share at dpr 2.
+      for (final across in [false, true]) {
+        final end = across ? phone.screen.right : phone.screen.bottom;
+        Rect span(double lo, double hi) => across
+            ? Rect.fromLTRB(lo, 20, hi, 200)
+            : Rect.fromLTRB(20, lo, 200, hi);
+        for (var sliver = 1e-13; sliver < 2e-3; sliver *= 2) {
+          final shown = [
+            (0.0, sliver),
+            (400 - sliver, 400.0),
+            (400.0, 400 + sliver),
+            (end - sliver, end),
+          ];
+          for (final (lo, hi) in shown) {
+            for (final share in [1, 2, 4, 8, 16]) {
+              for (final clipped in [false, true]) {
+                final drawn = clipped
+                    ? span(lo - 100, hi + 100)
+                    : span(lo == 0 ? -50 : lo, hi == end ? end + 50 : hi);
+                final site = WritableSiteFacts(Object())
+                  ..takeAsk(
+                    SiteAsk(
+                      drawn: drawn,
+                      reads: drawn,
+                      look: FilterLook(
+                        key: 0,
+                        need: FrostNeed(8, share: share),
+                        glass: const GlassLook(drawsBand: true),
+                      ),
+                    ),
+                  )
+                  ..settleFloor(-1);
+                if (clipped) site._place(clip: span(lo, hi));
+                final why =
+                    'across $across, $lo-$hi, share $share, '
+                    'clipped $clipped';
+                final plan = _plan(_Scene([site]), basis: phone);
+                for (final read in plan.reads) {
+                  expect(read.layout.layer.isEmpty, isFalse, reason: why);
+                }
+                if (sliver >= 1e-3) {
+                  expect(plan.reads, hasLength(1), reason: why);
+                }
+                if (sliver <= 1e-9) expect(plan.reads, isEmpty, reason: why);
+              }
+            }
+          }
+        }
+      }
     });
   });
 

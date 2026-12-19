@@ -2,13 +2,9 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
-import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
-import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../plan_watch.dart';
@@ -31,27 +27,12 @@ Widget _faded(double opacity, Widget button) => Positioned.fill(
   ),
 );
 
-Widget _button(double left, double top) => Positioned(
-  left: left,
-  top: top,
-  width: 80,
-  height: 40,
-  child: const RawGlassLayer(
-    settings: GlassOptics.ios27Regular(),
-    child: RawGlass(
-      shape: LiquidRoundedSuperellipse(radius: 20),
-      child: SizedBox.expand(),
-    ),
-  ),
-);
-
 void main() {
   setUp(() {
     debugLiquidGlassReadsCopies = true;
   });
 
   testWidgets('joins three disjoint buttons on a real frame', (tester) async {
-    if (skipProperGlassTests) return;
     var sites = 0;
     var reads = 0;
     GlassComposer.debugOnPlan = (form, plan) {
@@ -68,9 +49,9 @@ void main() {
               color: Color(0xFF204060),
               child: SizedBox.expand(),
             ),
-            _button(10, 10),
-            _button(10, 80),
-            _button(10, 150),
+            glassButton(10, 10),
+            glassButton(10, 80),
+            glassButton(10, 150),
           ],
         ),
       ),
@@ -79,10 +60,9 @@ void main() {
     expect(sites, greaterThanOrEqualTo(3));
     expect(reads, 1);
     expect(tester.takeException(), isNull);
-  });
+  }, skip: skipProperGlassTests);
 
   testWidgets('glass rests until something around it changes', (tester) async {
-    if (skipProperGlassTests) return;
     final beside = ValueNotifier<int>(0);
     final glassAt = ValueNotifier<double>(10);
     addTearDown(beside.dispose);
@@ -94,7 +74,7 @@ void main() {
           children: [
             ValueListenableBuilder<double>(
               valueListenable: glassAt,
-              builder: (_, left, _) => _button(left, 10),
+              builder: (_, left, _) => glassButton(left, 10),
             ),
             Positioned(
               left: 10,
@@ -129,30 +109,31 @@ void main() {
     expect(await restsOfAFrame(), 1, reason: 'a repaint beside it');
     glassAt.value = 30;
     expect(await restsOfAFrame(), 0, reason: 'it moved');
-  });
+  }, skip: skipProperGlassTests);
 
   group('a plan kept over a scroll', () {
     testWidgets('goes when shared glass starts to fade', (tester) async {
-      if (skipProperGlassTests) return;
       final watch = PlanWatch();
       await tester.pumpWidget(
-        _page([_faded(1, _button(10, 10)), _faded(1, _button(10, 80))]),
+        _page([_faded(1, glassButton(10, 10)), _faded(1, glassButton(10, 80))]),
       );
       await tester.pump();
       expect(watch.last!.fates[1], isA<FollowFate>());
       await tester.pumpWidget(
-        _page([_faded(1, _button(10, 10)), _faded(0.5, _button(10, 80))]),
+        _page([
+          _faded(1, glassButton(10, 10)),
+          _faded(0.5, glassButton(10, 80)),
+        ]),
       );
       final fate = watch.last!.fates[1];
       expect(fate, isA<LeadFate>());
       expect((fate as LeadFate).read.source, isNot(isA<SceneRead>()));
-    });
+    }, skip: skipProperGlassTests);
 
     testWidgets('goes when content comes between shared glass', (tester) async {
-      if (skipProperGlassTests) return;
       final watch = PlanWatch();
       Widget page(double boxLeft) => _page([
-        _button(10, 10),
+        glassButton(10, 10),
         Positioned(
           left: boxLeft,
           top: 80,
@@ -162,21 +143,21 @@ void main() {
             child: ColoredBox(color: Color(0xFFFFFFFF)),
           ),
         ),
-        _button(10, 80),
+        glassButton(10, 80),
       ]);
       await tester.pumpWidget(page(300));
       await tester.pump();
       expect(watch.last!.fates[1], isA<FollowFate>());
       await tester.pumpWidget(page(10));
       expect(watch.last!.fates[1], isA<LeadFate>());
-    });
+    }, skip: skipProperGlassTests);
   });
 
   testWidgets('sees no sites once the glass is gone', (tester) async {
     await tester.pumpWidget(
       Directionality(
         textDirection: TextDirection.ltr,
-        child: Stack(children: [_button(10, 10)]),
+        child: Stack(children: [glassButton(10, 10)]),
       ),
     );
     await tester.pumpWidget(const SizedBox());

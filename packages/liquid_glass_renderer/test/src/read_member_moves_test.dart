@@ -27,35 +27,6 @@ import 'shared.dart';
 
 const _viewSize = Size(300, 300);
 
-// Keeps the image of every scene the view is given.
-class _CapturingView extends TestFlutterView {
-  _CapturingView(WidgetTester tester)
-    : super(
-        view: tester.view,
-        platformDispatcher: tester.platformDispatcher,
-        display: tester.view.display,
-      ) {
-    physicalSize = _viewSize * 2;
-    devicePixelRatio = 2;
-  }
-
-  ui.Image? last;
-
-  @override
-  void render(ui.Scene scene, {Size? size}) {
-    last?.dispose();
-    last = scene.toImageSync(
-      _viewSize.width.toInt() * 2,
-      _viewSize.height.toInt() * 2,
-    );
-  }
-
-  Future<Uint8List> bytes(WidgetTester tester) async {
-    final data = (await tester.runAsync(last!.toByteData))!;
-    return data.buffer.asUint8List();
-  }
-}
-
 final class _Painter implements ReadPainter {
   @override
   ui.ImageFilter readFilter(GlassRead read, CornerRead corner) =>
@@ -98,7 +69,7 @@ Widget _stripes() => Column(
 );
 
 // The first button rests; the second lies [shift] away from its place.
-Widget _scene(_CapturingView view, ValueListenable<Offset> shift) => View(
+Widget _scene(CapturingView view, ValueListenable<Offset> shift) => View(
   view: view,
   child: Directionality(
     textDirection: TextDirection.ltr,
@@ -120,7 +91,7 @@ Widget _scene(_CapturingView view, ValueListenable<Offset> shift) => View(
   ),
 );
 
-int _readLayersOf(WidgetTester tester, _CapturingView view) {
+int _readLayersOf(WidgetTester tester, CapturingView view) {
   final root = tester.binding.renderViews
       .firstWhere((candidate) => identical(candidate.flutterView, view))
       .debugLayer!;
@@ -178,16 +149,16 @@ void main() {
 
   testWidgets('a read draws a member that moved where it now is, in the frame '
       'it moves', (tester) async {
-    if (skipProperGlassTests) return;
-    final view = _CapturingView(tester);
+    final view = CapturingView(
+      tester,
+      physicalSize: _viewSize * 2,
+      devicePixelRatio: 2,
+    );
     final shift = ValueNotifier(Offset.zero);
     addTearDown(shift.dispose);
     const moved = Offset(13.5, 37);
 
     Future<void> settle() async {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 200)),
-      );
       await tester.pump();
       await tester.pump();
     }
@@ -243,5 +214,5 @@ void main() {
     expect(after, isNot(before));
     expect(after.originOnScreen - before.originOnScreen, moved);
     await clear();
-  });
+  }, skip: skipProperGlassTests);
 }

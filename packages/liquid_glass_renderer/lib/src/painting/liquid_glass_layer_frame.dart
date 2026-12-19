@@ -29,8 +29,9 @@ final class LiquidGlassLayerFrame {
   /// and its child together, as glass that appears in place blurs on iOS;
   /// zero for none.
   ///
-  /// The layer blurs where its glass reads a copy of what lies under it.
-  /// Glass that reads its backdrop inside a blur would read the blur's empty
+  /// The layer blurs where its glass reads a copy of what lies under it,
+  /// which the frame's composer (`installLiquidGlassComposer`) draws: glass
+  /// that reads its backdrop inside a blur would read the blur's empty
   /// layer, so there the layer draws unblurred.
   ///
   /// Not the backdrop's blur, which the glass of [settings] gives

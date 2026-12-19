@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:liquid_glass_renderer/src/painting/rects.dart' as rects;
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
+import 'package:meta/meta.dart';
 
 /// All [compilePlan] needs of a frame. A form answers from a layer tree; a test
 /// answers from a generated scene, ten thousand scenes in seconds.
@@ -53,22 +54,46 @@ final class DirtyLog {
   /// How many spans are kept.
   int get length => _count;
 
+  /// The kept spans: the first order each holds and its rect.
+  @visibleForTesting
+  List<(int, Rect)> get debugSpans => [
+    for (var i = 0; i < _count; i++) (_orders[i], _rects[i]),
+  ];
+
   /// Forgets the last frame.
   void clear() => _count = 0;
 
   /// Notes that what lies at [order] changed inside [rect].
+  ///
+  /// A rect a span of no later order holds says nothing [meets] does not
+  /// already answer, and is not kept. Past [capacity], [rect] joins the span
+  /// it grows least.
   void add(int order, Rect rect) {
     if (rect.isEmpty) return;
+    for (var i = 0; i < _count; i++) {
+      if (_orders[i] <= order && rects.encloses(_rects[i], rect)) return;
+    }
     if (_count < capacity) {
       _orders[_count] = order;
       _rects[_count] = rect;
       _count++;
       return;
     }
-    final last = _count - 1;
-    _orders[last] = math.min(_orders[last], order);
-    _rects[last] = _rects[last].expandToInclude(rect);
+    var least = 0;
+    var leastGrowth = double.infinity;
+    for (var i = 0; i < _count; i++) {
+      final span = _rects[i];
+      final growth = _area(span.expandToInclude(rect)) - _area(span);
+      if (growth < leastGrowth) {
+        least = i;
+        leastGrowth = growth;
+      }
+    }
+    _orders[least] = math.min(_orders[least], order);
+    _rects[least] = _rects[least].expandToInclude(rect);
   }
+
+  static double _area(Rect rect) => rect.width * rect.height;
 
   /// Whether a span before [before] meets [footprint].
   bool meets(int before, Rect footprint) {

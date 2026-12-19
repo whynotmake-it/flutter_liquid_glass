@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
@@ -42,8 +43,10 @@ Widget _scene({
             shape: const LiquidRoundedSuperellipse(radius: 28),
             appearance: tint == null
                 ? null
-                : GlassAppearance.ios27Regular(
-                    brightness: Brightness.light,
+                : GlassAppearance(
+                    colorModel: const Ios27RegularLook(
+                      brightness: Brightness.light,
+                    ),
                     tint: tint,
                   ),
             child: const SizedBox.expand(),
@@ -175,9 +178,7 @@ void main() {
 
   for (final pixelRatio in [1.0, 2.0]) {
     void sized(WidgetTester tester, {double height = 360}) {
-      tester.view.physicalSize = Size(260, height) * pixelRatio;
-      tester.view.devicePixelRatio = pixelRatio;
-      addTearDown(tester.view.reset);
+      useView(tester, Size(260, height) * pixelRatio, pixelRatio: pixelRatio);
     }
 
     testWidgets('glass over a copy drawn in the frame draws what it draws '
@@ -296,9 +297,7 @@ void main() {
   testWidgets('frosted glass over a smaller copy a clip cuts reads the copy', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 640) * 3;
-    tester.view.devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 640) * 3, pixelRatio: 3);
     const clip = Rect.fromLTRB(0, 230, 260, 640);
     final image = await _drawn(
       tester,
@@ -327,9 +326,7 @@ void main() {
   testWidgets('a coarse copy holds the glass under it at its own pixels', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 360) * 2;
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
     GlassPlan? plan;
     GlassComposer.debugOnPlan = (_, next) => plan = next;
     addTearDown(() => GlassComposer.debugOnPlan = null);
@@ -355,24 +352,21 @@ void main() {
   }, skip: skipProperGlassTests);
 
   // The upper glass blurs its own copy from its levels, and that copy is
-  // held in the lower glass's coarser one. Drawn at both shares at once, its
-  // pixels would hold 16 device pixels each. A coarser copy averages the
-  // page into the levels from its own pixels: up to 12 levels over the
-  // test's hard bars. Held at a share of 4 under a frost of 3, the copy
-  // fills its layer to the bottom of the lower glass's copy, which leaves no
-  // room for its levels: Impeller blurs it by one sigma, 24 levels off.
-  testWidgets('glass held in a coarse copy is drawn at the coarser grid', (
+  // held in the lower glass's coarser one, drawn at its own pixels and
+  // halved into the coarser ones. A coarser copy averages the page into the
+  // levels from its own pixels: up to 12 levels over the test's hard bars,
+  // at a share of 2 and of 4 alike; 24 at 4 where the held copy was drawn
+  // at the lower copy's pixels.
+  testWidgets('glass held in a coarser copy blurs at its own pixels', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(260, 360) * 2;
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
     GlassPlan? plan;
     GlassComposer.debugOnPlan = (_, next) => plan = next;
     addTearDown(() => GlassComposer.debugOnPlan = null);
     for (final (frost, nears) in [
-      (3.0, [(2, 12), (4, 24)]),
-      (6.0, [(2, 8), (4, 6)]),
+      (3.0, [(2, 12), (4, 12)]),
+      (6.0, [(2, 8), (4, 7)]),
     ]) {
       Future<Uint8List> drawn(int share) {
         debugGlassPolicy = PlanPolicy(maxCopyShare: share);
@@ -403,14 +397,11 @@ void main() {
   // The upper glass asks a refraction of 60, more than its 90 points hold:
   // its shape caps how far the bevel shifts (half its short side). Held in
   // the lower glass's copy at a share of 2, it shifts as far as at the
-  // screen's pixels, as far off as glass the cap leaves alone (10 levels at
-  // a refraction of 40); 45 off where the cap was in matte pixels and the
-  // amount in fragments.
+  // screen's pixels, 11 levels off at most; 45 off where the cap was in
+  // matte pixels and the amount in fragments.
   testWidgets('glass held in a coarser copy shifts as far as the shape lets '
       'it', (tester) async {
-    tester.view.physicalSize = const Size(260, 360) * 2;
-    tester.view.devicePixelRatio = 2;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
     GlassPlan? plan;
     GlassComposer.debugOnPlan = (_, next) => plan = next;
     addTearDown(() => GlassComposer.debugOnPlan = null);
@@ -423,7 +414,7 @@ void main() {
     final held = await drawn(2);
     final holding = plan!.reads.singleWhere((read) => read.nested.isNotEmpty);
     expect(holding.layout.share, 2);
-    expect(largestDifference(atScreen, held), lessThanOrEqualTo(10));
+    expect(largestDifference(atScreen, held), lessThanOrEqualTo(11));
   }, skip: skipProperGlassTests);
 
   // Impeller weighs the cut on the layer's device pixels. Glass at 203.8
@@ -434,9 +425,7 @@ void main() {
     tester,
   ) async {
     const pixelRatio = 2.625;
-    tester.view.physicalSize = const Size(260, 640) * pixelRatio;
-    tester.view.devicePixelRatio = pixelRatio;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 640) * pixelRatio, pixelRatio: pixelRatio);
     for (var cut = 198.2; cut < 198.65; cut += 0.05) {
       final clip = Rect.fromLTRB(0, cut, 260, 640);
       final image = await _drawn(
@@ -471,9 +460,11 @@ void main() {
         'glass drawn in the frame where it lies (dpr $pixelRatio)', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(260, 360) * pixelRatio;
-      tester.view.devicePixelRatio = pixelRatio;
-      addTearDown(tester.view.reset);
+      useView(
+        tester,
+        const Size(260, 360) * pixelRatio,
+        pixelRatio: pixelRatio,
+      );
       debugGlassPolicy = const PlanPolicy(shaderBlurs: false);
       final image = await _drawn(
         tester,
@@ -525,9 +516,7 @@ void main() {
       testWidgets('moves to an image that draws what the frame draws, and '
           'draws what changes in the frame it changes '
           '(${second ? 'two glass' : 'one glass'})', (tester) async {
-        tester.view.physicalSize = const Size(260, 360) * 2;
-        tester.view.devicePixelRatio = 2;
-        addTearDown(tester.view.reset);
+        useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
         final moved = await fresh(tester, top: 206, second: second);
         final changed = await fresh(
           tester,
@@ -574,9 +563,7 @@ void main() {
     testWidgets('asks for few images while glass moves far over it', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(260, 360) * 2;
-      tester.view.devicePixelRatio = 2;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
       for (var top = 0.0; top <= 8; top++) {
         await tester.pumpWidget(_scene(top: top, second: false));
       }
@@ -590,9 +577,7 @@ void main() {
     testWidgets('draws in the frame again once the page keeps changing', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(260, 360) * 2;
-      tester.view.devicePixelRatio = 2;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 360) * 2, pixelRatio: 2);
       for (var top = 200.0; top <= 204; top++) {
         await tester.pumpWidget(_scene(top: top, second: false));
       }

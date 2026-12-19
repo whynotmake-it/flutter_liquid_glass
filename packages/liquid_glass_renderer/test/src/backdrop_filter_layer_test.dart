@@ -8,15 +8,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/rendering.dart';
+import 'package:liquid_glass_renderer/src/composer/composer_install.dart';
 import 'package:liquid_glass_renderer/src/composer/filter_plan_site.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'hosted_band.dart';
 import 'plan_watch.dart';
 import 'shared.dart';
 
@@ -32,50 +33,11 @@ final _filter = ui.ImageFilter.compose(
   inner: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
 );
 
-class _Band extends LeafRenderObjectWidget {
-  const _Band();
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderBand();
-}
-
-class _RenderBand extends RenderBox with LiquidGlassBackdropFilterHost {
-  final layerHandle = LayerHandle<LiquidGlassBackdropFilterLayer>();
-
-  @override
-  LiquidGlassBackdropFilterLayer? get backdropFilterLayer => layerHandle.layer;
-
-  @override
-  bool get sizedByParent => true;
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  bool get isRepaintBoundary => true;
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      constraints.biggest;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final layer = (layerHandle.layer ??= LiquidGlassBackdropFilterLayer(
-      effect: LiquidGlassFilterEffect.image(_filter, reach: 3),
-      clip: offset & size,
-    ))..clip = offset & size;
-    context.pushLayer(layer, (context, offset) {
-      final paint = Paint()..color = const Color(0x33FFFFFF);
-      context.canvas.drawRect(offset & size, paint);
-    }, offset);
-  }
-
-  @override
-  void dispose() {
-    layerHandle.layer = null;
-    super.dispose();
-  }
-}
+final _washBand = HostedBand(
+  LiquidGlassFilterEffect.image(_filter, reach: 3),
+  repaintBoundary: true,
+  fill: const Color(0x33FFFFFF),
+);
 
 Widget _scene({
   double shift = 0,
@@ -120,13 +82,7 @@ Widget _scene({
             child: Texture(textureId: 1),
           ),
         if (band)
-          const Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 60,
-            child: _Band(),
-          ),
+          Positioned(left: 0, right: 0, top: 0, height: 60, child: _washBand),
         if (glass)
           Positioned.fromRect(
             rect: Rect.fromLTWH(190, glassTop, 56, 40),
@@ -153,9 +109,7 @@ void main() {
     'the band over a copy drawn in the very frame what lies under '
     'it changed draws what reading the backdrop draws',
     (tester) async {
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 200));
 
       // flutter_tester renders only a process's first backdrop filter
       // reliably, so the reference reads the backdrop first.
@@ -197,9 +151,7 @@ void main() {
     'still',
     (tester) async {
       debugLiquidGlassReadsCopies = true;
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 200));
       final watch = PlanWatch();
       await tester.pumpWidget(_scene());
       final changes = watch.changes(_band(tester));
@@ -218,9 +170,7 @@ void main() {
     'draw',
     (tester) async {
       debugLiquidGlassReadsCopies = true;
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(260, 200));
       await tester.pumpWidget(_scene(texture: true));
       expect(_band(tester).serves, isFalse);
     },
@@ -232,19 +182,13 @@ void main() {
     'copies of the glass in the frame',
     (tester) async {
       debugLiquidGlassReadsCopies = true;
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      RenderLiquidGlassLayer glass() => tester.allRenderObjects
-          .whereType<RenderLiquidGlassLayer>()
-          .toSet()
-          .single;
+      useView(tester, const Size(260, 200));
 
       await tester.pumpWidget(_scene(glass: true, glassTop: 140, shift: 0.3));
       final drawn = GlassWork.images;
       await tester.pumpWidget(_scene(glass: true, glassTop: 140));
       expect(_band(tester).serves, isTrue);
-      expect(glass().debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
       expect(GlassWork.images, drawn + 1);
     },
     skip: skipProperGlassTests,
@@ -258,24 +202,18 @@ void main() {
     ) async {
       copyIntoImages();
       debugLiquidGlassReadsCopies = true;
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      RenderLiquidGlassLayer glass() => tester.allRenderObjects
-          .whereType<RenderLiquidGlassLayer>()
-          .toSet()
-          .single;
+      useView(tester, const Size(260, 200));
 
       await tester.pumpWidget(_scene(glass: true, glassTop: 30, shift: 0.3));
       var drawn = GlassWork.images;
       await tester.pumpWidget(_scene(glass: true, glassTop: 30));
       expect(_band(tester).serves, isTrue);
-      expect(glass().debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
       expect(GlassWork.images, drawn + 2);
       drawn = GlassWork.images;
-      glass().markNeedsPaint();
+      glassLayerOf(tester).markNeedsPaint();
       await tester.pump();
-      expect(glass().debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
       expect(GlassWork.images, drawn);
     },
     skip: skipProperGlassTests,
@@ -287,17 +225,11 @@ void main() {
     'its',
     (tester) async {
       debugLiquidGlassReadsCopies = true;
-      tester.view.physicalSize = const Size(260, 200);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      RenderLiquidGlassLayer glass() => tester.allRenderObjects
-          .whereType<RenderLiquidGlassLayer>()
-          .toSet()
-          .single;
+      useView(tester, const Size(260, 200));
 
       await tester.pumpWidget(_scene(glass: true));
       expect(_band(tester).serves, isTrue);
-      expect(glass().debugDrewOverCopy, isTrue);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isTrue);
       expect(
         tester.layers.whereType<BackdropFilterLayer>().where(
           (layer) => layer is! OpacitySeedLayer || layer.seeded,
@@ -307,7 +239,82 @@ void main() {
 
       await tester.pumpWidget(_scene(glass: true, texture: true));
       expect(_band(tester).serves, isFalse);
-      expect(glass().debugDrewOverCopy, isFalse);
+      expect(glassLayerOf(tester).debugDrewOverCopy, isFalse);
+    },
+    skip: skipProperGlassTests,
+  );
+
+  testWidgets(
+    'the band reading its backdrop keeps to the rounded clip above it '
+    'after a clip that cut nothing, and follows that clip as the band moves '
+    'under it',
+    (tester) async {
+      useView(tester, const Size(260, 200));
+      addTearDown(installLiquidGlassComposer);
+      const page = Color(0xFF1E3A8A);
+      const under = Color(0xFF10B981);
+
+      // The band in a repaint boundary of its own inside another, so that
+      // moving the outer one adds the inner one to the scene as it was.
+      Widget rounded({required double top}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: RepaintBoundary(
+          key: _key,
+          child: ColoredBox(
+            color: page,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: ClipRSuperellipse(
+                borderRadius: BorderRadius.circular(40),
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: ClipRect(child: ColoredBox(color: under)),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: top,
+                      height: 60,
+                      child: RepaintBoundary(child: _washBand),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      Future<int> apart(Offset point, Color from) async {
+        final pixels = await boundaryPixels(tester, find.byKey(_key));
+        final at = (point.dy.toInt() * 260 + point.dx.toInt()) * 4;
+        final colors = [from.r, from.g, from.b];
+        return [
+          for (var channel = 0; channel < 3; channel++)
+            (pixels[at + channel] - (colors[channel] * 255).round()).abs(),
+        ].reduce((a, b) => a > b ? a : b);
+      }
+
+      for (final composer in [true, false]) {
+        await tester.pumpWidget(const SizedBox());
+        if (!composer) debugUninstallGlassComposer();
+        await tester.pumpWidget(rounded(top: 0));
+        if (composer) expect(_band(tester).serves, isFalse);
+        // Outside the clip's corner, over the band's.
+        expect(
+          await apart(const Offset(23, 23), page),
+          lessThanOrEqualTo(1),
+          reason: 'composer: $composer',
+        );
+        await tester.pumpWidget(rounded(top: 40));
+        // Inside the clip, where the corner it had before it moved lies.
+        expect(
+          await apart(const Offset(23, 63), under),
+          greaterThan(20),
+          reason: 'composer: $composer',
+        );
+      }
     },
     skip: skipProperGlassTests,
   );
