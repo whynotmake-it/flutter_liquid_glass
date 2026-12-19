@@ -131,6 +131,18 @@ Matrix4 layerToScreenNow(Layer layer, double devicePixelRatio) {
   );
 }
 
+/// The transform from [layer]'s coordinates to those of [ancestor], one of
+/// the layers above it, as each layer between them adds itself this frame.
+@internal
+Matrix4 layerToAncestorNow(Layer layer, ContainerLayer ancestor) {
+  final chain = <Layer>[];
+  for (Layer? node = layer; node != null; node = node.parent) {
+    chain.add(node);
+    if (identical(node, ancestor)) break;
+  }
+  return _chain(chain);
+}
+
 /// The transform [follower]'s addToScene pushes this frame: from its
 /// children's coordinates to its parent's, where its leader is now, or its
 /// unlinked offset while it has no leader. Read once [follower] and its

@@ -121,6 +121,16 @@ LiquidGlassCustomSettings asCustom(LiquidGlassSettings settings) =>
           colorModel: LiquidGlassColorModel.ios27Lens(),
         ),
       ),
+      LiquidGlassIos27LoupeSettings() => asCustom(
+        const LiquidGlassSettings.custom(
+          colorModel: LiquidGlassColorModel.ios27Clear(),
+          refractionHeight: 8.075,
+          refractionAmount: 25.5,
+          refractionFitsShape: false,
+          lens: LiquidGlassLens(aberration: 1.02, aberrationDepth: 11.475),
+          blur: 0,
+        ),
+      ),
     };
 
 /// Everything the playground can change, split into independent notifiers so

@@ -15,3 +15,5 @@ abstract interface class Port {
 
   void close();
 }
+
+class Pair(final int left, {final String? name});

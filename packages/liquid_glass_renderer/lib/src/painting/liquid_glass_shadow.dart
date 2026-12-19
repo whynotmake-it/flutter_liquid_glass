@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_recipe_groups.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
 
@@ -65,9 +65,8 @@ ShapeShadow shapeShadowOf(LiquidGlassShadow shadow) => ShapeShadow(
 );
 
 /// A shadow a glass shape casts: one of numbers, cast as given at every size
-/// ([ShapeShadow.new]), or the one fitted to iOS 27 regular glass
-/// ([ShapeShadow.ios27Regular]), which widens and deepens with the shorter
-/// side of the shape that casts it.
+/// ([ShapeShadow.new]), or the one of a look ([ShapeShadow.look]), which
+/// changes with the shorter side of the shape that casts it.
 @immutable
 sealed class ShapeShadow {
   /// A shadow of [color] moved by [offset], blurred by [blurRadius] and
@@ -82,23 +81,9 @@ sealed class ShapeShadow {
 
   const ShapeShadow._();
 
-  /// The shadow iOS 27 casts under regular glass in [brightness].
-  ///
-  /// Glass up to 64 points on its shorter side casts a faint contact shadow:
-  /// black at 1.2 % under a blur of 4 points. From 160 points it casts the
-  /// full one: black at 12 % in light mode and 18 % in dark mode under a
-  /// blur of 24 points. Between the two every part grows linearly. All of
-  /// them fall 8 points below the glass. Clear glass casts no shadow on iOS.
-  ///
-  /// The shadows agree with captures of native iOS 27 glass over white
-  /// within half a level out of 255.
-  ///
-  /// Near, not identical: iOS shades by the distance to the outline, Flutter
-  /// blurs the shape. The two agree along straight edges and differ by a
-  /// fraction of a level around a corner.
-  const factory ShapeShadow.ios27Regular({
-    required Brightness brightness,
-  }) = Ios27ShapeShadow._;
+  /// The shadow glass of [look] casts, which changes with the shorter side
+  /// of the shape that casts it ([GlassLook.dropShadowAt]).
+  const factory ShapeShadow.look(GlassLook look) = LookShadow._;
 }
 
 /// A [ShapeShadow] of numbers, cast as given ([ShapeShadow.new]).
@@ -141,23 +126,21 @@ final class FixedShapeShadow extends ShapeShadow {
       'blurRadius: $blurRadius, spreadRadius: $spreadRadius)';
 }
 
-/// The [ShapeShadow] of iOS 27 regular glass
-/// ([ShapeShadow.ios27Regular]).
-final class Ios27ShapeShadow extends ShapeShadow {
-  const Ios27ShapeShadow._({required this.brightness}) : super._();
+/// The [ShapeShadow] glass of a look casts ([ShapeShadow.look]).
+final class LookShadow extends ShapeShadow {
+  const LookShadow._(this.look) : super._();
 
-  /// The colour scheme of the glass, which sets how dark its shadow gets.
-  final Brightness brightness;
-
-  @override
-  bool operator ==(Object other) =>
-      other is Ios27ShapeShadow && other.brightness == brightness;
+  /// The look whose shadow the glass casts.
+  final GlassLook look;
 
   @override
-  int get hashCode => Object.hash(Ios27ShapeShadow, brightness);
+  bool operator ==(Object other) => other is LookShadow && other.look == look;
 
   @override
-  String toString() => 'ShapeShadow.ios27Regular(brightness: $brightness)';
+  int get hashCode => Object.hash(LookShadow, look);
+
+  @override
+  String toString() => 'ShapeShadow.look($look)';
 }
 
 /// A [ShapeShadow] as glass of a size casts it.
@@ -178,14 +161,8 @@ extension CastGlassShadow on ShapeShadow {
           blurRadius: blurRadius,
           spreadRadius: spreadRadius,
         );
-      case Ios27ShapeShadow(:final brightness):
-        return _boxShadowOf(
-          ios27DropShadow(
-            variant: GlassVariant.regular,
-            brightness: brightness,
-            shortSide: size.shortestSide,
-          ),
-        );
+      case LookShadow(:final look):
+        return _boxShadowOf(look.dropShadowAt(size.shortestSide));
     }
   }
 }

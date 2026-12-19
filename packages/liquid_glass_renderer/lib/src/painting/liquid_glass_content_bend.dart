@@ -24,6 +24,19 @@ final class LiquidGlassContentBend {
     return at + amount * (1 - math.sqrt(1 - x * x));
   }
 
+  /// How deep from the rim lies what shows [at] from it through [bends],
+  /// applied in order from the one nearest the eye.
+  static double shownDepthThrough(
+    Iterable<LiquidGlassContentBend> bends,
+    double at,
+  ) {
+    var shown = at;
+    for (final bend in bends) {
+      shown = bend.shownDepth(shown);
+    }
+    return shown;
+  }
+
   @override
   bool operator ==(Object other) =>
       other is LiquidGlassContentBend &&

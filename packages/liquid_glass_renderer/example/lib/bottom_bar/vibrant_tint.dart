@@ -9,9 +9,8 @@ import 'dart:ui';
 /// content, so this needs no extra layer or pass, and the tint follows the
 /// backdrop instantly and shows its detail.
 ///
-/// Fitted to the selected item of the iOS 27 system tab bar (section 2 of
-/// `tool/apple_match/references/ios27-iphone17pro-bottom-bar/README.md`),
-/// whose tint follows the tone of the platter beneath it in both
+/// Fitted to the selected item of the iOS 27 system tab bar, captured on an
+/// iPhone 17 Pro, whose tint follows the tone of the platter beneath it in both
 /// appearances while keeping its hue:
 ///
 /// * Light: (0, 130, 248) over the platter on white (lum 231) and

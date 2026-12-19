@@ -36,15 +36,3 @@ so the shaders still carry contour offset, transmittance, bevel size response
 and the other rim uniforms. Moving them into the GLSL as constants shrinks the
 uniform blocks of the final pass and `fake_glass_surface.frag`. Mind the
 hand-counted float indices (47, 53) in `rendering/liquid_glass_layer.dart`.
-
-## Tooling
-
-See the subagent prompt in the review thread for the full audit. Known so far:
-
-- `tool/apple_match/settings/*.json` carry keys `LiquidGlassSettings` no
-  longer has, and old direct-model fits (saturation 1.65–2.6, gamma
-  0.58–1.3, vibrancy 0.1–0.15) even on files that select `ios27*` models.
-  The harness now parses settings with `LiquidGlassSettings.fromJson`, so
-  missing keys take the new regular defaults.
-- `capture.sh` and `evaluate.py` still pass
-  `LIQUID_GLASS_DISABLE_CANVAS_CONTOUR`, which nothing reads.

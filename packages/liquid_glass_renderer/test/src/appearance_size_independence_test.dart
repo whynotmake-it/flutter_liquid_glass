@@ -1,9 +1,8 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/consolidated_fake_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/fake_glass_color.dart';
@@ -25,8 +24,10 @@ class _Pills extends StatelessWidget {
 
   final bool fake;
 
-  static const _appearance = GlassAppearance.ios27Regular(
-    brightness: Brightness.dark,
+  static const _appearance = GlassAppearance(
+    colorModel: Ios27RegularLook(
+      brightness: Brightness.dark,
+    ),
   );
 
   Widget _pill(double left, double size, {double visibility = 1}) => Positioned(
@@ -73,10 +74,7 @@ void main() {
       'a dark ${fake ? 'fake' : 'real'} pill looks the same whatever shares '
       'its layer',
       (tester) async {
-        tester.view
-          ..devicePixelRatio = _dpr
-          ..physicalSize = _scene * _dpr;
-        addTearDown(tester.view.reset);
+        useView(tester, _scene * _dpr, pixelRatio: _dpr);
         final key = GlobalKey();
         await tester.pumpWidget(
           Directionality(
@@ -88,16 +86,18 @@ void main() {
           ),
         );
         await tester.pump();
-        final boundary =
-            key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-        final image = await boundary.toImage(pixelRatio: _dpr);
-        final bytes = (await tester.runAsync(image.toByteData))!;
-        final width = image.width;
-        image.dispose();
+        final image = await boundaryImage(
+          tester,
+          find.byKey(key),
+          pixelRatio: _dpr,
+        );
 
         List<int> pixel(double x, double y) {
-          final offset = ((y * _dpr).round() * width + (x * _dpr).round()) * 4;
-          return bytes.buffer.asUint8List(bytes.offsetInBytes + offset, 3);
+          final (:r, :g, :b, a: _) = image.rgbaAt(
+            (x * _dpr).round(),
+            (y * _dpr).round(),
+          );
+          return [r, g, b];
         }
 
         final shared = pixel(80, 100);
@@ -125,16 +125,15 @@ void main() {
 
   test('the FakeGlass filter takes its color from the appearance alone', () {
     const settings = GlassOptics.ios27Regular();
-    String colorOf(double worn, double shortSide) {
-      final filter = resolveFilterEffect(
-        fakeGlassBackdropFilter(
-          FakeGlassLook.of(settings),
-          _Pills._appearance.wear(Size.square(worn)),
-          devicePixelRatio: _dpr,
-          shapeShortSide: shortSide,
-        )!,
-      )!.filter.toString();
-      return filter.substring(filter.indexOf('ColorFilter'));
+    List<double>? colorOf(double worn, double shortSide) {
+      final effect = fakeGlassBackdropFilter(
+        FakeGlassLook.of(settings),
+        _Pills._appearance.wear(Size.square(worn)),
+        devicePixelRatio: _dpr,
+        shapeShortSide: shortSide,
+      );
+      expect(effect, isA<LiquidGlassFrostFilterEffect>());
+      return (effect! as LiquidGlassFrostFilterEffect).colorMatrix;
     }
 
     // The blur follows the layer's size; the color follows the size the
@@ -150,10 +149,7 @@ void main() {
   testWidgets('a FakeGlass shape keeps its blur when it starts to fade', (
     tester,
   ) async {
-    tester.view
-      ..devicePixelRatio = _dpr
-      ..physicalSize = _scene * _dpr;
-    addTearDown(tester.view.reset);
+    useView(tester, _scene * _dpr, pixelRatio: _dpr);
     await tester.pumpWidget(
       const Directionality(
         textDirection: TextDirection.ltr,
@@ -166,24 +162,12 @@ void main() {
           find.byType(ConsolidatedFakeGlassLayer),
         )
         .toList();
-    double sigmaOf(BackdropFilterLayer layer) {
-      final match = RegExp(
-        r'blur\(([\d.]+),',
-      ).firstMatch(layer.filter.toString());
-      return double.parse(match!.group(1)!);
-    }
-
     // The middle layer: the 140 pt pill fading next to a 40 pt pill.
     final fading = layers[1];
-    expect(fading.debugSeparateBackdropLayers, hasLength(1));
-    expect(
-      sigmaOf(fading.debugSeparateBackdropLayers.single),
-      closeTo(sigmaOf(fading.debugBackdropFilterLayer!), 0.01),
-    );
+    expect(fading.debugSeparateFrosts, hasLength(1));
+    final own = fading.debugSeparateFrosts.single!.sigma;
+    expect(own, closeTo(fading.debugSharedFrost!.sigma, 0.01));
     // And the same blur as the first layer's fully visible pills.
-    expect(
-      sigmaOf(fading.debugSeparateBackdropLayers.single),
-      closeTo(sigmaOf(layers[0].debugBackdropFilterLayer!), 0.01),
-    );
+    expect(own, closeTo(layers[0].debugSharedFrost!.sigma, 0.01));
   });
 }

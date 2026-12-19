@@ -23,10 +23,7 @@ void main() {
     testWidgets('submitted nested frame survives a later scroll fake=$fake', (
       tester,
     ) async {
-      tester.view
-        ..physicalSize = const Size(420, 440)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(420, 440));
       final controller = ScrollController();
       addTearDown(controller.dispose);
       await tester.pumpWidget(
@@ -55,13 +52,7 @@ void main() {
         expect(scopes, isNotEmpty);
         expect(scopes.every((s) => !s.fake), isTrue);
       }
-      binding
-        ..captureNextScene = true
-        ..scheduleFrame();
-      await tester.pump();
-      final reference = await tester.runAsync(() => binding.captured!);
-      final referenceBytes = await tester.runAsync(reference!.toByteData);
-      reference.dispose();
+      final reference = await binding.nextFramePixels(tester);
 
       final pendingBuilder = ui.SceneBuilder()
         ..addRetained(
@@ -74,7 +65,7 @@ void main() {
       final submittedBytes = await tester.runAsync(submitted!.toByteData);
       submitted.dispose();
       pending.dispose();
-      final a = referenceBytes!.buffer.asUint8List();
+      final a = reference.bytes;
       final b = submittedBytes!.buffer.asUint8List();
       var different = 0;
       for (var i = 0; i < a.length; i += 4) {
@@ -98,10 +89,7 @@ void main() {
         (
           tester,
         ) async {
-          tester.view
-            ..physicalSize = const Size(420, 440)
-            ..devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
+          useView(tester, const Size(420, 440));
 
           Future<({Uint8List png, Uint8List rgba})> render(
             double initial, {
@@ -140,10 +128,9 @@ void main() {
                 reason: 'Real-glass coverage must not use the fake fallback.',
               );
             }
-            binding.captured = null;
             if (!scroll) {
               binding
-                ..captureNextScene = true
+                ..armCapture()
                 ..scheduleFrame();
             }
             await tester.pump();
@@ -152,23 +139,23 @@ void main() {
                 controller.jumpTo(offset);
                 if (offset == destination) {
                   binding
-                    ..captureNextScene = true
+                    ..armCapture()
                     ..scheduleFrame();
                 }
                 await tester.pump(const Duration(milliseconds: 16));
               }
             }
-            final image = await tester.runAsync(() => binding.captured!);
+            final image = await binding.capturedImage(tester);
             final png = await tester.runAsync(
-              () => image!.toByteData(format: ui.ImageByteFormat.png),
+              () => image.toByteData(format: ui.ImageByteFormat.png),
             );
-            final rgba = await tester.runAsync(image!.toByteData);
+            final rgba = await rgbaImageOf(tester, image);
             image.dispose();
             await tester.pumpWidget(const SizedBox.shrink());
             controller.dispose();
             return (
               png: png!.buffer.asUint8List(),
-              rgba: rgba!.buffer.asUint8List(),
+              rgba: rgba.bytes,
             );
           }
 

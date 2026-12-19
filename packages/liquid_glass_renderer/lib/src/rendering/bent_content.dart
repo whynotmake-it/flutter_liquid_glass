@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/painting.dart';
-import 'package:liquid_glass_renderer/src/painting/resolved_glass.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/rendering/recording_shaders.dart';
@@ -64,23 +63,6 @@ final class LiquidGlassBentContent {
     _image = null;
   }
 
-  // How far the colors of what [glass] shows part at the rim of a shape of
-  // [shortSide], and how deep the parting fades.
-  static ({double amount, double depth}) _partingOf(
-    LiquidGlassSettings? glass,
-    double shortSide,
-  ) => switch (glass) {
-    LiquidGlassIos27LensSettings(small: false, :final lift) => lensParting(
-      shortSide,
-      lift: lift.clamp(0.0, 1.0),
-    ),
-    LiquidGlassCustomSettings(:final lens) => (
-      amount: lens.aberration,
-      depth: lens.aberrationDepth,
-    ),
-    _ => (amount: 0, depth: 0),
-  };
-
   // Rings near the rim lie closer: a bend is steepest there.
   static const List<double> _rimDepths = [0, 0.1, 0.25, 0.5, 0.75, 1, 1.5, 2];
 
@@ -93,11 +75,10 @@ final class LiquidGlassBentContent {
   /// another outline, a superellipse's, gives it as [clip], and the content
   /// is clipped to that instead.
   ///
-  /// The colors of what the bends show part at the rim as the glass
-  /// [partedAs] parts what it shows at [rect]'s short side, along the way
-  /// `LiquidGlassLens.aberration` describes: a lifted lens
-  /// (`LiquidGlassSettings.ios27Lens`) by its law and lift, custom glass by
-  /// its lens, other glass not at all.
+  /// The colors of what the bends show part at the rim as glass with the
+  /// lens [parting] parts what lies under it (`LiquidGlassLens.aberration`
+  /// over `LiquidGlassLens.aberrationDepth`); `liquidGlassLensOf` gives the
+  /// lens of some glass at [rect]'s short side. Without one nothing parts.
   ///
   /// [rect] and [clip] are in the coordinates [content] paints in when it
   /// is given [offset], and [content] is drawn at [devicePixelRatio]. With
@@ -113,12 +94,10 @@ final class LiquidGlassBentContent {
     required double devicePixelRatio,
     required PaintingContextCallback content,
     Path? clip,
-    LiquidGlassSettings? partedAs,
+    LiquidGlassLens? parting,
   }) {
-    final (amount: aberration, depth: aberrationDepth) = _partingOf(
-      partedAs,
-      rect.shortestSide,
-    );
+    final aberration = parting?.aberration ?? 0;
+    final aberrationDepth = parting?.aberrationDepth ?? 0;
     final half = rect.shortestSide / 2;
     var reach = 0.0;
     for (final bend in bends) {
@@ -333,11 +312,13 @@ final class LiquidGlassBentContent {
     final texture = rect.topLeft - picture.topLeft;
     for (var ring = 0; ring < depths.length; ring++) {
       final depth = depths[ring];
-      var shown = math.max<double>(depth, 0);
-      for (final bend in bends) {
-        shown = bend.shownDepth(shown);
-      }
-      shown = math.min(shown, half);
+      final shown = math.min(
+        LiquidGlassContentBend.shownDepthThrough(
+          bends,
+          math.max<double>(depth, 0),
+        ),
+        half,
+      );
       for (var c = 0; c < columns; c++) {
         final at = (ring * columns + c) * 2;
         final point = rect.topLeft + outline.pointAt(c, depth);

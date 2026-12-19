@@ -1,44 +1,17 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:api_listing/api_listing.dart';
 import 'package:test/test.dart';
+
+import 'support/fixtures.dart';
 
 void main() {
   late Directory temp;
   late Directory sample;
 
   setUpAll(() {
-    temp = Directory.systemTemp.createTempSync('api_listing_');
-    final fixtures = Directory('test/fixtures');
-    for (final entity in fixtures.listSync(recursive: true)) {
-      if (entity is! File) continue;
-      final relative = entity.path.substring(fixtures.path.length + 1);
-      final copy = File('${temp.path}/$relative');
-      copy.parent.createSync(recursive: true);
-      entity.copySync(copy.path);
-    }
+    temp = copyFixtures();
     sample = Directory('${temp.path}/sample');
-    final config = File('${sample.path}/.dart_tool/package_config.json');
-    config.parent.createSync(recursive: true);
-    config.writeAsStringSync(
-      jsonEncode({
-        'configVersion': 2,
-        'packages': [
-          for (final (name, root) in [
-            ('sample', '../'),
-            ('dep', '../../dep/'),
-            ('meta', '../../meta/'),
-          ])
-            {
-              'name': name,
-              'rootUri': root,
-              'packageUri': 'lib/',
-              'languageVersion': '3.13',
-            },
-        ],
-      }),
-    );
   });
 
   tearDownAll(() => temp.deleteSync(recursive: true));
@@ -53,7 +26,7 @@ void main() {
     final listing = await listApi(sample);
     expect(
       listing.names,
-      'Callback\nExtra\nMode\nPort\nShown\nWidget\ntop\n',
+      'Callback\nExtra\nGadget\nMode\nPair\nPort\nShown\nWidget\ntop\n',
     );
   });
 
@@ -67,12 +40,18 @@ void main() {
     ]);
   });
 
+  test('finds the public parameters with private names', () async {
+    final listing = await listApi(sample);
+    expect(listing.privateParameters, ['_level in Gadget.tune']);
+  });
+
   test('gives the same texts on every run', () async {
     final first = await listApi(sample);
     final second = await listApi(sample);
     expect(second.api, first.api);
     expect(second.names, first.names);
     expect(second.leaks, first.leaks);
+    expect(second.privateParameters, first.privateParameters);
   });
 
   test('an allowlist fails on an added and on a fixed entry', () {

@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// What a lens does to what lies under it beyond the rest of its glass's
-/// settings: a lifted knob, thumb or selection, or a loupe.
+/// settings: a lifted thumb or selection, or a loupe.
 ///
 /// Resting glass has none of these; a lens grows them as it lifts. Lengths
 /// are in logical pixels, depths measured from the edge. Every one of them is
@@ -76,9 +76,9 @@ final class LiquidGlassLens {
 
   /// How far the bend at the edge separates the colours: red bends
   /// `1 + dispersion / 2` and blue `1 - dispersion / 2` times the edge's
-  /// bend. Negative values bend blue more, as real glass does; iOS 27's
-  /// loupe measures about -0.06 and other iOS 27 glass 0. Glass that
-  /// disperses costs more to draw.
+  /// bend. Negative values bend blue more, as real glass does; iOS 27 glass
+  /// disperses none, its loupe included, whose colours part by [aberration].
+  /// Glass that disperses costs more to draw.
   final double dispersion;
 
   /// A copy with the given values replaced.

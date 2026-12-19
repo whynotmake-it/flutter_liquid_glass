@@ -1,8 +1,10 @@
 import 'dart:math' as math;
-import 'dart:ui' show Brightness, clampDouble;
+import 'dart:ui' show clampDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/painting.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
@@ -53,6 +55,20 @@ extension DrawnShape on LiquidShape {
     _ => cornerRadius,
   };
 
+  /// The corners of a rounded box of [size] that holds this outline at
+  /// [size]: an oval's half size, else circles of the smaller corner radius,
+  /// at most half the shorter side, inside which a superellipse's corners
+  /// lie.
+  Radius fenceCornersIn(Size size) => switch (this) {
+    LiquidOval() => Radius.elliptical(size.width / 2, size.height / 2),
+    _ => Radius.circular(
+      math.min(
+        math.min(cornerRadius, bottomCornerRadius),
+        size.shortestSide / 2,
+      ),
+    ),
+  };
+
   /// Whether the bottom corners differ from the top ones: the one rule that
   /// tells a [LiquidRoundedSuperellipse] drawn as two halves from one drawn
   /// whole.
@@ -78,7 +94,7 @@ extension DrawnColorModel on WornColorModel {
     final model = this;
     if (model is! WornRecipe) return tint;
     if (tint.a <= 0) return const Color(0x00000000);
-    final law = tintLawOf(model.look);
+    final law = model.look.tintLaw;
     double middle(double c) => clampDouble(
       (math.max(law.lowFloor, law.lowScale * c + law.lowBias) +
               law.highScale * c +
@@ -96,32 +112,23 @@ extension DrawnColorModel on WornColorModel {
   }
 }
 
-/// The tint law glass of [look] follows.
-TintLaw tintLawOf(RecipeLook look) => tintLaw(
-  dark:
-      look.variant == GlassVariant.regular &&
-      look.brightness == Brightness.dark,
-  grey: look.greyTint,
-);
+/// A [WornLook] as glass draws it.
+extension DrawnLook on WornLook {
+  /// The law its tint follows ([GlassLook.tintLaw]).
+  TintLaw get tintLaw => look.tintLaw(greyTint: greyTint);
+}
 
-/// The recipe of [look] under the platform's settings [system].
-GlassRecipe recipeOf(RecipeLook look, GlassSystem system) {
+/// The recipe of [look] under the platform's settings [system]
+/// ([GlassLook.recipeAt]).
+GlassRecipe recipeOf(WornLook look, GlassSystem system) {
   final key = (look, system);
   final cached = _recipes[key];
   if (cached != null) return cached;
   if (_recipes.length >= 64) _recipes.clear();
-  return _recipes[key] = GlassRecipe.of(
-    variant: look.variant,
-    brightness: look.brightness,
-    shortSide: look.shortSide,
-    slider: system.slider,
-    highContrast: look.highContrast,
-    reduceTransparency: system.reduceTransparency,
-    lift: look.lift,
-  );
+  return _recipes[key] = look.look.recipeAt(look.side, system);
 }
 
-final _recipes = <(RecipeLook, GlassSystem), GlassRecipe>{};
+final _recipes = <(WornLook, GlassSystem), GlassRecipe>{};
 
 /// The floats of one slot of the final shader's uRecipes for [look] under
 /// [system], by [RecipeLane], its widths in device pixels at
@@ -132,7 +139,7 @@ final _recipes = <(RecipeLook, GlassSystem), GlassRecipe>{};
 /// less two. The dark specular's band runs from its inset inside
 /// the edge to its outset past it.
 List<double> recipeLanes(
-  RecipeLook look, {
+  WornLook look, {
   required GlassSystem system,
   required double devicePixelRatio,
 }) {
@@ -148,7 +155,7 @@ List<double> recipeLanes(
   final highlight = recipe.rimHighlight;
   final specular = recipe.darkSpecular;
   final ring = recipe.ringShadow;
-  final law = tintLawOf(look);
+  final law = look.tintLaw;
   final lanes = laneBlock(RecipeLane.values, {
     RecipeLane.face: [face.black, face.white, face.saturation],
     RecipeLane.faceRollOff: [face.rollOff],
@@ -183,7 +190,7 @@ List<double> recipeLanes(
       math.cos(highlight.spread * highlight.diffuseSpread),
     ],
     RecipeLane.highlightDiffuseBias: [
-      1 / (ios27RimLightAmount * highlight.diffuseAmount) - 2,
+      1 / (rimLightAmount * highlight.diffuseAmount) - 2,
     ],
     RecipeLane.tintFloor: [law.lowFloor],
     RecipeLane.specularBias: [
@@ -205,7 +212,7 @@ List<double> recipeLanes(
   return _recipeLanes[key] = lanes;
 }
 
-final _recipeLanes = <(RecipeLook, GlassSystem, double), List<double>>{};
+final _recipeLanes = <(WornLook, GlassSystem, double), List<double>>{};
 
 /// How far glass wearing [model] under [system] draws outside its shape, in
 /// logical pixels: the direct model's contour, or the recipe's dark
@@ -221,7 +228,7 @@ double outsideReachOf(WornColorModel model, GlassSystem system) =>
 /// past the moved outline and a lifted lens's dark specular, and out of it,
 /// its dark specular band.
 ({double inward, double outward}) recipeEdges(
-  List<RecipeLook> looks,
+  List<WornLook> looks,
   GlassSystem system,
 ) {
   var inward = 0.0;
@@ -272,55 +279,115 @@ extension type const DrawnGlow._(LiquidGlassGlow _glow)
   bool get drawsWash => wash > 0;
 }
 
-/// The glow's lanes of the final shader's uEffects: glowSpot, glowBox and
-/// glowWash.
-typedef GlowUniforms = Map<EffectsLane, List<double>>;
+/// A shape a final shader draw lights: its glow, from its own coordinates
+/// into the layer by `toLayer`, its `size` in its own coordinates and its
+/// `visibility`.
+@internal
+typedef GlowingShape = ({
+  DrawnGlow glow,
+  Matrix4 toLayer,
+  Size size,
+  LiquidShape outline,
+  double visibility,
+});
 
-/// The glow of a layer whose glass glows nowhere.
-const GlowUniforms noGlowUniforms = {
-  EffectsLane.glowSpot: [0, 0, 0, 0],
-  EffectsLane.glowBox: [0, 0, 0, 0],
-  EffectsLane.glowWash: [0],
-};
+/// The touch glows a draw of the final shader lights, one slot of
+/// [GlowLane]s each, in paint order.
+@internal
+@immutable
+final class DrawnGlows {
+  const DrawnGlows._(this.floats);
 
-/// The glow of [glow] on a shape that [toLayer] maps into a layer whose
-/// matte has [devicePixelRatio] device pixels per unit.
-///
-/// The spot's radius goes in as its falloff `log2(e) / (2 sigma^2)` per
-/// squared device pixel, so the shader's Gaussian is one exp2 with no divide.
-GlowUniforms glowUniforms(
-  DrawnGlow glow, {
-  required Matrix4 toLayer,
-  required Rect? box,
-  required double devicePixelRatio,
-}) {
-  final dpr = devicePixelRatio;
-  final m = toLayer.storage;
-  final stretch = math.sqrt((m[0] * m[5] - m[1] * m[4]).abs());
-  final sigma = glow.sigma * stretch * dpr;
-  final spot = glow.drawsSpot && sigma > 0;
-  final center = MatrixUtils.transformPoint(toLayer, glow.center) * dpr;
-  final lit = box == null ? null : MatrixUtils.transformRect(toLayer, box);
-  return Map.unmodifiable(<EffectsLane, List<double>>{
-    EffectsLane.glowSpot: [
-      center.dx,
-      center.dy,
-      if (spot) math.log2e / (2 * sigma * sigma) else 0,
-      if (spot) glow.gain else 0,
-    ],
-    EffectsLane.glowBox: lit == null
-        ? const [0, 0, _unboxed, _unboxed]
-        : [
-            lit.center.dx * dpr,
-            lit.center.dy * dpr,
-            lit.width / 2 * dpr + _antialiasedEdgeRoom,
-            lit.height / 2 * dpr + _antialiasedEdgeRoom,
+  /// The glows of [shapes] in a matte of the layer's logical pixels times
+  /// [devicePixelRatio], each fenced to the outline a glow's picture clips
+  /// to: its box with the corners of [DrawnShape.fenceCornersIn], or only
+  /// the box where the shape turns or skews.
+  ///
+  /// The spot's radius goes in as its falloff `log2(e) / (2 sigma^2)` per
+  /// squared device pixel, so the shader's Gaussian is one exp2 with no
+  /// divide.
+  factory DrawnGlows.of(
+    Iterable<GlowingShape> shapes, {
+    required double devicePixelRatio,
+  }) {
+    final dpr = devicePixelRatio;
+    final floats = <double>[];
+    for (final (:glow, :toLayer, :size, :outline, :visibility) in shapes) {
+      final m = toLayer.storage;
+      final stretch = math.sqrt((m[0] * m[5] - m[1] * m[4]).abs());
+      final sigma = glow.sigma * stretch * dpr;
+      final spot = glow.drawsSpot && sigma > 0;
+      final center = MatrixUtils.transformPoint(toLayer, glow.center) * dpr;
+      final box = MatrixUtils.transformRect(toLayer, Offset.zero & size);
+      final corners = m[1] == 0 && m[4] == 0
+          ? outline.fenceCornersIn(size)
+          : Radius.zero;
+      floats.addAll(
+        laneBlock(GlowLane.values, {
+          GlowLane.spot: [
+            center.dx,
+            center.dy,
+            if (spot) math.log2e / (2 * sigma * sigma) else 0,
+            if (spot) glow.gain else 0,
           ],
-    EffectsLane.glowWash: [if (glow.drawsWash) glow.wash else 0],
-  });
-}
+          GlowLane.fence: [
+            box.center.dx * dpr,
+            box.center.dy * dpr,
+            box.width / 2 * dpr + _antialiasedEdgeRoom,
+            box.height / 2 * dpr + _antialiasedEdgeRoom,
+          ],
+          GlowLane.wash: [if (glow.drawsWash) glow.wash * visibility else 0],
+          GlowLane.visibility: [visibility],
+          GlowLane.corners: [
+            corners.x * m[0].abs() * dpr + _antialiasedEdgeRoom,
+            corners.y * m[5].abs() * dpr + _antialiasedEdgeRoom,
+          ],
+        }),
+      );
+    }
+    return DrawnGlows._(List.unmodifiable(floats));
+  }
 
-const double _unboxed = 1000000;
+  /// No glow.
+  static const DrawnGlows none = DrawnGlows._([]);
+
+  /// The slots' floats, [GlowLane]s in whole vec4s.
+  final List<double> floats;
+
+  /// How many shapes it lights.
+  int get count => floats.length ~/ _slotFloats;
+
+  static final int _slotFloats = laneBlockFloats(GlowLane.values);
+
+  /// These glows, then [other]'s.
+  DrawnGlows followedBy(DrawnGlows other) => other.count == 0
+      ? this
+      : count == 0
+      ? other
+      : DrawnGlows._(List.unmodifiable([...floats, ...other.floats]));
+
+  /// These glows moved by [offset], in device pixels.
+  DrawnGlows translated(Offset offset) {
+    if (offset == Offset.zero || count == 0) return this;
+    final moved = [...floats];
+    final spot = laneOffset(GlowLane.values, GlowLane.spot);
+    final fence = laneOffset(GlowLane.values, GlowLane.fence);
+    for (var at = 0; at < moved.length; at += _slotFloats) {
+      for (final lane in [spot, fence]) {
+        moved[at + lane] += offset.dx;
+        moved[at + lane + 1] += offset.dy;
+      }
+    }
+    return DrawnGlows._(List.unmodifiable(moved));
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is DrawnGlows && listEquals(other.floats, floats);
+
+  @override
+  int get hashCode => Object.hashAll(floats);
+}
 
 const double _antialiasedEdgeRoom = 1;
 
@@ -355,14 +422,14 @@ extension WornBlur on GlassBlurBy {
   }) => glassBlurSigma(
     blur: blur,
     system: system,
-    variant: model.blurredAs.variant,
+    blursAs: model.blursAs,
     devicePixelRatio: devicePixelRatio,
     shapeShortSide: shapeShortSide,
   );
 
   /// Whether glass wearing [model] blurs at all ([glassBlurs]).
   bool blursWearing(WornColorModel model) =>
-      glassBlurs(blur: blur, system: system, variant: model.blurredAs.variant);
+      glassBlurs(blur: blur, system: system, blursAs: model.blursAs);
 }
 
 /// What [GlassOptics] blurs by.

@@ -25,9 +25,9 @@ const _rules = LayerRules(
       allowedIn: {'lib/src/top/t.dart'},
     ),
     Ban(
-      'ignore',
-      r'//\s*ignore:',
-      reason: 'A lint is fixed, not silenced.',
+      'todo',
+      r'//\s*TODO:',
+      reason: 'Work left goes to the tracker.',
       code: false,
     ),
   ],
@@ -76,7 +76,7 @@ void main() {
       '4:forbidden lib/src/base/a.dart 1',
       '4:package lib/src/base/a.dart 1',
       '5:dynamic lib/src/base/a.dart 2',
-      '5:ignore lib/src/base/a.dart 1',
+      '5:todo lib/src/base/a.dart 1',
     ]);
   });
 
@@ -372,5 +372,71 @@ void f(Object part) {
     for (final name in ['TickerMode.of(', 'TickerFuture', 'TickerCanceled']) {
       expect(ticker.hasMatch(name), isFalse, reason: name);
     }
+  });
+
+  group('a namespace', () {
+    final nested = Directory('test/fixtures/nested');
+    LayerRules rules({
+      Set<String> shared = const {'eng'},
+      bool open = false,
+      Set<String> closed = const {},
+    }) => LayerRules(
+      package: 'nested',
+      libraries: const {
+        'eng/motion': {},
+        'eng/widgets': {'eng/motion'},
+        'app': {'eng/widgets'},
+      },
+      umbrella: 'nested',
+      otherUmbrellas: const {
+        'eng': {'eng/motion', 'eng/widgets'},
+      },
+      sourceSharedWithin: shared,
+      otherLibrariesThroughSource: open,
+      closedNamespaces: closed,
+    );
+
+    test('keeps its libraries in folders of its own; an umbrella exports '
+        'what it lists, through another umbrella too', () {
+      expect(checkLayers(nested, rules()).structure, [
+        'lib/src/eng/stray.dart sits directly in lib/src/eng/',
+      ]);
+    });
+
+    test('shares its sources only among its own libraries; importing its '
+        'umbrella imports every library it lists', () {
+      expect(checkLayers(nested, rules()).violations.map((v) => '$v'), [
+        '2:through-library lib/src/app/a.dart 1',
+        '2:through-library lib/src/app/c.dart 1',
+        '3:not-allowed lib/src/app/a.dart 1',
+        '3:not-allowed lib/src/app/b.dart 1',
+      ]);
+      expect(
+        checkLayers(nested, rules(shared: {})).violations.map((v) => '$v'),
+        [
+          '2:through-library lib/src/app/a.dart 1',
+          '2:through-library lib/src/app/c.dart 1',
+          '2:through-library lib/src/eng/widgets/w.dart 1',
+          '3:not-allowed lib/src/app/a.dart 1',
+          '3:not-allowed lib/src/app/b.dart 1',
+        ],
+      );
+    });
+
+    test('keeps its sources closed to the libraries outside it where the '
+        "others' sources are open, by a package or a relative import", () {
+      List<String> violations(LayerRules rules) =>
+          checkLayers(nested, rules).violations.map((v) => '$v').toList();
+      expect(violations(rules(open: true)), [
+        '3:not-allowed lib/src/app/a.dart 1',
+        '3:not-allowed lib/src/app/b.dart 1',
+      ]);
+      expect(violations(rules(open: true, closed: {'eng'})), [
+        '2:through-library lib/src/app/a.dart 1',
+        '2:through-library lib/src/app/c.dart 1',
+        '3:not-allowed lib/src/app/a.dart 1',
+        '3:not-allowed lib/src/app/b.dart 1',
+      ]);
+    });
   });
 }

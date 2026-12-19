@@ -3,11 +3,11 @@
 
 // The levels a copy carries beside it (LevelStrip in read_layout.dart,
 // written by copy_levels.frag): blur level k averages 2^k x 2^k of the
-// copy's pixels by a tent twice that wide, and the fill level a cell of its
-// own stride the same way, each on a grid anchored at the screen. They lie
-// in one row under the copy, the fill level first, then the blur levels from
-// the finest, each inside a ring of kLevelRing texels that repeats its edge,
-// so a read anywhere over the copy needs no clamp.
+// copy's pixels, and the fill level a cell of its own stride, each by a tent
+// reaching kLevelReach of its strides, on a grid anchored at the screen.
+// They lie in one row beside the copy, the fill level first, then the blur
+// levels from the finest, each inside a ring of kLevelRing texels that
+// repeats its edge, so a read anywhere over the copy needs no clamp.
 
 // The size, in texels, of the texture the copy lies in, as the shader was
 // given it.
@@ -76,12 +76,15 @@ vec4 levelBlur(
     return mix(low, high, toHigh);
 }
 
+// The fill level [at] says over the copy's uv [copyUV]: the inverse of its
+// stride, then the offset to its cells.
+vec4 levelFillAt(sampler2D copy, highp vec2 copyUV, highp vec3 at) {
+    return texture(copy, copyUV * at.x + at.yz / levelTexture());
+}
+
 // The fill level over the copy's uv [copyUV].
 vec4 levelFill(sampler2D copy, highp vec2 copyUV) {
-    return texture(
-        copy,
-        copyUV * uFillInverseStride + uFillOffset / levelTexture()
-    );
+    return levelFillAt(copy, copyUV, vec3(uFillInverseStride, uFillOffset));
 }
 
 // [c] moved to the fill [f] by one amount where [f] is lighter and by

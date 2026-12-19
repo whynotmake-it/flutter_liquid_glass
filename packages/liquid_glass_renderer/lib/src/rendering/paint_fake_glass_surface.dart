@@ -48,49 +48,6 @@ void _paintTint(Canvas canvas, Path outline, WornAppearance appearance) {
     ..restore();
 }
 
-/// Paints [glow] on fake glass inside the canvas's clip, which the caller
-/// sets to the glass's silhouette: over what its backdrop filter drew and
-/// under its surface, faded by the visibility of [appearance].
-void paintFakeGlassGlow(
-  Canvas canvas,
-  DrawnGlow glow, {
-  required WornAppearance appearance,
-}) {
-  final fade = appearance.visibility;
-  if (fade == 0) return;
-  if (glow.drawsWash) {
-    final wash = (glow.wash * fade).clamp(0.0, 1.0);
-    canvas.drawPaint(
-      Paint()
-        ..color = Color.from(alpha: 1, red: wash, green: wash, blue: wash)
-        ..blendMode = BlendMode.plus,
-    );
-  }
-  if (glow.drawsSpot) {
-    final reach = glow.sigma * _spotReach;
-    Color white(double t) {
-      final d = t * _spotReach;
-      final level =
-          fade * _colorDodgeLevelFor(1 + glow.gain * math.exp(-0.5 * d * d));
-      return Color.from(alpha: 1, red: level, green: level, blue: level);
-    }
-
-    canvas.drawCircle(
-      glow.center,
-      reach,
-      Paint()
-        ..blendMode = BlendMode.colorDodge
-        ..shader = ui.Gradient.radial(glow.center, reach, [
-          for (final t in _spotStops)
-            if (t < 1) white(t) else const Color(0xFF000000),
-        ], _spotStops),
-    );
-  }
-}
-
-const double _spotReach = 3.5;
-const List<double> _spotStops = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 1];
-
 /// The channels of [color] as the shader's vec4 takes them, each rounded to
 /// 8 bits as the surface was tuned with.
 List<double> _color8(Color color) => [
@@ -412,5 +369,3 @@ Map<FakeSurfaceLane, List<double>> _litLanes(
     FakeSurfaceLane.specularInset: edge(RecipeLane.specularInset),
   };
 }
-
-double _colorDodgeLevelFor(double multiplier) => 1 - 1 / multiplier;

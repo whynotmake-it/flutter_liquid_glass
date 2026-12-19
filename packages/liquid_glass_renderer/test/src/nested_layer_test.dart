@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -15,14 +16,12 @@ import 'shared.dart';
 
 void main() {
   testWidgets(
-    'Layer -> Glass -> Glass paints shapes in tree order',
+    'Layer -> Glass -> Glass paints shapes in tree order, and moved draws '
+    'what it draws laid out there',
     (
       tester,
     ) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(500, 500));
 
       final captureKey = GlobalKey();
 
@@ -59,49 +58,30 @@ void main() {
       tester.binding.scheduleFrame();
       await tester.pump();
 
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/nested_layer_moved.png');
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(movedImage, 'goldens/nested_layer_moved.png');
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOut = await _laidOut(
+        tester,
+        _buildScene(offset: const Offset(80, 42), captureKey: captureKey),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
     },
     skip: skipProperGlassTests,
     tags: 'golden',
   );
 
   testWidgets(
-    'nested layer static destination matches the moved frame',
-    (
-      tester,
-    ) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      final captureKey = GlobalKey();
-      await tester.pumpWidget(
-        _buildScene(
-          offset: const Offset(80, 42),
-          captureKey: captureKey,
-        ),
-      );
-      await _pumpUntilAllGlassReady(tester);
-      await tester.pump();
-
-      final image = await _capture(captureKey);
-      addTearDown(image.dispose);
-      await expectMacOSGolden(image, 'goldens/nested_layer_moved.png');
-    },
-    skip: skipGoldenTests,
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'inner layer follows a moving outer layer',
+    'inner layer follows a moving outer layer and draws what it draws laid '
+    'out there',
     (tester) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(500, 500));
 
       final captureKey = GlobalKey();
       await tester.pumpWidget(
@@ -136,49 +116,35 @@ void main() {
             'object.',
       );
 
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/layer_in_layer_moved.png');
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(movedImage, 'goldens/layer_in_layer_moved.png');
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOut = await _laidOut(
+        tester,
+        _buildLayerInLayerScene(
+          offset: const Offset(80, 42),
+          captureKey: captureKey,
+        ),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
     },
     skip: skipProperGlassTests,
     tags: 'golden',
   );
 
   testWidgets(
-    'layer-in-layer static destination golden',
-    (tester) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      final captureKey = GlobalKey();
-      await tester.pumpWidget(
-        _buildLayerInLayerScene(
-          offset: const Offset(80, 42),
-          captureKey: captureKey,
-        ),
-      );
-      await _pumpUntilAllGlassReady(tester);
-      await tester.pump();
-
-      final image = await _capture(captureKey);
-      addTearDown(image.dispose);
-      await expectMacOSGolden(image, 'goldens/layer_in_layer_moved.png');
-    },
-    skip: skipGoldenTests,
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'nested scrolling layer follows its retained ancestor',
+    'a nested scrolling layer draws, on its first scroll frame and the next, '
+    'what it draws laid out at that offset',
     (
       tester,
     ) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(500, 500));
 
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -195,77 +161,33 @@ void main() {
 
       controller.jumpTo(220);
       await tester.pump();
+
+      final firstImage = await _capture(captureKey);
+      addTearDown(firstImage.dispose);
+      await expectMacOSGolden(firstImage, 'goldens/nested_scrolling_layer.png');
+      final first = (await rgbaImageOf(tester, firstImage)).bytes;
       tester.binding.scheduleFrame();
       await tester.pump();
-
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/nested_scrolling_layer.png');
-    },
-    skip: skipGoldenTests,
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'nested scrolling layer is correct on the first scroll frame',
-    (
-      tester,
-    ) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      final controller = ScrollController();
-      addTearDown(controller.dispose);
-      final captureKey = GlobalKey();
-      await tester.pumpWidget(
+      final next = (await boundaryImage(tester, find.byKey(captureKey))).bytes;
+      final laidOutController = ScrollController(initialScrollOffset: 220);
+      addTearDown(laidOutController.dispose);
+      final laidOut = await _laidOut(
+        tester,
         _buildScrollingScene(
-          controller: controller,
+          controller: laidOutController,
           captureKey: captureKey,
           fake: true,
         ),
+        captureKey,
+        fake: true,
       );
-      await tester.pump();
-      await tester.pump();
-
-      controller.jumpTo(220);
-      await tester.pump();
-
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/nested_scrolling_layer.png');
-    },
-    skip: skipGoldenTests,
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'nested scrolling layer static destination golden',
-    (
-      tester,
-    ) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      final controller = ScrollController(initialScrollOffset: 220);
-      addTearDown(controller.dispose);
-      final captureKey = GlobalKey();
-      await tester.pumpWidget(
-        _buildScrollingScene(
-          controller: controller,
-          captureKey: captureKey,
-          fake: true,
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-
-      final image = await _capture(captureKey);
-      addTearDown(image.dispose);
-      await expectMacOSGolden(image, 'goldens/nested_scrolling_layer.png');
+      for (final moved in [first, next]) {
+        expect(
+          largestDifference(moved, laidOut),
+          lessThanOrEqualTo(1),
+          reason: _laidOutReason,
+        );
+      }
     },
     skip: skipGoldenTests,
     tags: 'golden',
@@ -274,10 +196,7 @@ void main() {
   testWidgets('uniform scroll does not repaint consolidated fake layers', (
     tester,
   ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(500, 500));
 
     final controller = ScrollController();
     addTearDown(controller.dispose);
@@ -324,40 +243,10 @@ void main() {
   });
 
   testWidgets(
-    'nested glass scroll static destination golden',
+    'nested glass is aligned on the first scroll frame without repainting, '
+    'and draws what it draws laid out there',
     (tester) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
-      final controller = ScrollController(initialScrollOffset: 220);
-      addTearDown(controller.dispose);
-      final captureKey = GlobalKey();
-      await tester.pumpWidget(
-        _buildNestedGlassScrollingScene(
-          controller: controller,
-          captureKey: captureKey,
-        ),
-      );
-      await _pumpUntilAllGlassReady(tester);
-      await tester.pump();
-
-      final image = await _capture(captureKey);
-      addTearDown(image.dispose);
-      await expectMacOSGolden(image, 'goldens/nested_glass_scrolling_real.png');
-    },
-    skip: skipGoldenTests,
-    tags: 'golden',
-  );
-
-  testWidgets(
-    'nested glass is aligned on the first scroll frame without repainting',
-    (tester) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(500, 500));
 
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -412,9 +301,28 @@ void main() {
         );
       }
 
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/nested_glass_scrolling_real.png');
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(
+        movedImage,
+        'goldens/nested_glass_scrolling_real.png',
+      );
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOutController = ScrollController(initialScrollOffset: 220);
+      addTearDown(laidOutController.dispose);
+      final laidOut = await _laidOut(
+        tester,
+        _buildNestedGlassScrollingScene(
+          controller: laidOutController,
+          captureKey: captureKey,
+        ),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
     },
     skip: skipProperGlassTests,
     tags: 'golden',
@@ -718,6 +626,28 @@ Future<ui.Image> _capture(GlobalKey key) async {
   final boundary =
       key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
   return boundary.toImage();
+}
+
+const _laidOutReason =
+    'A frame moved into place draws what the scene built there draws, but '
+    'for a level where the two atlases lie apart in their pages.';
+
+/// The pixels [scene] draws built in place from the start.
+Future<Uint8List> _laidOut(
+  WidgetTester tester,
+  Widget scene,
+  GlobalKey captureKey, {
+  bool fake = false,
+}) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(scene);
+  if (fake) {
+    await tester.pump();
+  } else {
+    await _pumpUntilAllGlassReady(tester);
+  }
+  await tester.pump();
+  return (await boundaryImage(tester, find.byKey(captureKey))).bytes;
 }
 
 Future<void> _pumpUntilAllGlassReady(WidgetTester tester) async {

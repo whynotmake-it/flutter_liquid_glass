@@ -1,0 +1,52 @@
+# For each seed: the largest channel difference of the frame drawn
+# from images of the copies against the backdrop, of the frame drawn
+# from the copies in it against the backdrop, and of the two.
+# Rewrite with UPDATE_READ_SOURCE_FUZZ=1 when a change is meant.
+seed 0 35 35 7
+seed 1 1 1 0
+seed 2 20 20 1
+seed 3 30 30 2
+seed 4 85 85 19
+seed 5 8 8 1
+seed 6 26 26 8
+seed 7 78 78 27
+seed 8 43 43 14
+seed 9 21 21 1
+seed 10 27 27 1
+seed 11 107 97 29
+seed 12 76 56 20
+seed 13 58 58 43
+seed 14 28 40 15
+seed 15 4 4 1
+seed 16 36 35 2
+seed 17 47 47 1
+seed 18 17 17 2
+seed 19 30 29 13
+seed 20 131 131 1
+seed 21 50 50 22
+seed 22 63 63 5
+seed 23 55 55 1
+seed 24 78 78 2
+seed 25 98 98 1
+seed 26 18 26 11
+seed 27 65 64 5
+seed 28 0 14 14
+seed 29 4 40 40
+seed 30 44 37 18
+seed 31 19 19 1
+seed 32 21 21 1
+seed 33 79 79 8
+seed 34 64 64 8
+seed 35 19 19 2
+seed 36 22 21 1
+seed 37 31 32 2
+seed 38 37 56 26
+seed 39 72 67 6
+seed 40 3 24 24
+seed 41 38 36 27
+seed 42 4 3 3
+seed 43 5 32 31
+seed 44 13 13 1
+seed 45 73 73 1
+seed 46 11 11 1
+seed 47 26 26 1

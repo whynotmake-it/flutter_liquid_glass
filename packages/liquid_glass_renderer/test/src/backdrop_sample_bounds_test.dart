@@ -67,10 +67,7 @@ void main() {
   }
 
   Future<void> pump(WidgetTester tester, Widget widget) async {
-    tester.view
-      ..physicalSize = const Size(1200, 900)
-      ..devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(1200, 900), pixelRatio: 3);
     await tester.pumpWidget(scene(widget));
     await tester.pump();
   }

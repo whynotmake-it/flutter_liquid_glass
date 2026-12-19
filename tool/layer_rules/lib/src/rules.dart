@@ -65,8 +65,12 @@ final class Ban {
 /// The library layout of one package, as plain data.
 ///
 /// Each library is a folder `lib/src/<name>/`, opened by one file
-/// `lib/<name>.dart` unless it is [sourceOnly]. [libraries] names each
-/// library with the libraries it may import; the table must have no cycle.
+/// `lib/<name>.dart` unless it is [sourceOnly]. A name with a slash, such
+/// as `engine/motion`, is a library of the namespace `engine`: its folder
+/// is `lib/src/engine/motion/` and its file `lib/engine/motion.dart`, and
+/// `lib/src/engine/` holds only its namespace's library folders.
+/// [libraries] names each library with the libraries it may import; the
+/// table must have no cycle.
 final class LayerRules {
   /// The rules for the package [package].
   const LayerRules({
@@ -75,10 +79,13 @@ final class LayerRules {
     this.umbrella,
     this.umbrellaLibraries,
     this.umbrellaReexports = const {},
+    this.otherUmbrellas = const {},
     this.unchecked = const {},
     this.sourceOnly = const {},
     this.sameLibraryImports = SameLibraryImports.package,
     this.otherLibrariesThroughSource = false,
+    this.sourceSharedWithin = const {},
+    this.closedNamespaces = const {},
     this.packages = const {},
     this.forbidden = const {},
     this.bans = const [],
@@ -107,6 +114,11 @@ final class LayerRules {
   /// package this one builds on.
   final Set<String> umbrellaReexports;
 
+  /// Library files besides [umbrella], without `.dart`, each with the
+  /// libraries it exports and nothing else, such as the umbrella of a
+  /// namespace.
+  final Map<String, Set<String>> otherUmbrellas;
+
   /// Library files, without `.dart`, that rule 1 leaves alone, such as a
   /// `testing` library that picks names from several libraries. A library
   /// file of `src` may not import them.
@@ -126,6 +138,17 @@ final class LayerRules {
   /// A package whose library files are its public API turns it on, so what
   /// its libraries share among themselves stays out of that API.
   final bool otherLibrariesThroughSource;
+
+  /// Namespaces whose libraries may reach each other through the files of
+  /// their `src` folders, as a package that turns on
+  /// [otherLibrariesThroughSource] does for all of its libraries.
+  final Set<String> sourceSharedWithin;
+
+  /// Namespaces whose `src` folders stay closed to the libraries outside
+  /// them where [otherLibrariesThroughSource] opens the others: such a
+  /// library reaches a namespace's libraries only through their library
+  /// files, so the namespace can stand alone as a package of its own.
+  final Set<String> closedNamespaces;
 
   /// The packages besides this one that `lib/` may import. `dart:` libraries
   /// are always allowed unless [forbidden] names them.

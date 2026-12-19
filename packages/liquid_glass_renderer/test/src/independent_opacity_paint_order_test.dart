@@ -22,7 +22,9 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
   for (final fake in [true, false]) {
     for (final clipped in [false, true]) {
       testWidgets(
-        'outer optical fade fake=$fake clipped=$clipped',
+        'glass under a fading Opacity draws, from the first frame, the blend '
+        'of opaque glass and the page, and keeps its atlas '
+        '(fake=$fake, clipped=$clipped)',
         (tester) async {
           final oldSize = (binding.captureWidth, binding.captureHeight);
           binding
@@ -104,24 +106,7 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
           }
           Future<Uint8List> capture(double opacity) async {
             alpha.value = opacity;
-            binding
-              ..captured = null
-              ..captureNextScene = true
-              ..scheduleFrame();
-            await tester.pump();
-            final image = (await tester.runAsync(() => binding.captured!))!;
-            try {
-              final bytes = (await tester.runAsync(image.toByteData))!;
-              return Uint8List.fromList(
-                bytes.buffer.asUint8List(
-                  bytes.offsetInBytes,
-                  bytes.lengthInBytes,
-                ),
-              );
-            } finally {
-              image.dispose();
-              binding.captured = null;
-            }
+            return binding.nextFrameBytes(tester);
           }
 
           final full = await capture(1);

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_body.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
 
@@ -41,6 +42,54 @@ final class FrameShape {
 
   /// How the shape's axes map into the layer, invertibly.
   final ShapeBasis basis;
+
+  /// How the shape's body maps into the layer as laid out: [basis] without
+  /// the scale its live frame draws it at, where its geometry is a container
+  /// ([RenderLiquidGlassGeometry.isContainer]), [basis] elsewhere.
+  ///
+  /// iOS 27 sizes the recipe of a container by its elements' frames, and the
+  /// scale an element grows, pulses or leaves with changes only its shape: a
+  /// lens and blur sized by the drawn shapes would move every element of the
+  /// container as one of them animates. Glass on its own scales whole, as a
+  /// view under a transform does.
+  late final ShapeBasis restingBasis = _restingBasis();
+
+  /// The size of the shape's body as laid out, in its own coordinates: the
+  /// size it rests at in a container ([ShapeGeometry.restingSize]), as drawn
+  /// elsewhere.
+  late final Size restingSize = committed.source.isContainer
+      ? shape.restingSize
+      : shape.renderObject.paintSize;
+
+  ShapeBasis _restingBasis() {
+    if (!committed.source.isContainer) return basis;
+    final LiquidGlassBody(:scaleX, :scaleY) = shape.renderObject.body;
+    if (scaleX == 1 && scaleY == 1) return basis;
+    final (:axisX, :axisY, :determinant) = basis;
+    return (
+      axisX: axisX / scaleX,
+      axisY: axisY / scaleY,
+      determinant: determinant / (scaleX * scaleY),
+    );
+  }
+
+  /// The shorter side of the shape's bounds in the layer's logical pixels,
+  /// at its [restingSize] through its [restingBasis].
+  double get restingShortSide {
+    if (identical(restingBasis, basis) &&
+        restingSize == shape.renderObject.paintSize) {
+      return MatrixUtils.transformRect(
+        committed.toLayer,
+        shape.shapeBounds,
+      ).shortestSide;
+    }
+    final Size(:width, :height) = restingSize;
+    final (:axisX, :axisY, determinant: _) = restingBasis;
+    return min(
+      width * axisX.dx.abs() + height * axisY.dx.abs(),
+      width * axisX.dy.abs() + height * axisY.dy.abs(),
+    );
+  }
 
   /// The transform from the shape's own coordinates into the layer, over
   /// storage no one can write, so it may be kept past the frame.
@@ -110,14 +159,14 @@ final class FrameShapes {
   late final List<FrameShape> drawn = UnmodifiableListView(_drawn);
 
   /// The short side the layer's blur and shared color model are worn at:
-  /// that of the smallest drawn shape in the layer's logical pixels, at
-  /// least one, or the widest a fitted blur grows to
-  /// ([blurFitShortSides]) where none draws.
+  /// that of the smallest drawn shape in the layer's logical pixels
+  /// ([FrameShape.restingShortSide]), at least one, or the widest a fitted
+  /// blur grows to ([blurFitShortSides]) where none draws.
   double get wornShortSide =>
       max(1, _smallestShortSide ?? blurFitShortSides.largest);
 
   /// The short side of the smallest drawn shape in the layer's logical
-  /// pixels, or null where none draws.
+  /// pixels ([FrameShape.restingShortSide]), or null where none draws.
   double? get shownShortSide => _smallestShortSide;
 
   /// The state of this frame in an effect that [encodesGeometry] or not.
@@ -125,15 +174,6 @@ final class FrameShapes {
     if (_geometries.isEmpty) return GlassFrameState.empty;
     if (_drawn.isNotEmpty) return GlassFrameState.active;
     return encodesGeometry ? GlassFrameState.idle : GlassFrameState.empty;
-  }
-
-  /// The drawn shape of [renderObject], or null where the frame draws none.
-  FrameShape? drawnOf(RenderObject? renderObject) {
-    if (renderObject == null) return null;
-    for (final drawn in _drawn) {
-      if (identical(drawn.shape.renderObject, renderObject)) return drawn;
-    }
-    return null;
   }
 
   /// Takes [geometries] as the committed frame.
@@ -148,11 +188,9 @@ final class FrameShapes {
         if (!shape.appearance.shows) continue;
         final basis = _basis(shape, committed.toLayer);
         if (basis == null) continue;
-        _drawn.add(FrameShape._(committed, shape, basis));
-        final side = MatrixUtils.transformRect(
-          committed.toLayer,
-          shape.shapeBounds,
-        ).shortestSide;
+        final drawn = FrameShape._(committed, shape, basis);
+        _drawn.add(drawn);
+        final side = drawn.restingShortSide;
         if (side <= 0) continue;
         _smallestShortSide = min(_smallestShortSide ?? side, side);
       }

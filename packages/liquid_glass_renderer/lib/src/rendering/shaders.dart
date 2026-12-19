@@ -60,12 +60,28 @@ enum ShaderProgram {
   /// One axis of a frost drawn into a copy.
   backdropFrostAxis('backdrop_frost_axis', ShaderCompiler.hook),
 
+  /// A scroll edge's frost drawn from a copy and the levels beside it.
+  backdropBand('backdrop_band', ShaderCompiler.hook),
+
   /// The levels a copy carries beside it, up to the level the coarser ones
   /// average.
   copyLevels('copy_levels', ShaderCompiler.hook),
 
   /// The coarser levels a copy carries beside it, and its fill level.
-  copyLevelsCover('copy_levels_cover', ShaderCompiler.hook);
+  copyLevelsCover('copy_levels_cover', ShaderCompiler.hook),
+
+  /// The rows of a copy's fill levels read as rows, between the two passes
+  /// of its levels.
+  copyLevelsRows('copy_levels_rows', ShaderCompiler.hook),
+
+  /// The coarser levels a copy carries beside it, and its fill levels, where
+  /// one is read as rows.
+  copyLevelsFillRows('copy_levels_fill_rows', ShaderCompiler.hook),
+
+  /// The coarser levels a copy carries beside it, and its fill levels, where
+  /// one is read as rows, each pixel weighed by how much of it lies inside
+  /// the copy.
+  copyLevelsFillRowsCover('copy_levels_fill_rows_cover', ShaderCompiler.hook);
 
   const ShaderProgram(this.stem, this.compiler);
 

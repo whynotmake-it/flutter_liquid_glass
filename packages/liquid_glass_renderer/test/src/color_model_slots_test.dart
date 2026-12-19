@@ -1,17 +1,22 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 
 WornAppearance _regular(Brightness brightness, double shortSide) =>
-    GlassAppearance.ios27Regular(
-      brightness: brightness,
+    GlassAppearance(
+      colorModel: Ios27RegularLook(
+        brightness: brightness,
+      ),
     ).wear(Size(400, shortSide));
 
 WornAppearance _clear(Brightness brightness, double shortSide) =>
-    GlassAppearance.ios27Clear(
-      brightness: brightness,
+    GlassAppearance(
+      colorModel: Ios27ClearLook(
+        brightness: brightness,
+      ),
     ).wear(Size(400, shortSide));
 
 // The slot, from 1, each of [glass] draws with.

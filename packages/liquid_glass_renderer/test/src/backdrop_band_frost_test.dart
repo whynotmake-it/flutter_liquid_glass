@@ -1,54 +1,19 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 
-class _HardBand extends LeafRenderObjectWidget {
-  const _HardBand();
+import 'hosted_band.dart';
 
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderHardBand();
-}
-
-class _RenderHardBand extends RenderBox with LiquidGlassBackdropFilterHost {
-  final layerHandle = LayerHandle<LiquidGlassBackdropFilterLayer>();
-
-  @override
-  LiquidGlassBackdropFilterLayer? get backdropFilterLayer => layerHandle.layer;
-
-  @override
-  bool get sizedByParent => true;
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  Size computeDryLayout(covariant BoxConstraints constraints) =>
-      constraints.biggest;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final layer = layerHandle.layer ??= LiquidGlassBackdropFilterLayer(
-      effect: const LiquidGlassFrostBand.hard(
-        sigma: 2,
-        edge: AxisDirection.up,
-        fade: Color(0x80FFFFFF),
-        line: Color(0x1A000000),
-        saturation: 1.25,
-        lighten: 0.03,
-      ),
-      clip: offset & size,
-    )..clip = offset & size;
-    context.pushLayer(layer, (_, _) {}, offset);
-  }
-
-  @override
-  void dispose() {
-    layerHandle.layer = null;
-    super.dispose();
-  }
-}
+const _hardBand = LiquidGlassFrostBand.hard(
+  sigma: _sigma,
+  edge: AxisDirection.up,
+  fadeColor: Color(0x80FFFFFF),
+  lineColor: Color(0x1A000000),
+  saturation: 1.25,
+  lighten: 0.03,
+);
 
 void main() {
   testWidgets('a band frosts at half resolution where that costs a little '
@@ -62,25 +27,35 @@ void main() {
           textDirection: TextDirection.ltr,
           child: Align(
             alignment: Alignment.topCenter,
-            child: SizedBox(width: 300, height: 60, child: _HardBand()),
+            child: SizedBox(
+              width: 300,
+              height: 60,
+              child: HostedBand(_hardBand),
+            ),
           ),
         ),
       );
       return tester
-          .renderObject<_RenderHardBand>(find.byType(_HardBand))
-          .layerHandle
-          .layer!;
+          .renderObject<RenderHostedBand>(find.byType(HostedBand))
+          .backdropFilterLayer!;
     }
 
+    // Impeller's blur falls short of the sigma it is asked for, so the band
+    // asks for that much more.
+    const asked = _sigma / ImpellerBlur.deliveredFraction;
     final pixel = await band(_pixel6aDevicePixelRatio);
-    expect((pixel.effect as LiquidGlassFrostBand).sigma, 2);
+    expect((pixel.effect as LiquidGlassFrostBand).sigma, _sigma);
     final frost = pixel.resolved!.frost!;
-    expect(frost.sigma, greaterThan(2.15));
-    expect(frost.sigma, lessThan(2 * 1.12));
+    expect(frost.sigma, greaterThan(asked * 1.05));
+    expect(frost.sigma, lessThan(asked * 1.12));
 
     final iphone = await band(3);
-    expect(iphone.resolved!.frost!.sigma, 2);
+    expect(iphone.resolved!.frost!.sigma, moreOrLessEquals(asked));
   });
 }
 
 const _pixel6aDevicePixelRatio = 2.625;
+
+// A sigma that a Pixel 6a's ratio blurs just short of half resolution and
+// an iPhone's past it.
+const _sigma = 1.7;

@@ -29,7 +29,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       CupertinoApp(
-        home: LiquidGlassTheme(
+        home: LiquidGlassTheme.merge(
           fallback: LiquidGlassFallback.always,
           child: LiquidGlassLayer(
             child: Align(

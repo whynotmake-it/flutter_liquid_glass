@@ -11,25 +11,30 @@ void main() {
     final printed = <String>[];
     final print = debugPrint;
     debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
-    addTearDown(() => debugPrint = print);
-    await tester.pumpWidget(
-      const Directionality(
-        textDirection: TextDirection.ltr,
-        child: Center(
-          child: RawGlassLayer(
-            child: LiquidGlassBlendGroup(
-              child: Opacity(
-                opacity: 0.5,
-                child: RawGlass(
-                  shape: LiquidOval(),
-                  child: SizedBox(width: 40, height: 40),
+    // Back before the test ends: Flutter 3.47 checks debugPrint before it
+    // runs the tear-downs.
+    try {
+      await tester.pumpWidget(
+        const Directionality(
+          textDirection: TextDirection.ltr,
+          child: Center(
+            child: RawGlassLayer(
+              child: LiquidGlassBlendGroup(
+                child: Opacity(
+                  opacity: 0.5,
+                  child: RawGlass(
+                    shape: LiquidOval(),
+                    child: SizedBox(width: 40, height: 40),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
+      );
+    } finally {
+      debugPrint = print;
+    }
     expect(printed, contains(contains('only fades the')));
   });
 }

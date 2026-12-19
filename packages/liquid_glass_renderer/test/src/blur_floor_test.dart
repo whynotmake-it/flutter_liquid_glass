@@ -1,13 +1,17 @@
 import 'dart:ui' show Brightness;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_recipe.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
 
-const _direct = WornColorModel.direct(brightness: Brightness.light);
+const _direct = WornColorModel.direct(
+  blursAs: Ios27RegularLook(brightness: Brightness.light),
+);
 
 void main() {
   test('the blur floor blurs at half resolution on a 2x display or more', () {
@@ -33,7 +37,7 @@ void main() {
         3,
         shapeShortSide: 1,
       ),
-      2.1,
+      minBlurSigma,
     );
   });
 
@@ -62,17 +66,18 @@ void main() {
               slider: slider,
               reduceTransparency: reduceTransparency,
             );
+            final look = _lookOf(variant);
             final blurs = glassBlurs(
               blur: blur,
               system: system,
-              variant: variant,
+              blursAs: look,
             );
             for (final side in [null, 20.0, 64.0, 200.0]) {
               expect(
                 glassBlurSigma(
                       blur: blur,
                       system: system,
-                      variant: variant,
+                      blursAs: look,
                       devicePixelRatio: 3,
                       shapeShortSide: side,
                     ) >
@@ -87,3 +92,11 @@ void main() {
     }
   });
 }
+
+GlassLook _lookOf(GlassVariant variant) => switch (variant) {
+  GlassVariant.regular => const Ios27RegularLook(
+    brightness: Brightness.light,
+  ),
+  GlassVariant.clear =>
+    const Ios27ClearLook(brightness: Brightness.light) as GlassLook,
+};

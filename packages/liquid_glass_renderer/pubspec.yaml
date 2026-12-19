@@ -20,13 +20,15 @@ environment:
   sdk: ">=3.13.0 <4.0.0"
   flutter: ">=3.47.0"
 
-# Real glass needs Impeller and Flutter GPU (macOS, iOS, Android). The web
-# build compiles and renders the fake-glass fallback.
+# Full glass needs Impeller and Flutter GPU, which every platform but the web
+# has. The web build compiles and renders fake glass.
 platforms:
   macos:
   ios:
   android:
   web:
+  windows:
+  linux:
 
 dependencies:
   flutter:
@@ -39,7 +41,7 @@ dependencies:
   vector_math: ^2.1.4
 
 dev_dependencies:
-  alchemist: ^0.12.1
+  alchemist: ^0.15.0
   api_listing:
     path: ../../tool/api_listing
   cupertino_ui: ^1.1.6
@@ -49,8 +51,6 @@ dev_dependencies:
   layer_rules:
     path: ../../tool/layer_rules
   lintervention: ^0.3.1
-  liquid_glass_test:
-    path: ../../tool/liquid_glass_test
   material_ui: ^1.11.0
   snaptest: 1.0.0-dev.5
 

@@ -57,3 +57,39 @@ Widget blended() => LiquidGlassBlendGroup(
     ],
   ),
 );
+
+List<Object> frostBands(
+  LiquidGlassFrostBand band,
+  LiquidGlassHardFrostBand hard,
+  LiquidGlassSoftFrostBand soft,
+) => [
+  LiquidGlassFrostBand.hard(
+    sigma: 4,
+    edge: AxisDirection.up,
+    fadeColor: const Color(0x80FFFFFF),
+    lineColor: const Color(0x1A000000),
+    saturation: 1,
+    lighten: 0,
+  ),
+  LiquidGlassFrostBand.soft(
+    sigma: 4,
+    edge: AxisDirection.down,
+    fadeColor: const Color(0x80FFFFFF),
+    fadeStart: 0.5,
+  ),
+  band.fadeColor,
+  hard.fadeColor,
+  soft.fadeColor,
+  hard.lineColor,
+];
+
+LiquidGlassLayerFrame blurred(LiquidGlassLayerFrame frame) =>
+    LiquidGlassLayerFrame(
+      settings: const LiquidGlassSettings.ios27Regular(),
+      contentBlurSigma: frame.contentBlurSigma,
+    );
+
+List<LiquidGlassSettings> lenses(double lift) => [
+  LiquidGlassSettings.ios27SwitchThumb(lift: lift),
+  LiquidGlassSettings.ios27SliderThumb(lift: 1),
+];

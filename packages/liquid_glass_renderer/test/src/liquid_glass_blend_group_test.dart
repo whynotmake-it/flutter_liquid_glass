@@ -271,5 +271,36 @@ void main() {
       },
       skip: skipProperGlassTests,
     );
+
+    testWidgets('a group whose shapes all leave keeps no frame scheduled', (
+      tester,
+    ) async {
+      Widget group({required bool shapes}) => CupertinoApp(
+        home: Center(
+          child: RawGlassLayer(
+            child: LiquidGlassBlendGroup(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (shapes)
+                    const RawGlass(
+                      shape: LiquidOval(),
+                      child: SizedBox.square(dimension: 40),
+                    ),
+                  const SizedBox.square(dimension: 40),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(group(shapes: true));
+      await tester.pumpAndSettle();
+
+      await tester.pumpWidget(group(shapes: false));
+      await tester.pump();
+      await tester.pump();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
   });
 }

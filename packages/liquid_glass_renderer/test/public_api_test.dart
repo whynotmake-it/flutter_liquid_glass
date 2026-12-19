@@ -34,6 +34,10 @@ void main() {
     );
   });
 
+  test('no public parameter has a private name', () {
+    expect(listing.privateParameters, isEmpty);
+  });
+
   test('public signatures leak only the internal types listed', () {
     hold(
       checkAllowlist(

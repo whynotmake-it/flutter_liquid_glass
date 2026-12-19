@@ -32,7 +32,7 @@ class LoupeScene extends StatelessWidget {
         final center = constraints.biggest.center(Offset.zero);
         return ListenableBuilder(
           listenable: Listenable.merge([material, magnification]),
-          builder: (context, _) => LiquidGlassTheme(
+          builder: (context, _) => LiquidGlassTheme.merge(
             brightness: material.value.brightness,
             child: Stack(
               children: [

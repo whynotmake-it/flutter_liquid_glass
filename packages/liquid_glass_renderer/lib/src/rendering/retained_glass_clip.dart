@@ -226,8 +226,16 @@ class _ClipEntry {
     _transform = transform;
     final ownerTransform = Matrix4.translationValues(offset.dx, offset.dy, 0)
       ..multiply(transform);
+    final toClip = Matrix4.tryInvert(ownerTransform);
+    // A clip squashed flat leaves nothing of the glass under it to show.
+    if (toClip == null) {
+      forward.layer!.transform = Matrix4.identity();
+      inverse.layer!.transform = Matrix4.identity();
+      layer.shape = const RectClip(Rect.zero);
+      return;
+    }
     forward.layer!.transform = ownerTransform;
-    inverse.layer!.transform = Matrix4.inverted(ownerTransform);
+    inverse.layer!.transform = toClip;
     layer.shape = shape;
   }
 

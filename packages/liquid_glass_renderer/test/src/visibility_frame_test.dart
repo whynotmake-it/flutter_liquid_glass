@@ -8,7 +8,6 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,17 +26,15 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
     ..captureWidth = 240
     ..captureHeight = 160;
   for (final grouped in [false, true]) {
-    for (final mode in ['uniform', 'tint', 'response']) {
+    for (final change in _Change.values) {
       testWidgets(
-        'material update matches fresh scene: $mode grouped=$grouped',
+        '${change.label} draws what the same glass built anew draws '
+        '(grouped=$grouped)',
         (tester) async {
           // Until their programs load, copies blur without levels
           // or fill; the frames compared here have to draw alike.
           await tester.runAsync(precacheLiquidGlass);
-          tester.view
-            ..physicalSize = const Size(240, 160)
-            ..devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
+          useView(tester, const Size(240, 160));
           final progress = ValueNotifier<double>(1);
           addTearDown(progress.dispose);
 
@@ -65,12 +62,14 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
                           child: const SizedBox.square(dimension: 80),
                         );
                         final first = GlassAppearance(
-                          tint: mode == 'tint'
+                          tint: change == _Change.tint
                               ? Color.lerp(Colors.blue, Colors.red, value)!
                               : const Color(0x604080FF),
                           colorModel: GlassColorModel.direct(
                             brightness: Brightness.light,
-                            saturation: mode == 'response' ? 1 + value : 1,
+                            saturation: change == _Change.saturation
+                                ? 1 + value
+                                : 1,
                           ),
                         );
                         final children = Stack(
@@ -80,7 +79,7 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
                               left: 105,
                               top: 40,
                               child: shape(
-                                mode == 'uniform'
+                                change == _Change.visibility
                                     ? first
                                     : const GlassAppearance(
                                         colorModel: GlassColorModel.direct(
@@ -93,7 +92,7 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
                           ],
                         );
                         return LiquidGlassVisibility(
-                          visibility: mode == 'uniform' ? value : 1,
+                          visibility: change == _Change.visibility ? value : 1,
                           child: grouped
                               ? LiquidGlassBlendGroup(child: children)
                               : children,
@@ -105,51 +104,34 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
             ),
           );
 
-          Future<Uint8List> capture() async {
-            binding
-              ..captureNextScene = true
-              ..scheduleFrame();
-            await tester.pump();
-            final image = (await tester.runAsync(() => binding.captured!))!;
-            final bytes = (await tester.runAsync(image.toByteData))!;
-            final result = Uint8List.fromList(bytes.buffer.asUint8List());
-            image.dispose();
-            return result;
-          }
-
           await tester.pumpWidget(buildScene(fresh: false));
           await tester.pumpAndSettle();
-          final before = await capture();
-          final layer = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final before = await binding.nextFrameBytes(tester);
+          final layer = glassLayerOf(tester);
           final renderer = layer.gpuGeometryRenderer;
           final renderCount = renderer.debugRenderCount;
           // Verify retained resource identity, not just submission counts.
-          // ignore: invalid_use_of_protected_member
           final page = layer.debugPageImage;
           progress.value = 0.4;
-          final animated = await capture();
+          final animated = await binding.nextFrameBytes(tester);
           expect(animated, isNot(orderedEquals(before)));
           expect(
             renderer.debugRenderCount,
-            mode == 'uniform' ? renderCount : renderCount + 1,
+            change.keepsAtlas ? renderCount : renderCount + 1,
           );
-          if (mode == 'uniform') {
-            // ignore: invalid_use_of_protected_member
+          if (change.keepsAtlas) {
             expect(layer.debugPageImage, same(page));
           }
 
           Uint8List? hidden;
-          if (mode == 'uniform') {
+          if (change.keepsAtlas) {
             progress.value = 0;
-            hidden = await capture();
+            hidden = await binding.nextFrameBytes(tester);
             expect(layer.debugBackdropFilterLayer, isNull);
             expect(renderer.debugRenderCount, renderCount);
-            // ignore: invalid_use_of_protected_member
             expect(layer.debugPageImage, same(page));
             progress.value = 1;
-            final restored = await capture();
+            final restored = await binding.nextFrameBytes(tester);
             expect(
               largestDifference(restored, before),
               lessThanOrEqualTo(heldImageDrift),
@@ -159,13 +141,16 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
             // once, but the nonzero animation above must stay uniform-only.
             expect(renderer.debugRenderCount, renderCount + 1);
             progress.value = 0.4;
-            expect(await capture(), orderedEquals(animated));
+            expect(
+              await binding.nextFrameBytes(tester),
+              orderedEquals(animated),
+            );
             expect(renderer.debugRenderCount, renderCount + 1);
           }
 
           await tester.pumpWidget(buildScene(fresh: true));
           await tester.pumpAndSettle();
-          final reference = await capture();
+          final reference = await binding.nextFrameBytes(tester);
           expect(
             largestDifference(animated, reference),
             lessThanOrEqualTo(heldImageDrift),
@@ -180,7 +165,7 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
             );
             expect(
               hidden,
-              orderedEquals(await capture()),
+              orderedEquals(await binding.nextFrameBytes(tester)),
               reason: 'Hidden glass must leave the backdrop untouched.',
             );
           }
@@ -226,9 +211,7 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
         await tester.pump();
         await tester.pump();
 
-        final layer = tester.allRenderObjects
-            .whereType<RenderLiquidGlassLayer>()
-            .last;
+        final layer = glassLayerOf(tester);
         if (!initiallyHidden) {
           visibility.value = 0;
           await tester.pump();
@@ -250,4 +233,27 @@ void runVisibilityFrameTests(TestWidgetsFlutterBinding testBinding) {
       skip: skipProperGlassTests,
     );
   }
+}
+
+/// What the progress animates on two shapes of one layer.
+enum _Change {
+  /// The visibility of both shapes, which look alike: the atlas stays, hidden
+  /// glass draws no backdrop filter and leaves the backdrop untouched, and
+  /// restored glass reads a held image of its copy.
+  visibility(
+    'a visibility change of glass that looks alike, which keeps its '
+    'atlas,',
+  ),
+
+  /// The tint of the first shape.
+  tint('a tint change of one shape'),
+
+  /// The saturation of the first shape.
+  saturation('a saturation change of one shape');
+
+  const _Change(this.label);
+
+  final String label;
+
+  bool get keepsAtlas => this == visibility;
 }

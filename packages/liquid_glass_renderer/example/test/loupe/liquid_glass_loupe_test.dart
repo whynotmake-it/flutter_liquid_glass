@@ -63,7 +63,7 @@ void main() {
     await tester.pumpWidget(
       app(
         Center(
-          child: LiquidGlassTheme(
+          child: LiquidGlassTheme.merge(
             sliderPosition: 1,
             child: LiquidGlassLoupe(link: LiquidGlassLoupeLink()),
           ),

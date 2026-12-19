@@ -182,4 +182,61 @@ void main() {
     await tester.pump();
     expect(identical(shape(), first), isTrue);
   });
+
+  testWidgets('a clip squashed flat by a transform clips the glass away', (
+    tester,
+  ) async {
+    final scale = ValueNotifier<double>(1);
+    addTearDown(scale.dispose);
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: RawGlassLayer(
+              fake: true,
+              settings: const GlassOptics(blur: 0),
+              child: ValueListenableBuilder(
+                valueListenable: scale,
+                builder: (context, y, _) => Transform.scale(
+                  scaleY: y,
+                  child: const ClipRect(
+                    child: RawGlass(
+                      shape: LiquidRoundedRectangle(radius: 20),
+                      child: SizedBox(width: 200, height: 160),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.layers.whereType<NativeClipLayer>().single.shape!.bounds.isEmpty,
+      isFalse,
+    );
+
+    scale.value = 0;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.layers.whereType<NativeClipLayer>().where(
+        (layer) => !layer.shape!.bounds.isEmpty,
+      ),
+      isEmpty,
+    );
+
+    scale.value = 1;
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.layers.whereType<NativeClipLayer>().single.shape!.bounds.isEmpty,
+      isFalse,
+    );
+  });
 }

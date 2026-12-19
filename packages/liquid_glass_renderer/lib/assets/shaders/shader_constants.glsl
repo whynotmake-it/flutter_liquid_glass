@@ -47,17 +47,19 @@ const float kFrostEightMost = 2.8;
 #define FROST_SIXTEEN_TAPS(TAP) TAP(0.29397, 0.08599) TAP(-0.29282, 0.38966) TAP(0.0903, -0.50235) TAP(0.47182, 0.65096) TAP(-0.77215, -0.05743) TAP(0.8233, -0.41313) TAP(-0.2299, 1.08504) TAP(-0.48656, -0.92531) TAP(1.2102, 0.51383) TAP(-1.21835, 0.60487) TAP(0.66623, -1.25508) TAP(0.52164, 1.6258) TAP(-1.48966, -0.79971) TAP(1.94532, -0.33318) TAP(-1.2292, 1.8894) TAP(-0.30413, -2.55934)
 const float kFakeFieldInside = 24.0;
 const float kFakeFieldOutside = 8.0;
-#define LEVEL_MOST_PAIRS 32
+#define LEVEL_MOST_PAIRS 64
 #define LEVEL_MOST_DEEP 6
 const float kBilinearTapVariance = 0.16666666666666666;
 const float kCopyPixelBoxVariance = 0.08333333333333333;
 const float kCoarseSourceLevel = 2.0;
 const float kLevelRing = 1.0;
-const float kLevelSpanScale = 3.0;
-const float kLevelSourceTent = 2.6666666666666665;
-const float kLevelSourceSpan = 8.0;
-const float kLevelSpanKnee = 72.0;
+const float kLevelSpanScale = 1.2000000000000002;
+const float kLevelReach = 2.0;
+const float kLevelSourceTent = 10.666666666666666;
+const float kLevelSourceSpan = 12.8;
+const float kLevelSpanKnee = 76.8;
 const vec3 kFrostEase = vec3(10.0, -15.0, 6.0);
+const float kBandFadeMask = 0.03;
 const vec3 LUMA_WEIGHTS = vec3(0.2126, 0.7152, 0.0722);
 const float kFaceChromaLift = 0.3;
 const vec3 kPartingMirror = vec3(-0.258819, 0.965926, 0.258819);

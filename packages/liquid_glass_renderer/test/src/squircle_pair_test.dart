@@ -1,7 +1,5 @@
 import 'dart:math';
-import 'dart:typed_data';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -69,21 +67,12 @@ Widget _scene({required bool glass}) => Directionality(
   ),
 );
 
-Future<Uint8List> _render(WidgetTester tester, {required bool glass}) async {
-  tester.view
-    ..physicalSize = const Size(260, 180)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+Future<RgbaImage> _render(WidgetTester tester, {required bool glass}) async {
+  useView(tester, const Size(260, 180));
   // The test config precaches the glass, so it is real from the first frame.
   await tester.pumpWidget(_scene(glass: glass));
   await tester.pump();
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  image.dispose();
-  return bytes.buffer.asUint8List();
+  return boundaryImage(tester, find.byKey(_key));
 }
 
 void main() {
@@ -104,11 +93,9 @@ void main() {
     ).getOuterPath(rect);
 
     bool changed(int x, int y) {
-      final i = (y * 260 + x) * 4;
-      for (var c = 0; c < 3; c++) {
-        if ((withGlass[i + c] - backdrop[i + c]).abs() > 6) return true;
-      }
-      return false;
+      final a = withGlass.rgbaAt(x, y);
+      final b = backdrop.rgbaAt(x, y);
+      return [a.r - b.r, a.g - b.g, a.b - b.b].any((d) => d.abs() > 6);
     }
 
     const around = [Offset(1.5, 1.5), Offset(-1.5, 1.5), Offset(1.5, -1.5)];
@@ -222,10 +209,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final layer = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .single;
+    final layer = glassLayerOf(tester);
     final image = layer.debugPageImage!;
     final atlas = (await tester.runAsync(
       () => AtlasTexels.read(image, layer.debugAtlasPlace),

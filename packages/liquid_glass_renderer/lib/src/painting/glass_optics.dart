@@ -1,11 +1,8 @@
 import 'dart:math' as math;
-import 'dart:ui' show Brightness;
 
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
-import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
-import 'package:liquid_glass_renderer/src/painting/ios27_measures.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_lens.dart';
 import 'package:meta/meta.dart';
 
@@ -42,7 +39,7 @@ const double _regularBlurAtClear = 4.5;
 
 // `5.8` device px reaches ImpellerBlur.halfResolutionSigma through
 // ImpellerBlur.deviceSigma at every device pixel ratio from 2 and stays
-// below `2.1 * 3 = 6.3`, so 3x screens keep the `2.1` floor
+// below [minBlurSigma] in device pixels at 3x, so 3x screens keep that floor
 // (blur_floor_test.dart).
 const double _blurFloorDevicePx = 5.8;
 
@@ -95,7 +92,7 @@ final class GlassOptics {
   /// The lens of iOS 27 `Glass.clear` at the Liquid Glass slider position
   /// [sliderPosition]: the full 20 pt / 60 pt bevel on glass from 93 points
   /// on its short side, narrowing with smaller glass; see
-  /// [refractionFitsShape]. Pair it with [GlassAppearance.ios27Clear],
+  /// [refractionFitsShape]. Pair it with `Ios27ClearLook`,
   /// whose glass the slider alone blurs unless a [blur] is given: at slider
   /// 0 it is completely clear and unblurred.
   const GlassOptics.ios27Clear({
@@ -249,33 +246,36 @@ final class GlassOptics {
       '${reduceTransparency ? ', reduceTransparency: true' : ''})';
 }
 
+/// A law that gives the optics of glass whose size changes them, as a
+/// lifted lens's do.
+@internal
+abstract interface class GlassOpticsLaw {
+  /// The optics at [shortSide], the glass's shorter side as it draws, or
+  /// with none known yet.
+  GlassOptics opticsAt(double? shortSide);
+}
+
 /// The one blur, in logical pixels, that glass blurs what it shows by where
-/// a single blur stands in for iOS 27's: [blur] as given (a negative one as
-/// `0`), or else iOS 27's for glass of [variant] under [system], whose
-/// short side is [shapeShortSide] logical pixels (toolbar size without one),
-/// on a display of [devicePixelRatio] device pixels per logical pixel.
+/// a single blur stands in for its look's: [blur] as given (a negative one
+/// as `0`), or else the one of [blursAs], the look whose blur the glass
+/// takes, under [system], whose short side is [shapeShortSide] logical
+/// pixels (toolbar size without one), on a display of [devicePixelRatio]
+/// device pixels per logical pixel ([GlassLook.blurSigmaAt]).
 ///
-/// iOS 27's grows with the short side and is raised for the display; `0`
-/// stays `0`. Pass the smaller axis scale when [devicePixelRatio] is not
-/// uniform.
-///
-/// Under Reduce Transparency iOS 27's is the deep blur of its recipe, as
-/// Impeller's blur is asked for it.
+/// Pass the smaller axis scale when [devicePixelRatio] is not uniform.
 @internal
 double glassBlurSigma({
   required double? blur,
   required GlassSystem system,
-  required GlassVariant variant,
+  required GlassLook? blursAs,
   required double devicePixelRatio,
   double? shapeShortSide,
-}) => blur == null && system.reduceTransparency
-    ? _transparencyBlur(variant, shapeShortSide)
-    : blurSigmaOf(
-        _glassBlurBase(blur: blur, system: system, variant: variant),
-        fitted: blur == null,
-        devicePixelRatio: devicePixelRatio,
-        shapeShortSide: shapeShortSide,
-      );
+}) => switch (blur) {
+  final sigma? => math.max(0, sigma),
+  null => blurLookOf(
+    blursAs,
+  ).blurSigmaAt(shapeShortSide, system, devicePixelRatio),
+};
 
 /// Whether glass blurs at all: [glassBlurSigma] is above zero, at every
 /// size, exactly where this holds.
@@ -283,38 +283,21 @@ double glassBlurSigma({
 bool glassBlurs({
   required double? blur,
   required GlassSystem system,
-  required GlassVariant variant,
-}) =>
-    blur == null && system.reduceTransparency ||
-    _glassBlurBase(blur: blur, system: system, variant: variant) > 0;
-
-// [glassBlurSigma] at toolbar size before the display raises it, but under
-// Reduce Transparency, which [glassBlurSigma] answers itself.
-double _glassBlurBase({
-  required double? blur,
-  required GlassSystem system,
-  required GlassVariant variant,
-}) => switch ((blur, variant)) {
-  (final sigma?, _) => math.max(0, sigma),
-  (null, GlassVariant.regular) => ios27RegularBlur(system.slider),
-  (null, GlassVariant.clear) =>
-    system.slider <= 0
-        ? 0
-        : math.max(minBlurSigma, ios27ClearBlur(system.slider)),
+  required GlassLook? blursAs,
+}) => switch (blur) {
+  final sigma? => sigma > 0,
+  null => blurLookOf(blursAs).blursUnder(system),
 };
 
-double _transparencyBlur(GlassVariant variant, double? shapeShortSide) {
-  final GlassRecipe(:blur) = GlassRecipe.of(
-    variant: variant,
-    brightness: Brightness.light,
-    shortSide: shapeShortSide ?? blurFitShortSides.toolbar,
-    reduceTransparency: true,
-  );
-  return blur.radius *
-      blur.stops.first.strength *
-      ios27BlurUnit /
-      ImpellerBlur.deliveredFraction;
-}
+/// [blursAs], the look glass blurs by where no blur is given; direct glass
+/// that was not given its platform's look has none to blur by.
+@internal
+GlassLook blurLookOf(GlassLook? blursAs) =>
+    blursAs ??
+    (throw StateError(
+      'Direct glass blurs as a look of its platform, which the widget that '
+      'draws it gives it (GlassDirectColorModel.blursAs).',
+    ));
 
 /// What the platform's settings ask of iOS 27 glass, as a [GlassRecipe] reads
 /// them: the Liquid Glass slider on its steps and Reduce Transparency.
@@ -380,3 +363,17 @@ double blurSigmaOf(
     _blurFloorDevicePx / math.max(devicePixelRatio, 2.0),
   );
 }
+
+/// The Settings Liquid Glass slider's middle tick: iOS 27 glass follows the
+/// slider at one rate up to it and at another past it
+/// ([splitAtMiddleTick]).
+@internal
+const double sliderMiddleTick = 0.5;
+
+/// How far the slider position [amount] runs up to [sliderMiddleTick], and
+/// how far past it.
+@internal
+({double upTo, double past}) splitAtMiddleTick(double amount) => (
+  upTo: math.min(amount, sliderMiddleTick),
+  past: math.max(amount - sliderMiddleTick, 0),
+);

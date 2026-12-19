@@ -1,17 +1,16 @@
 /// What a widget library builds on beside the widgets: a backdrop filter
 /// layer and its render object, bent content and the geometry debug flag.
 ///
-/// `LiquidGlassBackdropFilterLayer` is a
-/// backdrop filter that a frame's composer (`composer.dart`) can draw from a
-/// copy of what lies under it, which `RenderLiquidGlassBackdropFilter` paints
-/// under its child, and `LiquidGlassBentContent` paints what lies
-/// over a glass shape bent at its rim, as a lifted iOS lens shows what it
-/// selects. `debugPaintLiquidGlassGeometry` paints the geometry in place of
-/// the glass.
+/// `LiquidGlassBackdropFilterLayer` is a backdrop filter, which
+/// `RenderLiquidGlassBackdropFilter` paints under its child, and
+/// `LiquidGlassBentContent` paints what lies over a glass shape bent at its
+/// rim, as a lifted iOS lens shows what it selects.
+/// `LiquidGlassSeededMaskLayer` fades what it holds as shader masks do, and
+/// keeps the fill of what reads the backdrop inside it.
+/// `debugPaintLiquidGlassGeometry` paints the geometry in place of the glass.
 ///
-/// Where no composer is installed, every glass and every backdrop filter
-/// layer reads its own backdrop, as a `BackdropFilter` does. The backdrop
-/// glass shows is never a frame late.
+/// Every glass and every backdrop filter layer reads its own backdrop, as a
+/// `BackdropFilter` does. The backdrop glass shows is never a frame late.
 library;
 
 export 'src/rendering/backdrop_filter_layer.dart'
@@ -20,3 +19,5 @@ export 'src/rendering/bent_content.dart' show LiquidGlassBentContent;
 export 'src/rendering/debug.dart' show debugPaintLiquidGlassGeometry;
 export 'src/rendering/render_backdrop_filter.dart'
     show RenderLiquidGlassBackdropFilter;
+export 'src/rendering/seeded_mask_layer.dart'
+    show LiquidGlassMaskFade, LiquidGlassSeededMaskLayer;

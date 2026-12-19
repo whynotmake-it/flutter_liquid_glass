@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -132,20 +131,11 @@ Widget _scene({required bool glass, LiquidGlassField? field}) => Directionality(
   ),
 );
 
-Future<Uint8List> _render(WidgetTester tester, Widget scene) async {
-  tester.view
-    ..physicalSize = _view
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+Future<RgbaImage> _render(WidgetTester tester, Widget scene) async {
+  useView(tester, _view);
   await tester.pumpWidget(scene);
   await tester.pump();
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  image.dispose();
-  return bytes.buffer.asUint8List();
+  return boundaryImage(tester, find.byKey(_key));
 }
 
 void main() {
@@ -159,11 +149,9 @@ void main() {
     final backdrop = await _render(tester, _scene(glass: false));
 
     bool changed(int x, int y) {
-      final i = (y * _view.width.toInt() + x) * 4;
-      for (var c = 0; c < 3; c++) {
-        if ((withGlass[i + c] - backdrop[i + c]).abs() > 6) return true;
-      }
-      return false;
+      final a = withGlass.rgbaAt(x, y);
+      final b = backdrop.rgbaAt(x, y);
+      return [a.r - b.r, a.g - b.g, a.b - b.b].any((d) => d.abs() > 6);
     }
 
     // The neck: inside the fused body, clearly outside both shapes.

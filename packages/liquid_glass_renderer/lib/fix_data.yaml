@@ -162,3 +162,89 @@ transforms:
     changes:
       - kind: 'rename'
         newName: ''
+
+  - title: 'Rename to fadeColor and lineColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'hard'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'fade'
+        newName: 'fadeColor'
+      - kind: 'renameParameter'
+        oldName: 'line'
+        newName: 'lineColor'
+
+  - title: 'Rename to fadeColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'soft'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'fade'
+        newName: 'fadeColor'
+
+  - title: 'Rename to fadeColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'fade'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'rename'
+        newName: 'fadeColor'
+
+  - title: 'Rename to lineColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'line'
+      inClass: 'LiquidGlassHardFrostBand'
+    changes:
+      - kind: 'rename'
+        newName: 'lineColor'
+
+  - title: 'Rename to contentBlurSigma'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: ''
+      inClass: 'LiquidGlassLayerFrame'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'blur'
+        newName: 'contentBlurSigma'
+
+  - title: 'Rename to contentBlurSigma'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'blur'
+      inClass: 'LiquidGlassLayerFrame'
+    changes:
+      - kind: 'rename'
+        newName: 'contentBlurSigma'
+
+  - title: 'Rename to ios27SwitchThumb'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'ios27Knob'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27SwitchThumb'
+
+  - title: 'Rename to ios27SliderThumb'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'ios27Thumb'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27SliderThumb'

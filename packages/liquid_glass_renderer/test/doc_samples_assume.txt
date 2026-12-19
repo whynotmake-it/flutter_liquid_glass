@@ -1,0 +1,35 @@
+# The names the dartdoc, README and skills samples assume (see
+# analyzeDocSamples in tool/api_listing). The lines before the first "# <path>"
+# header are every sample's; the lines under a header only that file's
+# samples'.
+import 'dart:ui' show FragmentProgram;
+
+import 'package:flutter/widgets.dart';
+
+# README.md
+class MyApp extends StatelessWidget {
+  const MyApp({super.key, this.fullGlass = true});
+
+  final bool fullGlass;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class MyContent extends StatelessWidget {
+  const MyContent({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+late List<Offset> points;
+late double glassSlider;
+late bool reduceTransparency;
+late Widget app;
+late Animation<double> animation;
+late double time;
+
+# lib/src/widgets/liquid_glass_theme.dart
+late ({double glassSlider, bool reduceTransparency}) settings;
+late Widget app;

@@ -6,7 +6,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_recipe_groups.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
@@ -88,8 +91,7 @@ final GlassFace _face = GlassFace.of(
 /// sigma, and painted as a layer over a solid backdrop paints it; the fake
 /// glass filters, plain and source-atop in a shape; the fake glass surfaces
 /// of a shape and of a field; bent content, parted and as a mesh; and what
-/// the installed planning adds (`GlassPlanning.warmUp`), the copies'
-/// pipelines where the frame's composer is installed.
+/// the installed planning adds (`GlassPlanning.warmUp`).
 /// The glow and every other effect of a final shader is a uniform, which
 /// picks no pipeline.
 ///
@@ -232,17 +234,13 @@ Future<void> warmLiquidGlassPipelines(
       drawn.add(ShaderProgram.bentContent.key);
     }
     final fakes = <ui.ImageFilter>[];
-    for (final brightness in Brightness.values) {
-      for (final sigma in _frostSigmas) {
-        final filter = fakeGlassBackdropFilter(
-          FakeGlassLook.of(GlassOptics(blur: sigma)),
-          GlassAppearance.ios27Regular(
-            brightness: brightness,
-          ).wornByNone,
-        );
-        if (filter == null) continue;
-        fakes.add(resolveFilterEffect(filter)!.filter);
-      }
+    for (final sigma in _frostSigmas) {
+      final filter = fakeGlassBackdropFilter(
+        FakeGlassLook.of(GlassOptics(blur: sigma)),
+        _everyGroup.wornByNone,
+      );
+      if (filter == null) continue;
+      fakes.add(resolveFilterEffect(filter)!.filter);
     }
     await _rasterize((key, cell) {
       final layers = <Layer>[];
@@ -315,16 +313,87 @@ const _fakeGlassShape = LiquidRoundedSuperellipse(radius: 6);
 
 final _fakeLook = FakeGlassLook.of(const GlassOptics());
 
+// Glass that draws every group of a look, the light pass, the band outside
+// it and the ring among them: the pipelines it draws with do not depend on
+// the values.
+const _everyGroup = GlassAppearance(
+  colorModel: FixedLook(
+    GlassRecipe(
+      blur: BlurRecipe(
+        radius: 1,
+        unit: 1,
+        stops: [
+          (depth: 0, strength: 1),
+          (depth: 1, strength: 0.5),
+          (depth: 2, strength: 0.5),
+          (depth: 3, strength: 0.5),
+        ],
+      ),
+      blurFill: BlurFillRecipe(
+        radius: 1,
+        unit: 1,
+        lighten: 0.5,
+        darken: 0,
+        cover: 1,
+      ),
+      face: FaceRecipe(
+        black: 0,
+        white: 1,
+        saturation: 1.5,
+        fill: Color(0x40FFFFFF),
+        maxLuma: 1,
+      ),
+      bleed: BleedRecipe(
+        opacity: 0.5,
+        black: 0,
+        white: 1,
+        saturation: 1.5,
+        onBright: 0,
+      ),
+      ringShadow: RingShadowRecipe(
+        opacity: 0.5,
+        offset: 1,
+        strokeWidth: 1,
+        blurRadius: 1,
+      ),
+      darkSpecular: DarkSpecularRecipe(
+        amount: 0.5,
+        width: 1,
+        outset: 1,
+        colorBias: -0.5,
+        spread: 1,
+      ),
+      rimHighlight: RimHighlightRecipe(
+        width: 1,
+        diffuseWidth: 2,
+        diffuseAmount: 0.5,
+        diffuseSpread: 1,
+        spread: 1,
+        curvature: 1,
+        opacity: 1,
+        black: 0,
+        white: 1,
+        saturation: 1,
+      ),
+    ),
+    tint: (
+      lowScale: 1,
+      lowBias: 0,
+      lowFloor: 0,
+      highScale: 1,
+      highBias: 0,
+      lumaWeight: 1,
+    ),
+  ),
+);
+
 /// A fake glass surface with its light and the band outside it, painted as
 /// a fake glass layer paints them.
 PictureLayer _fakeSurface(Rect bounds) {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder, bounds);
   final look = _fakeLook;
-  final appearance =
-      const GlassAppearance.ios27Regular(brightness: Brightness.light).wear(
-        bounds.size,
-      );
+  final appearance = _everyGroup.wear(bounds.size);
   canvas
     ..save()
     ..translate(bounds.left, bounds.top);
@@ -360,10 +429,7 @@ PictureLayer _fakeFieldBody(Rect bounds) {
     nodes: nodes.of(field),
     field: field,
     look: _fakeLook,
-    appearance: const GlassAppearance.ios27Regular(brightness: Brightness.light)
-        .wear(
-          bounds.size,
-        ),
+    appearance: _everyGroup.wear(bounds.size),
     devicePixelRatio: 1,
   );
   final picture = recorder.endRecording();
@@ -392,12 +458,9 @@ OffsetLayer _bentContent(
       bounds.shift(offset),
       Paint()..color = const Color(0xFFFFFFFF),
     ),
-    partedAs: LiquidGlassSettings.custom(
-      colorModel: const LiquidGlassColorModel.direct(),
-      lens: LiquidGlassLens(
-        aberration: aberration,
-        aberrationDepth: aberration,
-      ),
+    parting: LiquidGlassLens(
+      aberration: aberration,
+      aberrationDepth: aberration,
     ),
   );
   context.finish();

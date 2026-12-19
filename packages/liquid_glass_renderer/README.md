@@ -18,12 +18,14 @@ private material APIs.
 | ![Tab bar in light mode](doc/readme/bottom-bar-light.jpg) | ![Tab bar in dark mode](doc/readme/bottom-bar-dark.jpg) |
 | ![Toolbar buttons in light mode](doc/readme/controls-light.jpg) | ![Toolbar buttons in dark mode](doc/readme/controls-dark.jpg) |
 
-> **1.0 prerelease: the renderer was rewritten.**
+> **1.0 beta: the renderer was rewritten.**
 >
-> `1.0.0-dev` replaces the whole API of `0.2.x`. There are no deprecations;
-> see the [changelog](CHANGELOG.md) for what moved where. Full glass needs
-> Impeller and the Flutter GPU API, which is still in preview. APIs and
-> rendering may change before 1.0. Profile your real screens on physical
+> 1.0 replaces the whole API of `0.2.x`, and the beta changes much of the
+> `1.0.0-dev` releases' API: `dart fix --apply` makes the renames, and
+> [Upgrading](#upgrading-from-100-dev2-or-dev3) lists the rest. There are no
+> deprecations; see the [changelog](CHANGELOG.md) for what moved where. Full
+> glass needs Impeller and the Flutter GPU API, which is still in preview.
+> The API may still change before 1.0. Profile your real screens on physical
 > devices before shipping.
 
 ## Contents
@@ -43,19 +45,25 @@ private material APIs.
 - [Glass on glass](#glass-on-glass)
 - [Performance](#performance)
 - [Example playground](#example-playground)
+- [Agent skills](#agent-skills)
 - [Upgrading from 1.0.0-dev.2 or dev.3](#upgrading-from-100-dev2-or-dev3)
 
 ## Requirements
 
 - The Flutter version `pubspec.yaml` names, or newer.
-- Impeller and Flutter GPU for full glass. Pass `--enable-flutter-gpu` to
-  `flutter run`, or turn it on in the app: `FLTEnableFlutterGPU` in
-  `Info.plist` (iOS, macOS) and the
+- Impeller and Flutter GPU for full glass. Impeller is on by default on
+  every platform but the web; Flutter GPU is off. Pass `--enable-flutter-gpu`
+  to `flutter run`, or turn it on in the app: `FLTEnableFlutterGPU` in
+  `Info.plist` (iOS, macOS), the
   `io.flutter.embedding.android.EnableFlutterGPU` meta-data in
-  `AndroidManifest.xml`. The example app shows both.
-- iOS, Android and macOS are the platforms the renderer is tested on. Web
-  builds compile and render [fake glass](#fake-glass). Windows and Linux are
-  untested.
+  `AndroidManifest.xml`, `project.set_enable_flutter_gpu(true)` in
+  `windows/runner/main.cpp` and `fl_dart_project_set_enable_flutter_gpu` in
+  `linux/runner/my_application.cc`. The example app shows iOS, macOS and
+  Android.
+- iOS, Android and macOS are the platforms the renderer is tested on.
+  Windows and Linux draw full glass: `apple_liquid_glass`'s gallery tour, on
+  this renderer, runs on both. Web builds compile and render
+  [fake glass](#fake-glass).
 
 Wherever full glass is unavailable, layers draw fake glass automatically.
 
@@ -225,9 +233,6 @@ carries (`LiquidGlassShapeFrame.glow`).
 The main import holds what every app needs: the values in `painting.dart` and
 the widgets in `widgets.dart`. A package that builds on the renderer imports
 `rendering.dart` by name: the render objects and layers glass draws with.
-`composer.dart` holds the frame's composer, which draws glass and backdrop
-filters from copies of what lies under them, and `LiquidGlassFrameReport`, which
-tells what a frame's glass took (see [Performance](#performance)).
 
 ## Blending shapes
 
@@ -273,31 +278,34 @@ the body's signed distance field. `LiquidGlassField.fromPath` computes one
 from any closed `Path`, in the layer's coordinates:
 
 ```dart
-final star = Path()..addPolygon(points, true);
+late final Path star = Path()..addPolygon(points, true);
+late final LiquidGlassField field = LiquidGlassField.fromPath(star);
 
-LiquidGlassLayer(
-  field: LiquidGlassField.fromPath(star),
-  child: Stack(
-    children: [
-      Positioned.fromRect(
-        rect: star.getBounds(),
-        child: const LiquidGlass(
-          shape: LiquidRoundedRectangle(radius: 0),
-          child: SizedBox.expand(),
+@override
+Widget build(BuildContext context) {
+  return LiquidGlassLayer(
+    field: field,
+    child: Stack(
+      children: [
+        Positioned.fromRect(
+          rect: star.getBounds(),
+          child: const LiquidGlass(
+            shape: LiquidRoundedRectangle(radius: 0),
+            child: SizedBox.expand(),
+          ),
         ),
-      ),
-    ],
-  ),
-)
+      ],
+    ),
+  );
+}
 ```
 
 The shape under the field still supplies the appearance, the shadow, the
 content clip and the bounds of the glass, which must contain the body. A layer
-shades one field, so every custom body takes a layer of its own. Building a
-field measures every node against the whole edge (about 90 ms in a debug build
-for 300 x 200 at the default step of 2): compute it when the path changes and
-keep it, not once a frame. A widget that knows its outline analytically can
-fill a `LiquidGlassField` itself instead.
+shades one field, so every custom body takes a layer of its own. Compute a
+field when its path changes and keep it, not once a frame: a 300 x 200 body
+takes about 6 ms in a debug build at the default step of 2. A widget that
+knows its outline analytically can fill a `LiquidGlassField` itself instead.
 
 ## The glass of a layer
 
@@ -308,7 +316,7 @@ on the layer is that glass:
 | --- | --- |
 | `ios27Regular()` (the default) | iOS 27 regular glass (`.regular`: toolbars, tab bars, `.glass` buttons), with the shadow iOS 27 gives it |
 | `ios27Clear()` | iOS 27 `.clear` glass, which casts no shadow |
-| `ios27Lens(lift:)`, `ios27Knob(lift:)`, `ios27Thumb(lift:)` | The lens iOS lifts out of a held tab bar or segmented control, switch or slider, `lift` of the way lifted |
+| `ios27Lens(lift:)`, `ios27SwitchThumb(lift:)`, `ios27SliderThumb(lift:)` | The lens iOS lifts out of a held tab bar or segmented control, switch or slider, `lift` of the way lifted |
 | `custom(colorModel:, ...)` | Glass of your own: refraction, a lens, a fixed blur, shadows |
 
 The iOS 27 kinds take no numbers of yours: they draw that glass as iOS 27
@@ -325,18 +333,19 @@ Flutter reports neither the slider nor Reduce Transparency, so pass them
 once, above your glass:
 
 ```dart
-LiquidGlassTheme(
+LiquidGlassTheme.merge(
   sliderPosition: glassSlider,
   reduceTransparency: reduceTransparency,
   child: app,
 )
 ```
 
-A theme lays the values it gives over the theme above it, so a subtree can
-change one of them:
+`LiquidGlassTheme.merge` lays the values it gives over the theme above it,
+so a subtree can change one of them; `LiquidGlassTheme(data: ...)` replaces
+the theme above whole:
 
 ```dart
-LiquidGlassTheme(
+LiquidGlassTheme.merge(
   brightness: Brightness.dark,
   child: LiquidGlassLayer(
     settings: const LiquidGlassSettings.ios27Clear(),
@@ -480,8 +489,8 @@ what lies under it. Every value defaults to `0`, which does none of it.
   full at the edge and fading to nothing `aberrationDepth` from it. Glass that
   parts colors draws with a larger shader variant.
 
-The lifted iOS 27 lenses (`LiquidGlassSettings.ios27Lens`, `ios27Knob`,
-`ios27Thumb`) pull and part colors as iOS 27's do for their lift and size.
+The lifted iOS 27 lenses (`LiquidGlassSettings.ios27Lens`, `ios27SwitchThumb`,
+`ios27SliderThumb`) pull and part colors as iOS 27's do for their lift and size.
 
 The backdrop is always sampled bilinearly, so refracted lines move smoothly
 instead of snapping to whole pixels.
@@ -561,8 +570,11 @@ interactive. Nested scopes multiply (`0.5` inside `0.4` gives `0.2`). A layer
 whose shapes are all invisible stops sampling the backdrop.
 
 Don't fade glass with `Opacity` or `FadeTransition` between the layer and its
-shapes; that only fades the children. `Opacity` above a whole
-`LiquidGlassLayer` works.
+shapes; that only fades the children. A fade above a whole `LiquidGlassLayer`
+works where the layer is all the fade paints. A fade over more, such as two
+layers or a layer beside a title, makes Impeller draw it into an offscreen pass
+that starts empty, and glass inside reads that empty pass, as Flutter's
+`BackdropFilter` does there: real glass shows a flat plate, fake glass no blur.
 
 ## Fake glass
 
@@ -615,29 +627,23 @@ past its clip it reads (three sigmas for a blur). A clip above
 the widget, such as the `ClipRRect` here, cuts it further, where a
 `BackdropFilter` filters everything inside the clip around it.
 
-Without the composer it is that backdrop filter, pixel for pixel. With the
-composer installed (see [Performance](#performance)) a frost is drawn from a
-copy of the layers under it, as glass is, so a frame of glass and frosted
-panels keeps clear of Impeller's offscreen pass. The copy's frost is near
-Impeller's blur, not equal to it: on a Mac it lay within 5 levels of 255 of
-the backdrop filter, 0.6 on average.
+It is that backdrop filter, pixel for pixel.
 
 ### Your own shaders
 
-A fragment shader written for `ImageFilter.shader` goes through the same
-copies:
+A fragment shader written for `ImageFilter.shader` works too:
 
 ```dart
 final program = await FragmentProgram.fromAsset('shaders/ripple.frag');
 
-LiquidGlassBackdropFilter(
+final ripple = LiquidGlassBackdropFilter(
   effect: LiquidGlassFilterEffect.shader(
     program,
     reach: 8, // how far past its rect it reads, in logical pixels
     floats: [time], // its own uniforms, from float index 6
   ),
   child: const SizedBox(width: 280, height: 120),
-)
+);
 ```
 
 The shader declares one uniform more than `ImageFilter.shader` asks for,
@@ -652,66 +658,29 @@ uniform sampler2D uInput; // what lies under the filter, set by the engine
 ```
 
 It reads what lies under a fragment at `FlutterFragCoord().xy / uSize`.
-Where fragment zero lies differs between the backdrop, a copy in the frame
-and an image of a copy, so anything the shader places, a grid or the middle
-of a ripple, it places against `uRect`. Without the composer the effect is a
-`BackdropFilter` of that shader. With it, the shader filters a copy in the
-frame while what lies under it moves, and an image of the copy, filtered
-once, while it rests. On a Mac, at 1 and 2 device pixels a point, all three
-drew what Flutter's `BackdropFilter` draws with the same shader, within one
-level of 255. A boundary placed exactly on the middle of a device pixel may
-round to the other side over a copy than over the backdrop.
+Where fragment zero lies differs from draw to draw, so anything the shader
+places, a grid or the middle of a ripple, it places against `uRect`. The
+effect is a `BackdropFilter` of that shader.
 
 ## Glass on glass
 
 Apple's guidance is not to stack glass on glass. Sometimes you have to, for
 example with an indicator that slides over its tab bar and should refract it.
 
-Without the composer, the glass on top reads a backdrop that already holds
-the glass below. With it (see [Performance](#performance)), glass doesn't read
-the screen live: each layer paints over a copy of what lies under it, drawn
-from the layer tree while the frame composites and kept while that content
-stays the same, and glass that sits close together shares one copy. Glass on
-glass works the same way: the copy under the indicator holds the bar, so the
-indicator refracts it, and the frame draws that copy after the bar's.
+The glass on top reads a backdrop that already holds the glass below, so the
+indicator refracts the bar.
 
 | | The top glass shows | Trade-off |
 | --- | --- | --- |
 | Shapes in one `LiquidGlassLayer` | The content below | One glass. The shapes can't refract each other. |
-| A `LiquidGlass` in the child of another, or a layer over a layer | The glass below | One more copy for the glass on top. |
+| A `LiquidGlass` in the child of another, or a layer over a layer | The glass below | One more backdrop read for the glass on top. |
 
 ## Performance
 
-The unit of cost is the backdrop read, not the glass widget. Out of the box
-every glass and `LiquidGlassBackdropFilter` reads its backdrop as Flutter's
-`BackdropFilter` does, and one backdrop read anywhere makes Impeller render the
-whole frame offscreen and split it at every read.
-
-The frame's composer draws them from copies of what lies under them instead.
-Install it once, before `runApp` and before `precacheLiquidGlass`, so a
-warm-up draws its pipelines too:
-
-```dart
-import 'package:liquid_glass_renderer/composer.dart';
-
-void main() {
-  installLiquidGlassComposer();
-  runApp(const MyApp());
-}
-```
-
-Glass then paints over a copy of the layers under it (see
-[Glass on glass](#glass-on-glass)), glass that lies together shares one copy,
-and a copy is held while what it shows rests. A frame whose glass and backdrop
-filters all draw from copies skips Impeller's offscreen pass and its screen
-readbacks: on a Pixel 6a, glass-heavy screens took 43 to 70 % less GPU time
-than the same glass reading its backdrop. Glass reads the backdrop itself only
-where no copy can be drawn: over a platform view, a `BackdropFilter`, or a
-layer type the composer does not know (`LiquidGlassUnderlay.registerLayer`
-teaches it one). Over a texture the copy is drawn again each frame instead of
-held. `LiquidGlassFrameReport` (`composer.dart`) tells what each frame's glass read
-and what it cost. A widget library on the renderer can install the composer
-for its own glass.
+The unit of cost is the backdrop read, not the glass widget. Every glass and
+`LiquidGlassBackdropFilter` reads its backdrop as Flutter's `BackdropFilter`
+does, and one backdrop read anywhere makes Impeller render the whole frame
+offscreen and split it at every read.
 
 On top of that, a plain blur, fake glass and full glass each cost progressively
 more, and every glass shadow adds its own cost.
@@ -745,13 +714,29 @@ measures your own screens.
 
 ```sh
 cd packages/liquid_glass_renderer/example
-flutter run --enable-impeller --enable-flutter-gpu
+flutter run -t lib/playground_main.dart --enable-impeller --enable-flutter-gpu
 ```
 
-The playground has an iOS-style tab bar and toolbar, blending and color
+The example's `lib/main.dart` is the short program to copy; the playground has an iOS-style tab bar and toolbar, blending and color
 scenes, the text loupe, every preset in light and dark, the Liquid Glass
 slider, full/fake switching and several backdrops. **Copy as Dart** gives the
 settings you tune as code.
+
+## Agent skills
+
+The package ships skills for AI coding agents: how to set up and draw
+glass (`liquid-glass-renderer-glass`), what glass costs
+(`liquid-glass-renderer-performance`), and how to upgrade from the `1.0.0-dev` releases (`liquid-glass-renderer-upgrade`).
+Install them into your app's agent folder from its root, naming your agent
+(`claude`, `cursor`, `codex`, `copilot`, `cline`, `opencode`, `antigravity`
+or `generic`):
+
+```sh
+dart run skills@ get --agent claude --all
+```
+
+Run it again after an upgrade to update them; `dart run skills@ prune`
+removes those of packages you no longer depend on.
 
 ## Upgrading from 1.0.0-dev.2 or dev.3
 
@@ -803,7 +788,7 @@ looks iOS never draws.
   `LiquidGlassColorModel.direct()`.
 - **System state.** `tintAmount` becomes the theme's `sliderPosition`, and a
   `brightness` you passed the theme's `brightness`:
-  `LiquidGlassTheme(brightness: b, sliderPosition: s, child: ...)` above the
+  `LiquidGlassTheme.merge(brightness: b, sliderPosition: s, child: ...)` above the
   glass. Left out, the appearance and Increase Contrast follow `MediaQuery`.
 - **Reading settings.** `LiquidGlassSettings` has no getters and no
   `copyWith`: a value is one of its kinds. `LiquidGlassCustomSettings` has
@@ -824,7 +809,7 @@ looks iOS never draws.
   as the `BoxShadow`s were: `LiquidGlassShadow(color: c, offset: o,
   blurRadius: b, spreadRadius: s)`.
 - **Fake glass.** `LiquidGlassLayer(fake: true)` becomes a
-  `LiquidGlassTheme(fallback: LiquidGlassFallback.always)` above the layer.
+  `LiquidGlassTheme.merge(fallback: LiquidGlassFallback.always)` above the layer.
   `FakeGlass` and `FakeGlass.inLayer` are gone: put a `LiquidGlass` in a
   `LiquidGlassLayer` under that theme. By default glass now draws fake glass on
   slow GPUs too (`LiquidGlassFallback.whereWeak`); pass
@@ -878,6 +863,19 @@ looks iOS never draws.
   (`LiquidRoundedSuperellipse.vertical`).
 - A glass widget's child is painted on top of the glass, never refracted by
   it.
+- Glass under a fade that paints more than that glass reads an empty pass (see
+  [Visibility](#visibility)).
+- Glass blurs its backdrop but leaves out the milky fill, the wide soft color of
+  what lies around the glass, which needs a copy. Over a backdrop of strong
+  contrast it shows more of what lies right under it than iOS 27's does.
+- In a Linux virtual machine under Parallels Desktop, whose OpenGL is virgl
+  (the Mac's GPU, passed through), some glass draws only in a few
+  rectangles and shows nothing elsewhere: after a pass into a texture of
+  another height, that GL tells a shader its pixel's row as if the texture
+  still had the old height. Mesa's llvmpipe and zink and Windows' ANGLE draw
+  it right. Start the app with `LIBGL_ALWAYS_SOFTWARE=1` to draw with
+  llvmpipe there. Glass on a Linux machine with a GPU of its own has not
+  been tried yet.
 
 [lintervention_link]: https://github.com/whynotmake-it/lintervention
 [lintervention_badge]: https://img.shields.io/badge/lints_by-lintervention-3A5A40

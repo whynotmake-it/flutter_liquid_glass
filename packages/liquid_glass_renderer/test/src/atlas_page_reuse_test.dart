@@ -128,10 +128,7 @@ void runAtlasPageReuseTests() {
   });
 
   void useDpr3(WidgetTester tester) {
-    tester.view
-      ..physicalSize = const Size(2400, 600)
-      ..devicePixelRatio = 3;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(2400, 600), pixelRatio: 3);
   }
 
   testWidgets(

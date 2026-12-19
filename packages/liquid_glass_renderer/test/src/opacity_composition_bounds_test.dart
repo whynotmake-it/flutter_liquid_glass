@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
@@ -27,10 +25,7 @@ void runOpacityCompositionBoundsTests(TestWidgetsFlutterBinding testBinding) {
       (
         tester,
       ) async {
-        tester.view
-          ..physicalSize = const Size(240, 160)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+        useView(tester, const Size(240, 160));
         await tester.runAsync(
           () => GlassShaderPrograms.precacheShaders([
             ShaderProgram.fakeGlassSurface.key,
@@ -86,36 +81,19 @@ void runOpacityCompositionBoundsTests(TestWidgetsFlutterBinding testBinding) {
         );
         await tester.pumpAndSettle();
         await tester.pump();
-        Future<Uint8List> capture() async {
-          binding
-            ..captureNextScene = true
-            ..scheduleFrame();
-          await tester.pump();
-          final image = (await tester.runAsync(() => binding.captured!))!;
-          final bytes = (await tester.runAsync(image.toByteData))!;
-          final result = Uint8List.fromList(bytes.buffer.asUint8List());
-          image.dispose();
-          return result;
-        }
-
-        List<int> pixel(Uint8List frame, int x, int y) =>
-            frame.sublist((y * 240 + x) * 4, (y * 240 + x) * 4 + 4);
-        final before = await capture();
+        final before = await binding.nextFramePixels(tester);
         movement.value = const Offset(20, 0);
-        final moved = await capture();
+        final moved = await binding.nextFramePixels(tester);
+        const blue = (r: 33, g: 150, b: 243, a: 255);
+        const red = (r: 244, g: 67, b: 54, a: 255);
         expect(
           [
-            pixel(before, 200, 80),
-            pixel(moved, 200, 80),
-            pixel(before, 75, 80),
-            pixel(moved, 95, 80),
+            before.rgbaAt(200, 80),
+            moved.rgbaAt(200, 80),
+            before.rgbaAt(75, 80),
+            moved.rgbaAt(95, 80),
           ],
-          [
-            [33, 150, 243, 255],
-            [33, 150, 243, 255],
-            [244, 67, 54, 255],
-            [244, 67, 54, 255],
-          ],
+          [blue, blue, red, red],
           reason:
               'Backdrop clips must not clip unrelated foreground, and '
               'retained motion must move a glass child exactly once.',

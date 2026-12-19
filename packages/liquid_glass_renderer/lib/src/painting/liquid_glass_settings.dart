@@ -54,18 +54,41 @@ sealed class LiquidGlassSettings {
   const factory LiquidGlassSettings.ios27Lens({required double lift}) =
       LiquidGlassIos27LensSettings._selection;
 
-  /// A held switch's knob, [lift] of the way lifted: it rests bending what
+  /// A held switch's thumb, [lift] of the way lifted: it rests bending what
   /// lies under it by 50 points and blurred by 6, lifts clear, bending by
   /// 0.3 of its short side over a bevel of 0.18 of it, pulls in its
   /// surroundings as [LiquidGlassSettings.ios27Lens] does, parts no colours,
   /// and wears the small lens's face.
-  const factory LiquidGlassSettings.ios27Knob({required double lift}) =
-      LiquidGlassIos27LensSettings._knob;
+  const factory LiquidGlassSettings.ios27SwitchThumb({required double lift}) =
+      LiquidGlassIos27LensSettings._switchThumb;
 
   /// A held slider's thumb, [lift] of the way lifted:
-  /// [LiquidGlassSettings.ios27Knob] that pulls nothing in.
-  const factory LiquidGlassSettings.ios27Thumb({required double lift}) =
-      LiquidGlassIos27LensSettings._thumb;
+  /// [LiquidGlassSettings.ios27SwitchThumb] that pulls nothing in.
+  const factory LiquidGlassSettings.ios27SliderThumb({required double lift}) =
+      LiquidGlassIos27LensSettings._sliderThumb;
+
+  /// The loupe iOS raises over a text field's caret, [open] of the way from
+  /// closed (0) to open (1).
+  ///
+  /// It wears the glass of its open size, 85 points on its short side, at
+  /// every size it grows through and every flex: its edge bends what lies
+  /// under it straight in by 25.5 points over a bevel of 8.075, it parts
+  /// colours at its rim by 1.02 points, fading over 11.475, and it blurs
+  /// nothing. Its face lifts white by 3 % in the light appearance and black
+  /// to 6 % in the dark one; it draws a ring shadow and casts no shadow of
+  /// its own. Increase Contrast and Reduce Transparency leave it as it is
+  /// but for the bevel, which Reduce Transparency takes away; Reduce Motion
+  /// takes away the bevel and the parted colours
+  /// (`LiquidGlassThemeData.reduceMotion`). The bend and the parting grow
+  /// with [open], so a loupe that opens out of a caret's rect reads nothing
+  /// from far beside it.
+  ///
+  /// Measured on the iOS 27.2 simulator.
+  ///
+  /// The renderer animates nothing: a widget writes [open] every frame
+  /// through `LiquidGlassLayer.live`.
+  const factory LiquidGlassSettings.ios27Loupe({required double open}) =
+      LiquidGlassIos27LoupeSettings._;
 
   /// Glass of your own: [colorModel]'s face under these optics, which iOS 27
   /// does not draw unless the numbers happen to be its own.
@@ -123,20 +146,20 @@ final class LiquidGlassIos27Settings extends LiquidGlassSettings {
 }
 
 /// One of the lenses iOS lifts out of a held control
-/// ([LiquidGlassSettings.ios27Lens], [LiquidGlassSettings.ios27Knob],
-/// [LiquidGlassSettings.ios27Thumb]): a closed set.
+/// ([LiquidGlassSettings.ios27Lens], [LiquidGlassSettings.ios27SwitchThumb],
+/// [LiquidGlassSettings.ios27SliderThumb]): a closed set.
 final class LiquidGlassIos27LensSettings extends LiquidGlassSettings {
   const LiquidGlassIos27LensSettings._selection({required this.lift})
     : small = false,
       pulls = true,
       super._();
 
-  const LiquidGlassIos27LensSettings._knob({required this.lift})
+  const LiquidGlassIos27LensSettings._switchThumb({required this.lift})
     : small = true,
       pulls = true,
       super._();
 
-  const LiquidGlassIos27LensSettings._thumb({required this.lift})
+  const LiquidGlassIos27LensSettings._sliderThumb({required this.lift})
     : small = true,
       pulls = false,
       super._();
@@ -145,7 +168,7 @@ final class LiquidGlassIos27LensSettings extends LiquidGlassSettings {
   /// as that end.
   final double lift;
 
-  /// Whether the lens is a knob's or a thumb's.
+  /// Whether the lens is a switch's or a slider's thumb.
   final bool small;
 
   /// Whether the lens pulls in its surroundings as it lifts.
@@ -163,10 +186,34 @@ final class LiquidGlassIos27LensSettings extends LiquidGlassSettings {
       Object.hash(LiquidGlassIos27LensSettings, lift, small, pulls);
 
   @override
-  String toString() =>
-      'LiquidGlassSettings.'
-      '${small ? (pulls ? 'ios27Knob' : 'ios27Thumb') : 'ios27Lens'}'
-      '(lift: $lift)';
+  String toString() {
+    final name = !small
+        ? 'ios27Lens'
+        : pulls
+        ? 'ios27SwitchThumb'
+        : 'ios27SliderThumb';
+    return 'LiquidGlassSettings.$name(lift: $lift)';
+  }
+}
+
+/// The loupe iOS raises over a text field's caret
+/// ([LiquidGlassSettings.ios27Loupe]).
+final class LiquidGlassIos27LoupeSettings extends LiquidGlassSettings {
+  const LiquidGlassIos27LoupeSettings._({required this.open}) : super._();
+
+  /// How far the loupe is open, from 0 closed to 1, drawn past either end
+  /// as that end.
+  final double open;
+
+  @override
+  bool operator ==(Object other) =>
+      other is LiquidGlassIos27LoupeSettings && other.open == open;
+
+  @override
+  int get hashCode => Object.hash(LiquidGlassIos27LoupeSettings, open);
+
+  @override
+  String toString() => 'LiquidGlassSettings.ios27Loupe(open: $open)';
 }
 
 /// Glass of your own ([LiquidGlassSettings.custom]).
@@ -213,8 +260,10 @@ final class LiquidGlassCustomSettings extends LiquidGlassSettings {
   /// center line, and glass more than 64 logical pixels across also bends the
   /// backdrop partly toward its center near its corners. When `false`, as on
   /// iOS 27 clear glass, the bevel is at most 0.36 of the short side and the
-  /// rim samples up to 0.65 of it inside. Shapes of a `LiquidGlassBlendGroup`
-  /// share one lens, sized by the smallest of them.
+  /// rim samples up to 0.65 of it inside. iOS 27 glass measures these on
+  /// both kinds (a 70 pt shape: regular bevel 17.5 and depth 35, clear bevel
+  /// 20 at most and depth 45.5). Shapes of a `LiquidGlassBlendGroup` share
+  /// one lens, sized by the smallest of them.
   final bool refractionFitsShape;
 
   /// What the glass does as a lens to what lies under it: its pull, shrink,

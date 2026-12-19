@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:analyzer/dart/analysis/analysis_context_collection.dart';
@@ -7,6 +6,8 @@ import 'package:analyzer/dart/analysis/session.dart';
 import 'package:analyzer/dart/element/element.dart';
 import 'package:analyzer/dart/element/type.dart';
 
+import 'package:api_listing/src/package.dart';
+
 /// The public API of one package, as the texts its snapshot files hold.
 final class ApiListing {
   /// A listing of the given texts.
@@ -14,6 +15,7 @@ final class ApiListing {
     required this.api,
     required this.names,
     required this.leaks,
+    required this.privateParameters,
   });
 
   /// The text of `test/api/public_api.txt`: one section per public library,
@@ -27,6 +29,11 @@ final class ApiListing {
   /// Each place a public signature names a type no public library exports,
   /// as `Type in Declaration.member`, sorted.
   final List<String> leaks;
+
+  /// Each parameter of a public signature whose name starts with `_`, as
+  /// `_name in Declaration.member`, sorted: an app reads its name in the
+  /// docs and the IDE, so it must not be private.
+  final List<String> privateParameters;
 }
 
 /// Lists the public API of the package whose root is [root].
@@ -37,20 +44,11 @@ final class ApiListing {
 /// SDK to analyze against; by default it is the one of the Flutter checkout
 /// that resolved the package, or of the running VM for a pure Dart package.
 Future<ApiListing> listApi(Directory root, {String? sdkPath}) async {
-  final packages = _packageConfig(root);
-  final own = packages.entries
-      .firstWhere(
-        (entry) => _samePath(entry.value.root, root.absolute.path),
-        orElse: () => throw StateError(
-          'No package of ${root.path}/.dart_tool/package_config.json is '
-          'rooted at ${root.path}; run pub get there.',
-        ),
-      )
-      .key;
+  final (:own, :packages) = resolvedPackage(root);
   final lib = packages[own]!.lib;
   final collection = AnalysisContextCollection(
     includedPaths: [lib],
-    sdkPath: sdkPath ?? _dartSdk(packages),
+    sdkPath: sdkPath ?? dartSdk(packages),
   );
   try {
     final session = collection.contextFor(lib).currentSession;
@@ -60,79 +58,20 @@ Future<ApiListing> listApi(Directory root, {String? sdkPath}) async {
   }
 }
 
-typedef _Package = ({String root, String lib});
-
-Map<String, _Package> _packageConfig(Directory root) {
-  final file = File.fromUri(
-    root.absolute.uri.resolve('.dart_tool/package_config.json'),
-  );
-  if (!file.existsSync()) {
-    throw StateError('${file.path} is missing; run pub get in ${root.path}.');
-  }
-  final packages = <String, _Package>{};
-  if (jsonDecode(file.readAsStringSync()) case {
-    'packages': final List<Object?> entries,
-  }) {
-    for (final entry in entries) {
-      if (entry case {
-        'name': final String name,
-        'rootUri': final String rootUri,
-      }) {
-        final packageRoot = file.uri.resolve(
-          rootUri.endsWith('/') ? rootUri : '$rootUri/',
-        );
-        final packageUri = switch (entry['packageUri']) {
-          final String uri => uri,
-          _ => 'lib/',
-        };
-        packages[name] = (
-          root: _path(packageRoot),
-          lib: _path(packageRoot.resolve(packageUri)),
-        );
-      }
-    }
-  }
-  return packages;
-}
-
-String _path(Uri directory) {
-  final path = directory.normalizePath().toFilePath();
-  return path.length > 1 && path.endsWith('/')
-      ? path.substring(0, path.length - 1)
-      : path;
-}
-
-bool _samePath(String a, String b) =>
-    Directory(a).absolute.uri.normalizePath() ==
-    Directory(b).absolute.uri.normalizePath();
-
-// Under `flutter test` the running executable is the Flutter tester, not the
-// Dart VM, so the analyzer cannot find the SDK by itself.
-String? _dartSdk(Map<String, _Package> packages) {
-  final flutter = packages['flutter'];
-  final flutterRoot = flutter != null
-      ? Directory(flutter.root).parent.parent.path
-      : Platform.environment['FLUTTER_ROOT'];
-  if (flutterRoot == null) return null;
-  final sdk = Directory('$flutterRoot/bin/cache/dart-sdk');
-  return sdk.existsSync() ? sdk.absolute.path : null;
-}
-
-/// The Dart files under [lib] outside `src/`, as paths relative to [lib],
-/// sorted.
-List<String> _publicLibraries(String lib) {
-  final dir = Directory(lib);
-  if (!dir.existsSync()) return const [];
-  final base = dir.absolute.uri;
-  final paths = [
-    for (final entity in dir.listSync(recursive: true))
-      if (entity is File && entity.path.endsWith('.dart'))
-        Uri.decodeComponent(
-          entity.absolute.uri.path.substring(base.path.length),
-        ),
-  ].where((path) => !path.startsWith('src/')).toList();
-  paths.sort();
-  return paths;
+/// The public top-level elements [library] exports, sorted by name: a
+/// variable once for its getter and setter.
+List<Element> exportedElements(LibraryElement library) {
+  final elements = <Element>[
+    for (final MapEntry(:key, :value)
+        in library.exportNamespace.definedNames2.entries)
+      if (!key.endsWith('=') && value.isPublic)
+        if (value case PropertyAccessorElement(:final variable))
+          variable
+        else
+          value,
+  ];
+  elements.sort((a, b) => a.name!.compareTo(b.name!));
+  return elements;
 }
 
 String _key(Element element) => '${element.library?.uri}::${element.name}';
@@ -142,19 +81,20 @@ final class _Lister {
 
   final AnalysisSession session;
   final String own;
-  final Map<String, _Package> packages;
+  final Map<String, Package> packages;
 
   final _exported = <String, Set<String>>{};
   final _leaks = <String>{};
+  final _privateParameters = <String>{};
 
   Future<ApiListing> run() async {
     final libraries = [
-      for (final path in _publicLibraries(packages[own]!.lib))
+      for (final path in publicLibraries(packages[own]!.lib))
         'package:$own/$path',
     ];
     final namespaces = <String, List<Element>>{};
     for (final uri in libraries) {
-      namespaces[uri] = _visible(await _library(uri));
+      namespaces[uri] = exportedElements(await _library(uri));
     }
     _exported[own] = {
       for (final elements in namespaces.values)
@@ -203,10 +143,13 @@ final class _Lister {
     names.sort();
     final leaks = _leaks.toList();
     leaks.sort();
+    final privateParameters = _privateParameters.toList();
+    privateParameters.sort();
     return ApiListing(
       api: out.toString(),
       names: names.isEmpty ? '' : '${names.join('\n')}\n',
       leaks: leaks,
+      privateParameters: privateParameters,
     );
   }
 
@@ -216,21 +159,6 @@ final class _Lister {
       throw StateError('Cannot resolve $uri: $result');
     }
     return result.element;
-  }
-
-  /// The public names [library] exports, sorted by name.
-  List<Element> _visible(LibraryElement library) {
-    final elements = <Element>[
-      for (final MapEntry(:key, :value)
-          in library.exportNamespace.definedNames2.entries)
-        if (!key.endsWith('=') && value.isPublic)
-          if (value case PropertyAccessorElement(:final variable))
-            variable
-          else
-            value,
-    ];
-    elements.sort((a, b) => a.name!.compareTo(b.name!));
-    return elements;
   }
 
   /// The package or SDK library a re-exported [element] comes from, or null
@@ -261,10 +189,10 @@ final class _Lister {
     final keys = <String>{};
     final entry = packages[package];
     if (entry != null) {
-      for (final path in _publicLibraries(entry.lib)) {
+      for (final path in publicLibraries(entry.lib)) {
         final result = await session.getLibraryByUri('package:$package/$path');
         if (result is! LibraryElementResult) continue;
-        for (final element in _visible(result.element)) {
+        for (final element in exportedElements(result.element)) {
           keys.add(_key(element));
         }
       }
@@ -293,6 +221,14 @@ final class _Lister {
   }
 
   Future<void> _checkSignature(Element element, String site) async {
+    if (element case FunctionTypedElement(:final formalParameters)) {
+      for (final parameter in formalParameters) {
+        final name = parameter.name;
+        if (name != null && name.startsWith('_')) {
+          _privateParameters.add('$name in $site');
+        }
+      }
+    }
     for (final named in _namedTypes(element)) {
       if (await _isExported(named)) continue;
       final source = _source(named);
@@ -309,7 +245,7 @@ final class _Lister {
       ...switch (element) {
         InterfaceElement() => [
           if (element.supertype case final type?) type,
-          ...element.mixins,
+          ..._publicMixins(element),
           ...element.interfaces,
           if (element is MixinElement) ...element.superclassConstraints,
           if (element is ExtensionTypeElement) element.representation.type,
@@ -441,7 +377,7 @@ String _mixin(MixinElement element) =>
 
 String _enum(EnumElement element) =>
     'enum ${element.name}${_typeParameters(element.typeParameters)}'
-    '${_clause('with', element.mixins)}'
+    '${_clause('with', _publicMixins(element))}'
     '${_clause('implements', element.interfaces)}';
 
 String _extension(ExtensionElement element) =>
@@ -458,9 +394,17 @@ String _extensionType(ExtensionTypeElement element) =>
 String _supertypes(InterfaceElement element) => [
   if (element.supertype case final type? when !type.isDartCoreObject)
     ' extends ${_type(type)}',
-  _clause('with', element.mixins),
+  _clause('with', _publicMixins(element)),
   _clause('implements', element.interfaces),
 ].join();
+
+/// The mixins of [element] a reader sees. A private mixin is how generated
+/// code adds members to a class (`with _$Name`): the listing shows its
+/// public members as the class's own instead.
+List<InterfaceType> _publicMixins(InterfaceElement element) => [
+  for (final mixin in element.mixins)
+    if (mixin.element.isPublic) mixin,
+];
 
 String _clause(String keyword, List<DartType> types) =>
     types.isEmpty ? '' : ' $keyword ${types.map(_type).join(', ')}';
@@ -556,17 +500,24 @@ String _parameters(List<FormalParameterElement> parameters, String? wrap) {
 
 String _type(DartType type) => type.getDisplayString();
 
-/// The public members [element] declares itself: constructors (an enum's
-/// factories only), fields, getters, setters and methods.
+/// The public members [element] declares itself, or through a private
+/// mixin: constructors (an enum's factories only), fields (those its primary
+/// constructor declares too), getters, setters and methods.
 List<Element> _memberElements(InstanceElement element) => [
   if (element is InterfaceElement)
     ...element.constructors.where(
       (constructor) => element is! EnumElement || constructor.isFactory,
     ),
-  ...element.fields.where((field) => field.isOriginDeclaration),
+  ...element.fields.where(
+    (field) =>
+        field.isOriginDeclaration || field.isOriginDeclaringFormalParameter,
+  ),
   ...element.getters.where((getter) => getter.isOriginDeclaration),
   ...element.setters.where((setter) => setter.isOriginDeclaration),
   ...element.methods.where((method) => method.isOriginDeclaration),
+  if (element is InterfaceElement)
+    for (final mixin in element.mixins)
+      if (!mixin.element.isPublic) ..._memberElements(mixin.element),
 ].where((member) => member.isPublic).toList();
 
 /// The lines under a declaration of this package: enum values in declaration

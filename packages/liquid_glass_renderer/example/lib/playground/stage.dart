@@ -52,7 +52,7 @@ class Stage extends StatelessWidget {
           listenable: Listenable.merge([state.material, state.fake]),
           builder: (context, content) {
             final material = state.material.value;
-            return LiquidGlassTheme(
+            return LiquidGlassTheme.merge(
               brightness: material.brightness,
               sliderPosition: material.drawnSliderPosition,
               fallback: state.fake.value

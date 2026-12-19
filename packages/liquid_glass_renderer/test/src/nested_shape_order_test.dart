@@ -21,10 +21,7 @@ void main() {
       (
         tester,
       ) async {
-        tester.view
-          ..physicalSize = const Size(320, 240)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+        useView(tester, const Size(320, 240));
         const settings = GlassOptics(
           blur: 0,
         );

@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 
 /// The face and rim of custom glass (`LiquidGlassSettings.custom`).
 ///
@@ -53,7 +52,7 @@ sealed class LiquidGlassColorModel {
   const factory LiquidGlassColorModel.ios27Lens() =
       LiquidGlassIos27LensColorModel._lens;
 
-  /// The face of a held switch's knob or slider's thumb: the lens's, lifting
+  /// The face of a held switch's or slider's thumb: the lens's, lifting
   /// black to a tenth of white.
   const factory LiquidGlassColorModel.ios27SmallLens() =
       LiquidGlassIos27LensColorModel._small;
@@ -160,7 +159,7 @@ final class LiquidGlassIos27LensColorModel extends LiquidGlassColorModel {
 
   const LiquidGlassIos27LensColorModel._small() : small = true, super._();
 
-  /// Whether this is a knob's or a thumb's face.
+  /// Whether this is the face of a switch's or a slider's thumb.
   final bool small;
 
   @override
@@ -174,37 +173,3 @@ final class LiquidGlassIos27LensColorModel extends LiquidGlassColorModel {
   String toString() =>
       'LiquidGlassColorModel.${small ? 'ios27SmallLens' : 'ios27Lens'}()';
 }
-
-/// [model] as glass in [brightness], with Increase Contrast's face where
-/// [highContrast] and the model has one, draws it.
-@internal
-GlassColorModel glassColorModelOf(
-  LiquidGlassColorModel model, {
-  required Brightness brightness,
-  required bool highContrast,
-}) => switch (model) {
-  LiquidGlassDirectColorModel() => GlassColorModel.direct(
-    brightness: brightness,
-    saturation: model.saturation,
-    transmissionGamma: model.transmissionGamma,
-    vibrancy: model.vibrancy,
-    glintStrength: model.glintStrength,
-    contourStrength: model.contourStrength,
-    contourDirectionality: model.contourDirectionality,
-    bevelShadowStrength: model.bevelShadowStrength,
-  ),
-  LiquidGlassIos27ColorModel(clear: false) => GlassColorModel.ios27Regular(
-    brightness: brightness,
-    highContrast: highContrast,
-  ),
-  LiquidGlassIos27ColorModel(clear: true) => GlassColorModel.ios27Clear(
-    brightness: brightness,
-    highContrast: highContrast,
-  ),
-  LiquidGlassIos27LensColorModel(small: false) => GlassColorModel.ios27Lens(
-    brightness: brightness,
-  ),
-  LiquidGlassIos27LensColorModel(small: true) => GlassColorModel.ios27SmallLens(
-    brightness: brightness,
-  ),
-};

@@ -23,6 +23,17 @@ void main() {
     expect(FrostDissolve.none.mapped(40, 3).isNone, isTrue);
   });
 
+  test('a frost with a floor keeps that much of itself past where it '
+      'dissolves, on the same ease, and keeps it mapped', () {
+    const down = FrostDissolve(100, 140, floor: 0.25);
+    expect(down.at(90), 1);
+    expect(down.at(120), closeTo(0.25 + 0.75 * 0.5, 1e-9));
+    expect(down.at(140), 0.25);
+    expect(down.at(500), 0.25);
+    expect(down.mapped(-20, 2), const FrostDissolve(160, 240, floor: 0.25));
+    expect(down, isNot(const FrostDissolve(100, 140)));
+  });
+
   test('rows map to the pixels of a copy', () {
     expect(
       const FrostDissolve(100, 140).mapped(-20, 2),

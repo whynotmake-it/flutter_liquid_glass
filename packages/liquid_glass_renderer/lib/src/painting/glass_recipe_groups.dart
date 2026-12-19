@@ -14,25 +14,34 @@ typedef BlurStop = ({double depth, double strength});
 /// the edge's antialiased fringe. A control's glass shows what lies under it
 /// sharp inside and blurs it at the rim; a panel's blurs it inside too.
 ///
-/// [radius] is in iOS's own units of blur. A unit comes to `ios27BlurUnit`
-/// logical pixels of a Gaussian's sigma over the pyramid of smaller copies
-/// the blur reads.
+/// [radius] is in the law's own units of blur, each [unit] logical pixels
+/// of a Gaussian's sigma: iOS's blur reads a pyramid of smaller copies,
+/// over which its unit comes to more than a pixel.
 @immutable
 final class BlurRecipe {
-  /// A blur of [radius] by the ramp [stops], reading [margin] past the
-  /// glass from a capture at [captureShare].
+  /// A blur of [radius] in [unit]s by the ramp [stops], reading [margin]
+  /// past the glass from a capture at [captureShare].
   const BlurRecipe({
     required this.radius,
+    required this.unit,
     required this.stops,
     this.margin,
     this.captureShare,
   });
 
-  /// The widest blur, in iOS's units of blur.
+  /// The widest blur, in [unit]s.
   final double radius;
+
+  /// The logical pixels of a Gaussian's sigma one unit of [radius] comes to.
+  final double unit;
 
   /// The ramp of the blur's strength, four stops from the deepest.
   final List<BlurStop> stops;
+
+  /// Whether the blur grows or fades between the shape's middle, where the
+  /// deepest stop lies, and the stop past it: then it reads how deep every
+  /// pixel of the glass lies, however far from the edge.
+  bool get variesWithDepth => stops[0].strength != stops[1].strength;
 
   /// How far past the glass, in logical pixels, the blur reads what lies
   /// under it: iOS's capture margin, past which iOS's blur reads the
@@ -52,17 +61,18 @@ final class BlurRecipe {
   bool operator ==(Object other) =>
       other is BlurRecipe &&
       other.radius == radius &&
+      other.unit == unit &&
       other.margin == margin &&
       other.captureShare == captureShare &&
       listEquals(other.stops, stops);
 
   @override
   int get hashCode =>
-      Object.hash(radius, margin, captureShare, Object.hashAll(stops));
+      Object.hash(radius, unit, margin, captureShare, Object.hashAll(stops));
 
   @override
   String toString() =>
-      'BlurRecipe($radius, $stops'
+      'BlurRecipe($radius x $unit, $stops'
       '${margin == null ? '' : ', margin $margin'}'
       '${captureShare == null ? '' : ', captureShare $captureShare'})';
 }
@@ -72,13 +82,15 @@ final class BlurRecipe {
 /// Every channel moves to the wide blur by [lighten] where the blur is
 /// lighter and by [darken] where it is darker, and the wide blur then
 /// covers the result by [cover]. Light glass lightens, dark glass darkens,
-/// and the Liquid Glass slider covers. [radius] is in iOS's units of blur
-/// (see [BlurRecipe]).
+/// and the Liquid Glass slider covers. [radius] is in [unit]s, as a
+/// [BlurRecipe]'s.
 @immutable
 final class BlurFillRecipe {
-  /// A blur fill of [radius] mixed in by [lighten], [darken] and [cover].
+  /// A blur fill of [radius] in [unit]s mixed in by [lighten], [darken] and
+  /// [cover].
   const BlurFillRecipe({
     required this.radius,
+    required this.unit,
     required this.lighten,
     required this.darken,
     required this.cover,
@@ -87,13 +99,17 @@ final class BlurFillRecipe {
   /// No blur fill.
   static const none = BlurFillRecipe(
     radius: 0,
+    unit: 1,
     lighten: 0,
     darken: 0,
     cover: 0,
   );
 
-  /// How wide the blur is, in iOS's units of blur.
+  /// How wide the blur is, in [unit]s.
   final double radius;
+
+  /// The logical pixels of a Gaussian's sigma one unit of [radius] comes to.
+  final double unit;
 
   /// How far a channel moves to the blur where the blur is lighter.
   final double lighten;
@@ -108,16 +124,17 @@ final class BlurFillRecipe {
   bool operator ==(Object other) =>
       other is BlurFillRecipe &&
       other.radius == radius &&
+      other.unit == unit &&
       other.lighten == lighten &&
       other.darken == darken &&
       other.cover == cover;
 
   @override
-  int get hashCode => Object.hash(radius, lighten, darken, cover);
+  int get hashCode => Object.hash(radius, unit, lighten, darken, cover);
 
   @override
   String toString() =>
-      'BlurFillRecipe($radius, lighten: $lighten, darken: $darken, '
+      'BlurFillRecipe($radius x $unit, lighten: $lighten, darken: $darken, '
       'cover: $cover)';
 }
 
@@ -405,7 +422,7 @@ final class DarkSpecularRecipe {
 /// [width] logical pixels wide at the edge and a diffuse glow
 /// [diffuseWidth] wide, over [spread] radians of the edge's direction
 /// ([diffuseSpread] of it for the glow), shaped by [curvature], each light
-/// `ios27RimLightAmount` strong and the glow [diffuseAmount] of that. Under
+/// `rimLightAmount` strong and the glow [diffuseAmount] of that. Under
 /// the mask, at
 /// [opacity], what the glass shows is moved toward itself mapped through
 /// levels [black]..[white] and [saturation]; the line and the glow add up,

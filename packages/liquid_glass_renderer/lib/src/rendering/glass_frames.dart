@@ -27,8 +27,14 @@ abstract interface class GlassPlanner {
 
   /// Asks every site of the scene under [root] what it needs and has each
   /// draw what the frame's plan gives it, before the scene is built.
-  /// [painted] says whether glass painted since the last plan.
-  void plan(ContainerLayer root, {required bool Function() painted});
+  /// [painted] says whether glass painted since the last plan. [sites] are
+  /// the sites of the view's glass, for a planner that does not walk the
+  /// layers to find them.
+  void plan(
+    ContainerLayer root, {
+    required bool Function() painted,
+    required Iterable<FrameSite> sites,
+  });
 
   /// Lets go of what it holds.
   void dispose();
@@ -36,49 +42,32 @@ abstract interface class GlassPlanner {
 
 /// The planner where none is installed: each glass and each
 /// [LiquidGlassBackdropFilterLayer] reads its own backdrop, which it binds as
-/// it paints. Every site is prepared, so that it reads where it lies this
-/// frame.
+/// it paints. Every site of the view's glass is prepared, so that it reads
+/// where it lies this frame; the layers around them are not walked, so a
+/// frame costs what its glass does, however many layers the page holds.
 @internal
 final class DirectReads implements GlassPlanner {
   /// Creates the planner.
   DirectReads();
 
-  final List<FrameSite> _sites = [];
-
   @override
   bool get readsCopies => false;
 
   @override
-  void plan(ContainerLayer root, {required bool Function() painted}) {
+  void plan(
+    ContainerLayer root, {
+    required bool Function() painted,
+    required Iterable<FrameSite> sites,
+  }) {
     final view = root.owner;
     if (view is! RenderView) return;
     final pixels = ViewPixels(view.configuration.devicePixelRatio);
-    _collect(root);
-    try {
-      for (final site in _sites) {
-        site.prepare(pixels);
-      }
-      for (final site in _sites) {
-        site.endFrame();
-      }
-    } finally {
-      _sites.clear();
+    final prepared = sites.toList();
+    for (final site in prepared) {
+      site.prepare(pixels);
     }
-  }
-
-  void _collect(ContainerLayer layer) {
-    for (
-      var child = layer.firstChild;
-      child != null;
-      child = child.nextSibling
-    ) {
-      switch (child) {
-        case final FrameSite site:
-          _sites.add(site);
-        case final LiquidGlassBackdropFilterLayer filter:
-          _sites.add(filter.site);
-      }
-      if (child is ContainerLayer) _collect(child);
+    for (final site in prepared) {
+      site.endFrame();
     }
   }
 
@@ -299,6 +288,10 @@ final class GlassFrames extends PipelineOwner {
   @visibleForTesting
   GlassPlanner get debugPlanner => _planner;
 
+  /// Whether this view's glass is being planned, for tests.
+  @visibleForTesting
+  bool get debugInPlan => _inPlan;
+
   /// Marks [node] to paint again from a decision made between paint and the
   /// scene. While its view's glass is planned, the frame's paint is over
   /// and the node paints in the next frame, as a mark made while the scene
@@ -396,14 +389,16 @@ final class GlassFrames extends PipelineOwner {
     final root = _root();
     if (root == null) return;
     _inPlan = true;
+    final clock = kReleaseMode ? null : (Stopwatch()..start());
     try {
       // A tracked object's poll may paint it again while the plan's facts are
       // filled.
-      _plan(_planner, root, painted: () => _painted);
+      _plan(_planner, root, painted: () => _painted, sites: _sites());
       _painted = false;
       _planned = SchedulerBinding.instance.currentFrameTimeStamp;
     } finally {
       _inPlan = false;
+      if (clock != null) census.planMicroseconds += clock.elapsedMicroseconds;
     }
   }
 
@@ -411,10 +406,11 @@ final class GlassFrames extends PipelineOwner {
     GlassPlanner planner,
     ContainerLayer root, {
     required bool Function() painted,
+    required Iterable<FrameSite> sites,
   }) {
     FrameAncestors.current = FrameAncestors();
     try {
-      planner.plan(root, painted: painted);
+      planner.plan(root, painted: painted, sites: sites);
     } finally {
       FrameAncestors.current = null;
       // The atlases of a frame whose plan draws none.
@@ -427,6 +423,18 @@ final class GlassFrames extends PipelineOwner {
     _held?.dispose();
     _held = null;
     super.dispose();
+  }
+
+  // The sites of the view's glass whose layers are in its scene.
+  Iterable<FrameSite> _sites() sync* {
+    for (final tracked in _tracked) {
+      if (tracked.layer case final layer? when layer.attached) yield layer;
+    }
+    for (final host in _hosts) {
+      if (host.backdropFilterLayer case final layer? when layer.attached) {
+        yield layer.site;
+      }
+    }
   }
 
   ContainerLayer? _root() {
@@ -480,12 +488,21 @@ final class GlassFrames extends PipelineOwner {
       'backdropFilterLayer.',
     );
     if (!kReleaseMode) debugPlannedAlone++;
+    final frames = switch (_viewOwnerOf(root)) {
+      final owner? => _of(owner),
+      null => null,
+    };
     // What the plan drew stands in the view's layers, so the view's own
     // planner shows its plan again.
-    if (_viewOwnerOf(root) case final owner?) _of(owner)?._painted = true;
+    frames?._painted = true;
     final planner = _planning.newPlanner();
     try {
-      _plan(planner, root, painted: () => true);
+      _plan(
+        planner,
+        root,
+        painted: () => true,
+        sites: frames?._sites() ?? const [],
+      );
     } finally {
       planner.dispose();
     }
@@ -533,4 +550,8 @@ final class GlassFramesCensus {
 
   /// Tracked objects summed over [frames].
   int tracked = 0;
+
+  /// The microseconds the view's planner took over [frames], in debug and
+  /// profile builds.
+  int planMicroseconds = 0;
 }

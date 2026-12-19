@@ -1,7 +1,3 @@
-// The example intentionally inspects the package's consolidated layer to
-// verify fake/real ordering; this is test-only use of an internal API.
-// ignore_for_file: invalid_use_of_internal_member
-
 import 'dart:io';
 import 'dart:ui' as ui;
 

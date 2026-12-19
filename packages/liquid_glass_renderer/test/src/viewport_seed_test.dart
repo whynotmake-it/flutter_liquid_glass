@@ -98,10 +98,7 @@ void main() {
     'seeded glass in a viewport that does not overflow reads the backdrop '
     'under it',
     (tester) async {
-      tester.view
-        ..physicalSize = const Size(300, 300)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(300, 300));
       final alone = await _render(tester, inViewport: false);
       final inViewport = await _render(tester, inViewport: true);
       expect(largestDifference(alone, inViewport), lessThanOrEqualTo(2));

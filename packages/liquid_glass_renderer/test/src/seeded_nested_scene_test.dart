@@ -1,13 +1,10 @@
-import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
 import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
@@ -43,14 +40,7 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
           ..captured = null
           ..captureWidth = 240
           ..captureHeight = 200;
-        tester.view
-          ..physicalSize = const Size(240, 200)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        // A read that holds still moves to an image the next frame, which
-        // draws a level apart from the read of the scene (NEAR): every frame
-        // compared here reads the scene.
-        debugGlassPolicy = const PlanPolicy(imagePasses: 10000000);
+        useView(tester, const Size(240, 200));
         final translation = ValueNotifier<Offset>(Offset.zero);
         addTearDown(translation.dispose);
         final opacity = AnimationController(vsync: tester, value: 1);
@@ -62,41 +52,10 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
           ]),
         );
 
-        Future<Uint8List> capture({String? label}) async {
-          binding
-            ..captured = null
-            ..captureNextScene = true
-            ..scheduleFrame();
-          await tester.pump();
-          expect(binding.captureNextScene, isFalse);
-          expect(binding.captured, isNotNull);
-          final image = (await tester.runAsync(() => binding.captured!))!;
-          try {
-            expect(image.width, 240);
-            expect(image.height, 200);
-            if (!fake && label != null) {
-              await tester.runAsync(() async {
-                final png = await image.toByteData(
-                  format: ui.ImageByteFormat.png,
-                );
-                await File(
-                  '${Directory.systemTemp.path}/nested-$label.png',
-                ).writeAsBytes(png!.buffer.asUint8List());
-              });
-            }
-            final bytes = (await tester.runAsync(image.toByteData))!;
-            final result = Uint8List.fromList(
-              bytes.buffer.asUint8List(
-                bytes.offsetInBytes,
-                bytes.lengthInBytes,
-              ),
-            );
-            expect(result.length, 240 * 200 * 4);
-            return result;
-          } finally {
-            image.dispose();
-            binding.captured = null;
-          }
+        Future<Uint8List> capture() async {
+          final frame = await binding.nextFramePixels(tester);
+          expect((frame.width, frame.height), (240, 200));
+          return frame.bytes;
         }
 
         // This reference contains no glass or opacity subtree at all.
@@ -135,7 +94,7 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
         await mount();
         final originalStatic = await capture();
         translation.value = movedOffset;
-        final originalMoved = await capture(label: 'opaque');
+        final originalMoved = await capture();
         _expectPixels(
           await capture(),
           originalMoved,
@@ -174,7 +133,7 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
             renderer.gpuGeometryRenderer.debugRenderCount,
         ];
         opacity.value = 0.5;
-        final half = await capture(label: 'half');
+        final half = await capture();
         final expectedHalf = Uint8List(originalMoved.length);
         for (var i = 0; i < expectedHalf.length; i++) {
           expectedHalf[i] =

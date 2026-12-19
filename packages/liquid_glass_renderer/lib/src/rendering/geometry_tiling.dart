@@ -111,6 +111,7 @@ final class Tiling {
       kinds,
       looks: looks != null,
     );
+    final interior = reach.interiorTexel;
     final tiling = Tiling._(
       reach: reach,
       shapes: shapes,
@@ -127,8 +128,12 @@ final class Tiling {
         reach.coarseTexel,
         lists,
         wholes,
+        interiorTexel: interior,
+        oneSet: sets.length == 1,
       ),
-      deeps: _deeps(columns, rows, kinds, deepLooks, wholes),
+      deeps: interior > 0
+          ? const []
+          : _deeps(columns, rows, kinds, deepLooks, wholes),
       shapeSets: List.unmodifiable(sets),
       droppedShapes: dropped,
       looks: looks,
@@ -194,8 +199,12 @@ final class Tiling {
         reach.coarseTexel,
         Uint32List(columns * rows),
         null,
+        interiorTexel: reach.interiorTexel,
+        oneSet: true,
       ),
-      deeps: _deeps(columns, rows, kinds, deepLooks, null),
+      deeps: reach.interiorTexel > 0
+          ? const []
+          : _deeps(columns, rows, kinds, deepLooks, null),
       shapeSets: List.unmodifiable([
         if (looks == null)
           const <int>[]
@@ -291,7 +300,10 @@ final class Tiling {
   }
 
   // The ring tiles as runs along each row, a run sharing one set of shapes,
-  // one list of them and one density.
+  // one list of them and one density; with an [interiorTexel], the deep
+  // tiles too, at that texel and with every shape of their set: a block of
+  // them one run where every tile takes the one set, else runs along a row
+  // that end at each block's edge.
   static List<TileRun> _runs(
     int columns,
     int rows,
@@ -300,8 +312,10 @@ final class Tiling {
     Uint8List density,
     int coarseTexel,
     Uint32List lists,
-    List<_Whole>? wholes,
-  ) {
+    List<_Whole>? wholes, {
+    required int interiorTexel,
+    required bool oneSet,
+  }) {
     final runs = <TileRun>[];
     final blockColumns = (columns + blockTiles - 1) ~/ blockTiles;
     for (var row = 0; row < rows; row++) {
@@ -310,12 +324,44 @@ final class Tiling {
         if (wholes != null && column % blockTiles == 0) {
           final whole =
               wholes[row ~/ blockTiles * blockColumns + column ~/ blockTiles];
-          if (whole == _Whole.allOutside || whole == _Whole.allDeep) {
+          if (whole == _Whole.allDeep && interiorTexel > 0 && oneSet) {
+            if (row % blockTiles == 0) {
+              runs.add(
+                TileRun(
+                  row,
+                  column,
+                  min(blockTiles, columns - column),
+                  tileSets[row * columns + column],
+                  interiorTexel,
+                  TileMembers.whole,
+                  min(blockTiles, rows - row),
+                ),
+              );
+            }
+            column += blockTiles;
+            continue;
+          }
+          if (whole == _Whole.allOutside ||
+              (whole == _Whole.allDeep && interiorTexel == 0)) {
             column += blockTiles;
             continue;
           }
         }
         final tile = row * columns + column;
+        if (interiorTexel > 0 && kinds[tile] == TileKind.deep.index) {
+          final set = tileSets[tile];
+          var end = column + 1;
+          while (end < columns &&
+              end - column < maxRunTiles &&
+              (wholes == null || end % blockTiles != 0) &&
+              kinds[tile + end - column] == TileKind.deep.index &&
+              tileSets[tile + end - column] == set) {
+            end++;
+          }
+          runs.add(TileRun(row, column, end - column, set, interiorTexel));
+          column = end;
+          continue;
+        }
         if (kinds[tile] != TileKind.ring.index) {
           column++;
           continue;
@@ -735,6 +781,9 @@ final class Tiling {
   }) {
     final count = bounds.length;
     final tileSets = Int32List(columns * rows);
+    bool evaluated(int tile) =>
+        kinds[tile] == TileKind.ring.index ||
+        (reach.interiorTexel > 0 && kinds[tile] == TileKind.deep.index);
     if (count <= geometryMaxShapesPerDraw) {
       return (
         [List<int>.generate(count, (i) => i, growable: false)],
@@ -761,7 +810,7 @@ final class Tiling {
       for (var row = r0; row <= r1; row++) {
         for (var column = c0; column <= c1; column++) {
           final tile = row * columns + column;
-          if (kinds[tile] != TileKind.ring.index) continue;
+          if (!evaluated(tile)) continue;
           if (shape.lowerOverTile(column, row) < reachOut) {
             reached[tile].add(group);
           }
@@ -775,7 +824,7 @@ final class Tiling {
     );
     var dropped = 0;
     for (var tile = 0; tile < tileSets.length; tile++) {
-      if (kinds[tile] != TileKind.ring.index) continue;
+      if (!evaluated(tile)) continue;
       final members = [
         for (final group in reached[tile].toList()..sort())
           ...groups.members[group],

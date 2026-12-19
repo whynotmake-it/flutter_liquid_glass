@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_renderer/painting.dart';
-import 'package:liquid_glass_renderer/src/painting/raw_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/rendering/live_paint_size.dart';
 
 /// Clips its child to [shape] with Impeller's specialized clip layers for
@@ -26,7 +25,7 @@ class OptimizedClip extends StatelessWidget {
   final Clip clipBehavior;
 
   /// The live frame whose shape and rect the clip follows at paint.
-  final ValueListenable<RawShapeFrame>? live;
+  final ValueListenable<LiquidGlassShapeFrame>? live;
 
   final Widget child;
 
@@ -64,7 +63,7 @@ class _LiveClip extends SingleChildRenderObjectWidget {
     required super.child,
   });
 
-  final ValueListenable<RawShapeFrame> live;
+  final ValueListenable<LiquidGlassShapeFrame> live;
   final Clip clipBehavior;
 
   @override

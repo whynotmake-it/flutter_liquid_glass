@@ -1,17 +1,26 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_blur.dart';
+import 'package:liquid_glass_renderer/src/rendering/held_clips.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
-import 'package:meta/meta.dart';
 
-/// Seeds an enclosing fractional-opacity surface with its backdrop.
+/// Lets glass inside a fractional `Opacity` or `FadeTransition` read what
+/// lies under the fade.
 ///
-/// A backdrop filter inside a fractional `Opacity` or `FadeTransition` only
-/// sees that opacity pass, which starts transparent. An identity backdrop
-/// filter first copies the real backdrop into it, so the glass inside blurs
-/// and refracts what is actually behind it.
+/// The engine draws a fade's content into a pass of its own, which starts
+/// transparent, unless that content is one layer that takes the fade's
+/// opacity itself. The seed is such a layer around the glass, an identity
+/// backdrop filter: the engine draws it with the fade's opacity over the
+/// real backdrop, so the glass inside blurs and refracts what is actually
+/// behind it. A fade that paints more than this glass gets its pass all the
+/// same, and the glass reads that empty pass, as Flutter's `BackdropFilter`
+/// does there; the composer's copies read past it. The seed reads the
+/// backdrop the glass's rig reads ([BackdropRig.keySeed]), so the glass
+/// reads that same backdrop rather than one inside the seed's.
 @internal
 class OpacityPassSeed {
   final _layer = LayerHandle<OpacitySeedLayer>();
@@ -27,18 +36,22 @@ class OpacityPassSeed {
   set suppressed(bool value) {
     if (value == _suppressed) return;
     _suppressed = value;
-    _layer.layer?.seeded = _insideOpacityPass && !value;
+    _layer.layer
+      ?..seeded = _insideOpacityPass && !value
+      ..holdsClips = !value;
   }
 
   /// Paints [painter] inside the seed layer, which seeds only while
-  /// [syncOpacityPass] finds a fractional opacity above.
+  /// [syncOpacityPass] finds a fractional opacity above, from the backdrop
+  /// [rig] reads.
   void paint(
     PaintingContext context,
     Offset offset,
     PaintingContextCallback painter, {
     required RenderObject owner,
+    required BackdropRig rig,
   }) {
-    final layer = _layer.layer ??= OpacitySeedLayer()
+    final layer = _layer.layer ??= OpacitySeedLayer(rig)
       ..filter = identityColorFilter;
     syncOpacityPass(owner);
     context.pushLayer(layer, painter, offset);
@@ -87,15 +100,28 @@ class OpacityPassSeed {
       opaque.forEach(memo.noteOpaqueAbove);
     }
     _insideOpacityPass = fractional && !blocked;
-    layer.seeded = _insideOpacityPass && !_suppressed;
+    layer
+      ..seeded = _insideOpacityPass && !_suppressed
+      ..holdsClips = !_suppressed;
   }
 
   /// Releases the retained seed layer.
   void dispose() => _layer.layer = null;
 }
 
+/// The layer around a glass's layers that seeds a fractional opacity pass
+/// ([OpacityPassSeed]) and, while the glass reads its backdrop, adds the
+/// shaped clips above it again around all the glass draws ([HeldClip]): its
+/// read, and what it draws after the read restarts the pass.
 @internal
 class OpacitySeedLayer extends BackdropFilterLayer {
+  /// Creates a seed that reads the backdrop [rig] reads.
+  OpacitySeedLayer(this.rig);
+
+  /// The rig whose backdrop the seed reads, which the frame's plan may have
+  /// changed after paint.
+  final BackdropRig rig;
+
   bool _seeded = false;
   bool get seeded => _seeded;
   set seeded(bool value) {
@@ -104,14 +130,46 @@ class OpacitySeedLayer extends BackdropFilterLayer {
     markNeedsAddToScene();
   }
 
+  /// Whether the glass inside reads its backdrop, and the shaped clips above
+  /// are added again around it.
+  bool get holdsClips => _holdsClips;
+  bool _holdsClips = false;
+  set holdsClips(bool value) {
+    if (value == _holdsClips) return;
+    _holdsClips = value;
+    markNeedsAddToScene();
+  }
+
+  List<HeldClip> _held = const [];
+
+  @override
+  void updateSubtreeNeedsAddToScene() {
+    final held = _holdsClips
+        ? heldClipsAround(this, parent)
+        : const <HeldClip>[];
+    if (!listEquals(held, _held)) {
+      _held = held;
+      markNeedsAddToScene();
+    }
+    super.updateSubtreeNeedsAddToScene();
+  }
+
   @override
   void addToScene(ui.SceneBuilder builder) {
+    final (:pushed, :outermost) = pushHeldClips(builder, _held);
     if (_seeded) {
+      rig.keySeed(this);
+      // The filter's add takes the engine layer as its own to update.
+      if (engineLayer is! ui.BackdropFilterEngineLayer?) engineLayer = null;
       super.addToScene(builder);
     } else {
       // Drop the native pass, but keep the retained children.
       engineLayer = null;
       addChildrenToScene(builder);
     }
+    for (var i = 0; i < pushed; i++) {
+      builder.pop();
+    }
+    if (outermost != null) engineLayer = outermost;
   }
 }

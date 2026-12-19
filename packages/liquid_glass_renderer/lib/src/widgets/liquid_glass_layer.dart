@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:liquid_glass_renderer/src/ios27/resolve_glass.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_field.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_layer_frame.dart';
@@ -16,19 +17,19 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 /// One glass: every `LiquidGlass` below it draws as [settings], from one read
 /// of what lies under the layer.
 ///
-/// A layer is the unit of look and, without the composer
-/// (`installLiquidGlassComposer`), the unit of backdrop reads: shapes on one
+/// A layer is the unit of look and the unit of backdrop reads: shapes on one
 /// layer share everything in [settings], and their tint, geometry,
 /// visibility and glow are their own. Glass of another kind goes on a layer
-/// of its own, as iOS 27 draws glass of another style in a container of its
-/// own. Declared layer-wide, as one read requires:
+/// of its own, as iOS 27 draws each style of glass in a container as a group
+/// of its own; where the kinds lie mixed, one layer nests in the other and
+/// the outer kind's glass draws at the outer layer's `LiquidGlassPlace`.
+/// Declared layer-wide, as one read requires:
 ///
 ///  * the blur and a lens's optics are worn at the smallest shape's size;
 ///  * at most three looks are drawn exactly, a look being a size (which
 ///    changes the look between 64 and 160 points) with a grey or a coloured
 ///    tint; glass past them draws with the look nearest its own, and debug
 ///    builds say so;
-///  * one shape glows at a time, and none where shapes differ in visibility;
 ///  * a lens pulls and shrinks about the middle of the layer's glass.
 ///
 /// What the system asks of the glass, and whether it draws full or fake
@@ -37,6 +38,13 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 /// Widgets between the layer and its `LiquidGlass` widgets that paint, such
 /// as a colored background, paint over the glass: the layer draws all of its
 /// glass before its child.
+///
+/// Glass that reads its backdrop works out where the read's pass lies from
+/// the clips above it, as Impeller bounds that pass by them. It knows the
+/// clips of Flutter's clip widgets and scroll views; a render object of the
+/// app's own that clips what it paints tells it through
+/// [RenderObject.describeApproximatePaintClip], as `RenderClipRect` does, or
+/// the glass may sample the backdrop off by the clip's inset.
 ///
 /// ## Example
 ///
@@ -164,6 +172,7 @@ class _LiquidGlassLayerState extends State<LiquidGlassLayer> {
       defaultAppearance: resolved.appearance,
       shadows: resolved.shadows,
       lens: resolved.lens,
+      blur: frame.contentBlurSigma,
     );
   }
 
@@ -174,9 +183,9 @@ class _LiquidGlassLayerState extends State<LiquidGlassLayer> {
   // draws fake glass meanwhile.
   bool get _forcesFake => switch (liquidGlassSupport.value) {
     final LiquidGlassAvailableSupport support =>
-      !_theme!.fallback.drawsFullGlass(support),
+      !_theme!.effectiveFallback.drawsFullGlass(support),
     LiquidGlassPendingSupport() || LiquidGlassUnavailableSupport() =>
-      _theme!.fallback == LiquidGlassFallback.always,
+      _theme!.effectiveFallback == LiquidGlassFallback.always,
   };
 
   void _onSupport() {

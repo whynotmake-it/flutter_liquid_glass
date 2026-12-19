@@ -56,8 +56,8 @@ class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry {
 
   double _blend;
 
-  /// How far apart, roughly in logical pixels, the group's shapes start to
-  /// blend.
+  /// How far apart, in logical pixels, the group's shapes start to blend
+  /// (`LiquidGlassBlendGroup.blend`).
   double get blend => _blend;
   set blend(double value) {
     if (_blend == value) return;
@@ -68,6 +68,9 @@ class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry {
 
   @override
   double get geometryBlend => blend;
+
+  @override
+  bool get isContainer => true;
 
   @override
   void updatePaintOrder() {
@@ -186,6 +189,7 @@ class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry {
         transformToGeometry,
         Offset.zero & renderObject.paintSize,
       ),
+      restingSize: renderObject.restingSize,
       shadows: renderObject.castShadowsOn(defaults.shadows),
       shapeToGeometry: transformToGeometry,
     );

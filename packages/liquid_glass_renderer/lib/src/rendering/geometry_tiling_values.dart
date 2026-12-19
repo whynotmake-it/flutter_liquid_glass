@@ -1,9 +1,10 @@
 part of 'geometry_tiling.dart';
 
 /// How far from a silhouette the final shader needs exact geometry, in
-/// buffer pixels: deeper than [inward] it reads only "deep", farther out
-/// than [outward] only "outside". Between them a texel spans [coarseTexel]
-/// pixels a side wherever the geometry is smooth.
+/// buffer pixels: deeper than [inward] it reads only "deep", or with an
+/// [interiorTexel] only how deep, farther out than [outward] only
+/// "outside". Between them a texel spans [coarseTexel] pixels a side
+/// wherever the geometry is smooth.
 @internal
 @immutable
 final class GlassReach {
@@ -12,6 +13,7 @@ final class GlassReach {
     required this.inward,
     required this.outward,
     this.coarseTexel = 1,
+    this.interiorTexel = 0,
     double? exactInward,
   }) : exactInward = exactInward ?? inward;
 
@@ -34,14 +36,27 @@ final class GlassReach {
   /// distance or the normal folds, the tile keeps one texel a pixel.
   final int coarseTexel;
 
+  /// The side in buffer pixels of a texel of a tile deeper than [inward],
+  /// a power of two up to [Tiling.size], for shading that reads how deep
+  /// every pixel lies, as a blur ramped to the middle of each shape does;
+  /// 0 where it reads nothing there, and such a tile is the constant
+  /// "deep". Read linearly, these texels hold the depth within half a texel
+  /// where the distance folds (the middle of a shape), and no normal that
+  /// anything reads.
+  final int interiorTexel;
+
   /// Whether geometry tiled for this reach serves [other]: a narrower reach
-  /// finds every constant tile still constant, and finer texels serve
-  /// coarser ones.
+  /// finds every constant tile still constant, finer texels serve coarser
+  /// ones, and depth held past the reach serves glass that reads none.
   bool covers(GlassReach other) =>
       inward >= other.inward &&
       outward >= other.outward &&
-      coarseTexel <= other.coarseTexel;
+      coarseTexel <= other.coarseTexel &&
+      (other.interiorTexel == 0 ||
+          (interiorTexel > 0 && interiorTexel <= other.interiorTexel));
 
+  // A reach that tiles fewer pixels exactly: the interior keeps its depth,
+  // so the blur that reads it stays continuous however far the reach is cut.
   GlassReach get _shallower => GlassReach(
     inward: inward > exactInward
         ? exactInward
@@ -50,6 +65,7 @@ final class GlassReach {
         : 1,
     outward: outward,
     coarseTexel: coarseTexel,
+    interiorTexel: interiorTexel,
   );
 
   @override
@@ -58,10 +74,12 @@ final class GlassReach {
       other.inward == inward &&
       other.exactInward == exactInward &&
       other.outward == outward &&
-      other.coarseTexel == coarseTexel;
+      other.coarseTexel == coarseTexel &&
+      other.interiorTexel == interiorTexel;
 
   @override
-  int get hashCode => Object.hash(inward, exactInward, outward, coarseTexel);
+  int get hashCode =>
+      Object.hash(inward, exactInward, outward, coarseTexel, interiorTexel);
 }
 
 /// What one 16 x 16 tile of a geometry buffer holds.

@@ -2,6 +2,7 @@ import 'dart:ui' show Brightness;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -34,20 +35,20 @@ void main() {
       'LiquidGlassSettings.ios27Regular()',
     );
     expect(
-      const LiquidGlassSettings.ios27Knob(lift: 0.5).toString(),
-      'LiquidGlassSettings.ios27Knob(lift: 0.5)',
+      const LiquidGlassSettings.ios27SwitchThumb(lift: 0.5).toString(),
+      'LiquidGlassSettings.ios27SwitchThumb(lift: 0.5)',
     );
     expect(
-      const GlassColorModel.ios27Lens(
+      const Ios27LensLook(
         brightness: Brightness.dark,
       ).toString(),
-      'GlassColorModel.ios27Lens(brightness: Brightness.dark)',
+      'Ios27LensLook(brightness: Brightness.dark)',
     );
     expect(
-      const GlassColorModel.ios27SmallLens(
+      const Ios27LensLook.small(
         brightness: Brightness.light,
       ).toString(),
-      'GlassColorModel.ios27SmallLens(brightness: Brightness.light)',
+      'Ios27LensLook.small(brightness: Brightness.light)',
     );
   });
 }

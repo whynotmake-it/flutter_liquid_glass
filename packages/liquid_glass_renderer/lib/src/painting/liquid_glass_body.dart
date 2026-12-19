@@ -10,7 +10,7 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 /// transform scales a view on iOS. The child keeps the box's size
 /// and is drawn centered on the body.
 ///
-/// `RawShapeFrame.bodyIn` gives the body a live `LiquidGlass` draws;
+/// `LiquidGlassShapeFrame.bodyIn` gives the body a live `LiquidGlass` draws;
 /// a widget library that draws over glass, or draws a body without it, lays
 /// it out the same way.
 @immutable

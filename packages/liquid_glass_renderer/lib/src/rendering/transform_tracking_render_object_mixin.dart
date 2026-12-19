@@ -46,6 +46,7 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   void dispose() {
     attachment?.dispose();
     attachment = null;
+    _filterOverPaint.layer = null;
     super.dispose();
   }
 
@@ -55,9 +56,32 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   Matrix4 transformToScreen() =>
       layer?._composited?.clone() ?? transformToNow(this);
 
+  /// A filter over all this object paints, its tracking layer included, so
+  /// the planner finds what it draws under the filter; null for none.
+  ///
+  /// It is drawn only where this object reads copies of what lies under it
+  /// ([plannerReadsCopies]): glass inside a filter that read its backdrop
+  /// would read the filter's empty layer.
+  @protected
+  ui.ImageFilter? get filterOverPaint => null;
+
+  final _filterOverPaint = LayerHandle<ImageFilterLayer>();
+
   @mustCallSuper
   @override
   void paint(PaintingContext context, ui.Offset offset) {
+    final filter = filterOverPaint;
+    if (filter == null || !plannerReadsCopies) {
+      _filterOverPaint.layer = null;
+      _paintTracked(context, offset);
+      return;
+    }
+    final filtered = (_filterOverPaint.layer ??= ImageFilterLayer())
+      ..imageFilter = filter;
+    context.pushLayer(filtered, _paintTracked, offset);
+  }
+
+  void _paintTracked(PaintingContext context, ui.Offset offset) {
     GlassFrames.trackedPainted(owner!);
     final tracking = (layer ??= TransformTrackingLayer())
       .._tracked = this

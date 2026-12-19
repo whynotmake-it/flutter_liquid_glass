@@ -7,6 +7,7 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 
 import 'shared.dart';
+import 'value_contract.dart';
 
 Widget _glass() => const Directionality(
   textDirection: TextDirection.ltr,
@@ -49,12 +50,7 @@ void main() {
       () => LiquidGlassSupport.unavailable(['No shader filters.'].single),
       () => LiquidGlassSupport.unavailable(['For the test.'].single),
     ];
-    for (final (i, a) in supports.indexed) {
-      for (final (j, b) in supports.indexed) {
-        expect(a() == b(), i == j, reason: '${a()} and ${b()}');
-        if (i == j) expect(a().hashCode, b().hashCode);
-      }
-    }
+    expectValuesApart(supports);
     expect('${supports[0]()}', 'LiquidGlassSupport.pending()');
     expect(
       '${supports[1]()}',

@@ -2,27 +2,13 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/rendering.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _glass() => const RawGlassLayer(
-  settings: GlassOptics.ios27Regular(),
-  child: SizedBox(
-    width: 120,
-    height: 60,
-    child: RawGlass(
-      shape: LiquidRoundedSuperellipse(radius: 20),
-      child: SizedBox.expand(),
-    ),
-  ),
-);
-
-List<GlassFrames> _frames() =>
-    GlassFrames.debugAllUnder(RendererBinding.instance.rootPipelineOwner);
+import 'shared.dart';
 
 void main() {
   testWidgets(
@@ -31,13 +17,13 @@ void main() {
       tester,
     ) async {
       await tester.pumpWidget(
-        Directionality(
+        const Directionality(
           textDirection: TextDirection.ltr,
-          child: Column(children: [_glass(), _glass()]),
+          child: Column(children: [regularGlass, regularGlass]),
         ),
       );
-      expect(_frames(), hasLength(1));
-      final census = _frames().single.census;
+      expect(glassFrames(), hasLength(1));
+      final census = glassFrames().single.census;
       final frames = census.frames;
       tester.binding.scheduleFrame();
       await tester.pump();
@@ -45,7 +31,7 @@ void main() {
       expect(census.tracked, census.frames * 2);
 
       await tester.pumpWidget(const SizedBox());
-      expect(_frames(), isEmpty);
+      expect(glassFrames(), isEmpty);
     },
   );
 
@@ -64,28 +50,31 @@ void main() {
             itemExtent: 100,
             itemCount: 100,
             itemBuilder: (context, index) =>
-                index.isEven ? _glass() : const SizedBox.shrink(),
+                index.isEven ? regularGlass : const SizedBox.shrink(),
           ),
         ),
       );
-      expect(_frames(), hasLength(1));
+      expect(glassFrames(), hasLength(1));
       controller.jumpTo(5000);
       await tester.pump();
-      expect(_frames(), hasLength(1));
+      expect(glassFrames(), hasLength(1));
 
       await tester.pumpWidget(const SizedBox());
-      expect(_frames(), isEmpty);
+      expect(glassFrames(), isEmpty);
     },
   );
 
   testWidgets('a GlassFrames lives with semantics on', (tester) async {
     final semantics = tester.ensureSemantics();
     await tester.pumpWidget(
-      Directionality(textDirection: TextDirection.ltr, child: _glass()),
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: regularGlass,
+      ),
     );
-    expect(_frames(), hasLength(1));
+    expect(glassFrames(), hasLength(1));
     await tester.pumpWidget(const SizedBox());
-    expect(_frames(), isEmpty);
+    expect(glassFrames(), isEmpty);
     semantics.dispose();
   });
 
@@ -99,7 +88,7 @@ void main() {
           textDirection: TextDirection.ltr,
           child: Column(
             children: [
-              _glass(),
+              regularGlass,
               RepaintBoundary(
                 child: _Recorder(
                   log: log,
@@ -153,17 +142,17 @@ void main() {
         ),
       ),
     );
-    expect(_frames(), hasLength(1));
-    final frames = _frames().single;
+    expect(glassFrames(), hasLength(1));
+    final frames = glassFrames().single;
     tester.binding.scheduleFrame();
     await tester.pump();
-    expect(_frames().single, same(frames));
+    expect(glassFrames().single, same(frames));
     expect(log, isNotEmpty);
     expect(log, everyElement('host planned'));
     expect(GlassFrames.debugPlannedAlone, 0);
 
     await tester.pumpWidget(const SizedBox());
-    expect(_frames(), isEmpty);
+    expect(glassFrames(), isEmpty);
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
@@ -198,13 +187,13 @@ void main() {
           ),
         ),
       );
-      expect(_frames(), hasLength(1));
+      expect(glassFrames(), hasLength(1));
       tester.binding.scheduleFrame();
       await tester.pump();
       expect(GlassFrames.debugPlannedAlone, 0);
 
       await tester.pumpWidget(const SizedBox());
-      expect(_frames(), isEmpty);
+      expect(glassFrames(), isEmpty);
     });
   }
 

@@ -7,8 +7,7 @@ import 'package:liquid_glass_renderer/src/rendering/geometry_tiling.dart';
 import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
 
 import 'gpu_test_helpers.dart';
-
-const _expectFallback = bool.fromEnvironment('EXPECT_FLUTTER_GPU_FALLBACK');
+import 'shared.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -70,6 +69,6 @@ void main() {
       expect(checked, greaterThan(300));
       expect(worst * 180 / math.pi, lessThan(1.5));
     },
-    skip: _expectFallback,
+    skip: expectFlutterGpuFallback,
   );
 }

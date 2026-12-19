@@ -1,5 +1,7 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
@@ -16,6 +18,18 @@ Future<FlutterGpuGeometryRenderer> createGeometryRenderer() async {
   );
   addTearDown(renderer.dispose);
   return renderer;
+}
+
+/// The exact distance from [point] to the edge of a [size] box centred on
+/// the origin with corners of [radius], negative inside: shape_sdf.glsl's
+/// `sdfRRect`, the radius clamped to half the shorter side as it clamps it.
+double roundedBoxDistance(Offset point, Size size, double radius) {
+  final r = math.min(radius, size.shortestSide / 2);
+  final qx = point.dx.abs() - size.width / 2 + r;
+  final qy = point.dy.abs() - size.height / 2 + r;
+  return math.min(math.max(qx, qy), 0) +
+      math.sqrt(math.pow(math.max(qx, 0), 2) + math.pow(math.max(qy, 0), 2)) -
+      r;
 }
 
 /// The reach the renderer tests draw atlases with.
