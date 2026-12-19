@@ -3,51 +3,31 @@ import 'dart:ui';
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_recipe_groups.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 
-// Values built at run time, so that const canonicalisation cannot make two
-// of them identical.
-double _n(double value) => double.parse('$value');
+import 'value_contract.dart';
+
 bool _b(bool value) => bool.parse('$value');
-
-void _holdsValue(Object a, Object same, List<Object> different) {
-  expect(identical(a, same), isFalse);
-  expect(a, same);
-  expect(a.hashCode, same.hashCode);
-  for (final other in different) {
-    expect(a, isNot(other));
-  }
-}
-
-// [make] of [values] against [make] of the same values built again and of
-// each value in turn moved: a group compares by every field it has.
-void _holdsEveryField(Object Function(List<double>) make, List<double> values) {
-  _holdsValue(make([...values.map(_n)]), make([...values.map(_n)]), [
-    for (var i = 0; i < values.length; i++)
-      make([
-        for (var j = 0; j < values.length; j++)
-          _n(values[j] + (j == i ? 0.125 : 0)),
-      ]),
-  ]);
-}
 
 void main() {
   test('every recipe group compares by every field', () {
-    _holdsEveryField(
+    expectEveryField(
       (v) => BlurFillRecipe(
         radius: v[0],
+        unit: v[4],
         lighten: v[1],
         darken: v[2],
         cover: v[3],
       ),
-      [4, 0.1, 0.2, 0.3],
+      [4, 0.1, 0.2, 0.3, 1.94],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => FaceRecipe(
         black: v[0],
         white: v[1],
@@ -56,8 +36,9 @@ void main() {
         maxLuma: v[4],
       ),
       [0.1, 0.2, 0.3, 0.4, 0.5],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => BleedRecipe(
         opacity: v[0],
         black: v[1],
@@ -66,8 +47,9 @@ void main() {
         onBright: v[4],
       ),
       [0.1, 0.2, 0.3, 0.4, 0.5],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => DropShadowRecipe(
         radius: v[0],
         opacity: v[1],
@@ -75,8 +57,9 @@ void main() {
         color: Color.from(alpha: v[3], red: 0, green: 0, blue: 0),
       ),
       [8, 0.2, 4, 0.3],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => RingShadowRecipe(
         opacity: v[0],
         offset: v[1],
@@ -84,8 +67,9 @@ void main() {
         blurRadius: v[3],
       ),
       [0.1, 1, 2, 3],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => DarkSpecularRecipe(
         amount: v[0],
         width: v[1],
@@ -94,8 +78,9 @@ void main() {
         spread: v[4],
       ),
       [0.4, 2, 1, 0.2, 0.3],
+      prints: false,
     );
-    _holdsEveryField(
+    expectEveryField(
       (v) => RimHighlightRecipe(
         width: v[0],
         diffuseWidth: v[1],
@@ -109,132 +94,138 @@ void main() {
         saturation: v[9],
       ),
       [1, 8, 0.15, 0.65, 0.5, 0.75, 0.6, 0.1, 0.2, 1.2],
+      prints: false,
     );
   });
 
   test('shapes compare by kind, side and radii', () {
-    _holdsValue(
-      LiquidRoundedSuperellipse(radius: _n(12)),
-      LiquidRoundedSuperellipse(radius: _n(12)),
+    expectEqualValues(
+      LiquidRoundedSuperellipse(radius: n(12)),
+      LiquidRoundedSuperellipse(radius: n(12)),
       [
-        LiquidRoundedSuperellipse(radius: _n(13)),
-        LiquidRoundedSuperellipse.vertical(top: _n(12), bottom: _n(20)),
+        LiquidRoundedSuperellipse(radius: n(13)),
+        LiquidRoundedSuperellipse.vertical(top: n(12), bottom: n(20)),
         LiquidRoundedSuperellipse(
-          radius: _n(12),
+          radius: n(12),
           side: const BorderSide(),
         ),
-        LiquidRoundedRectangle(radius: _n(12)),
+        LiquidRoundedRectangle(radius: n(12)),
       ],
+      prints: false,
     );
-    _holdsValue(
-      LiquidRoundedRectangle(radius: _n(8)),
-      LiquidRoundedRectangle(radius: _n(8)),
+    expectEqualValues(
+      LiquidRoundedRectangle(radius: n(8)),
+      LiquidRoundedRectangle(radius: n(8)),
       [
-        LiquidRoundedRectangle(radius: _n(9)),
-        LiquidRoundedSuperellipse(radius: _n(8)),
+        LiquidRoundedRectangle(radius: n(9)),
+        LiquidRoundedSuperellipse(radius: n(8)),
       ],
+      prints: false,
     );
-    _holdsValue(
-      LiquidOval(side: BorderSide(width: _n(2))),
-      LiquidOval(side: BorderSide(width: _n(2))),
+    expectEqualValues(
+      LiquidOval(side: BorderSide(width: n(2))),
+      LiquidOval(side: BorderSide(width: n(2))),
       [
-        LiquidOval(side: BorderSide(width: _n(3))),
+        LiquidOval(side: BorderSide(width: n(3))),
         LiquidRoundedRectangle(
           radius: 0,
-          side: BorderSide(width: _n(2)),
+          side: BorderSide(width: n(2)),
         ),
       ],
+      prints: false,
     );
   });
 
   test('appearances compare by tint, visibility and color model', () {
-    _holdsValue(
+    expectEqualValues(
       GlassAppearance(
         colorModel: const GlassColorModel.direct(
           brightness: Brightness.light,
         ),
-        tint: Color(0x40FF0000 + _n(1).toInt()),
+        tint: Color(0x40FF0000 + n(1).toInt()),
       ),
       GlassAppearance(
         colorModel: const GlassColorModel.direct(
           brightness: Brightness.light,
         ),
-        tint: Color(0x40FF0000 + _n(1).toInt()),
+        tint: Color(0x40FF0000 + n(1).toInt()),
       ),
       [
         GlassAppearance(
           colorModel: const GlassColorModel.direct(
             brightness: Brightness.light,
           ),
-          tint: Color(0x40FF0000 + _n(2).toInt()),
+          tint: Color(0x40FF0000 + n(2).toInt()),
         ),
         GlassAppearance(
           colorModel: const GlassColorModel.direct(
             brightness: Brightness.light,
           ),
-          tint: Color(0x40FF0000 + _n(1).toInt()),
-          visibility: _n(0.5),
+          tint: Color(0x40FF0000 + n(1).toInt()),
+          visibility: n(0.5),
         ),
         GlassAppearance(
-          tint: Color(0x40FF0000 + _n(1).toInt()),
-          colorModel: const GlassColorModel.ios27Clear(
+          tint: Color(0x40FF0000 + n(1).toInt()),
+          colorModel: const Ios27ClearLook(
             brightness: Brightness.light,
           ),
         ),
       ],
+      prints: false,
     );
   });
 
   test('color models compare by parameters and adjustments', () {
-    _holdsValue(
+    expectEqualValues(
       GlassColorModel.direct(
         brightness: Brightness.light,
-        saturation: _n(1.2),
+        saturation: n(1.2),
       ),
       GlassColorModel.direct(
         brightness: Brightness.light,
-        saturation: _n(1.2),
+        saturation: n(1.2),
       ),
       [
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.3),
+          saturation: n(1.3),
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
-          transmissionGamma: _n(2),
+          saturation: n(1.2),
+          transmissionGamma: n(2),
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
-          vibrancy: _n(1),
+          saturation: n(1.2),
+          vibrancy: n(1),
         ),
         GlassColorModel.direct(
-          saturation: _n(1.2),
+          saturation: n(1.2),
           brightness: Brightness.dark,
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
+          saturation: n(1.2),
           glintStrength: 0,
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
+          saturation: n(1.2),
           contourStrength: 0,
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
+          saturation: n(1.2),
           contourDirectionality: 0,
         ),
         GlassColorModel.direct(
           brightness: Brightness.light,
-          saturation: _n(1.2),
+          saturation: n(1.2),
           bevelShadowStrength: 0,
         ),
       ],
+      prints: false,
     );
     expect(
       const GlassColorModel.direct(brightness: Brightness.light),
@@ -246,54 +237,69 @@ void main() {
         bevelShadowStrength: 0.036,
       ),
     );
-    _holdsValue(
-      GlassColorModel.ios27Regular(brightness: _dark()),
-      GlassColorModel.ios27Regular(brightness: _dark()),
+    expectEqualValues(
+      Ios27RegularLook(brightness: _dark()),
+      Ios27RegularLook(brightness: _dark()),
       [
-        const GlassColorModel.ios27Regular(brightness: Brightness.light),
-        const GlassColorModel.ios27Regular(
+        const Ios27RegularLook(brightness: Brightness.light),
+        const Ios27RegularLook(
           brightness: Brightness.dark,
           highContrast: true,
         ),
-        const GlassColorModel.ios27Clear(brightness: Brightness.light),
+        const Ios27ClearLook(brightness: Brightness.light),
         const GlassColorModel.direct(brightness: Brightness.light),
       ],
+      prints: false,
     );
-    _holdsValue(
-      GlassColorModel.ios27Clear(
+    expectEqualValues(
+      Ios27ClearLook(
         brightness: Brightness.light,
         highContrast: _b(true),
       ),
-      const GlassColorModel.ios27Clear(
+      const Ios27ClearLook(
         brightness: Brightness.light,
         highContrast: true,
       ),
       [
-        const GlassColorModel.ios27Clear(brightness: Brightness.light),
-        const GlassColorModel.ios27Regular(
+        const Ios27ClearLook(brightness: Brightness.light),
+        const Ios27RegularLook(
           brightness: Brightness.light,
           highContrast: true,
         ),
       ],
+      prints: false,
     );
-    _holdsValue(
-      GlassColorModel.ios27Lens(brightness: _dark()),
-      const GlassColorModel.ios27Lens(brightness: Brightness.dark),
+    expectEqualValues(
+      Ios27LensLook(brightness: _dark()),
+      const Ios27LensLook(brightness: Brightness.dark),
       [
-        const GlassColorModel.ios27Lens(brightness: Brightness.light),
-        const GlassColorModel.ios27SmallLens(brightness: Brightness.dark),
-        const GlassColorModel.ios27Regular(brightness: Brightness.dark),
+        const Ios27LensLook(brightness: Brightness.light),
+        const Ios27LensLook.small(brightness: Brightness.dark),
+        const Ios27RegularLook(brightness: Brightness.dark),
       ],
+      prints: false,
+    );
+    expectEqualValues(
+      Ios27LoupeLook(brightness: _dark()),
+      const Ios27LoupeLook(brightness: Brightness.dark),
+      [
+        const Ios27LoupeLook(brightness: Brightness.light),
+        const Ios27LensLook(brightness: Brightness.dark),
+        const Ios27ClearLook(brightness: Brightness.dark),
+      ],
+      prints: false,
     );
   });
 
-  test('a color model is one of four kinds, each with its own fields', () {
+  test('a color model is the direct one or a look, each kind with its own '
+      'fields', () {
     String kind(GlassColorModel model) => switch (model) {
       GlassDirectColorModel(:final saturation) => 'direct $saturation',
-      GlassIos27RegularColorModel(:final brightness) =>
-        'regular ${brightness.name}',
-      GlassIos27ClearColorModel() => 'clear',
-      GlassIos27LensColorModel(:final small) => small ? 'small lens' : 'lens',
+      Ios27RegularLook(:final brightness) => 'regular ${brightness.name}',
+      Ios27ClearLook() => 'clear',
+      Ios27LensLook(:final small) => small ? 'small lens' : 'lens',
+      Ios27LoupeLook() => 'loupe',
+      GlassLook() => throw StateError('$model is no look of iOS 27'),
     };
     expect(
       kind(
@@ -306,23 +312,27 @@ void main() {
     );
     expect(
       kind(
-        const GlassColorModel.ios27Regular(brightness: Brightness.dark),
+        const Ios27RegularLook(brightness: Brightness.dark),
       ),
       'regular dark',
     );
     expect(
       kind(
-        const GlassColorModel.ios27Clear(brightness: Brightness.light),
+        const Ios27ClearLook(brightness: Brightness.light),
       ),
       'clear',
     );
     expect(
-      kind(const GlassColorModel.ios27Lens(brightness: Brightness.light)),
+      kind(const Ios27LensLook(brightness: Brightness.light)),
       'lens',
     );
     expect(
+      kind(const Ios27LoupeLook(brightness: Brightness.light)),
+      'loupe',
+    );
+    expect(
       kind(
-        const GlassColorModel.ios27SmallLens(
+        const Ios27LensLook.small(
           brightness: Brightness.light,
         ),
       ),
@@ -339,12 +349,18 @@ void main() {
       none,
     );
     expect(
-      const GlassAppearance.ios27Clear(brightness: Brightness.light).tint,
+      const GlassAppearance(
+        colorModel: Ios27ClearLook(
+          brightness: Brightness.light,
+        ),
+      ).tint,
       none,
     );
     expect(
-      const GlassAppearance.ios27Regular(
-        brightness: Brightness.light,
+      const GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
       ).tint,
       none,
     );
@@ -379,14 +395,15 @@ void main() {
   test('silhouettes compare by their shape and bounds, or by their path', () {
     const shape = LiquidRoundedSuperellipse(radius: 12);
     const bounds = Rect.fromLTWH(0, 0, 40, 20);
-    _holdsValue(
-      LiquidGlassSilhouette.shape(shape, Rect.fromLTWH(0, 0, _n(40), 20)),
-      LiquidGlassSilhouette.shape(shape, Rect.fromLTWH(0, 0, _n(40), 20)),
+    expectEqualValues(
+      LiquidGlassSilhouette.shape(shape, Rect.fromLTWH(0, 0, n(40), 20)),
+      LiquidGlassSilhouette.shape(shape, Rect.fromLTWH(0, 0, n(40), 20)),
       [
         const LiquidGlassSilhouette.shape(LiquidOval(), bounds),
         LiquidGlassSilhouette.shape(shape, bounds.shift(const Offset(1, 0))),
         LiquidGlassSilhouette.path(Path()..addRect(bounds)),
       ],
+      prints: false,
     );
     final path = Path()..addRect(bounds);
     expect(LiquidGlassSilhouette.path(path), LiquidGlassSilhouette.path(path));
@@ -398,60 +415,54 @@ void main() {
   });
 
   test('worn models compare by their recipe and numbers', () {
-    _holdsValue(
+    expectEqualValues(
       WornColorModel.recipe((
-        variant: GlassVariant.regular,
-        brightness: Brightness.light,
-        shortSide: _n(100),
+        look: const Ios27RegularLook(brightness: Brightness.light),
+        side: n(100),
         greyTint: false,
-        highContrast: false,
-        lift: GlassLift.resting,
       )),
       WornColorModel.recipe((
-        variant: GlassVariant.regular,
-        brightness: Brightness.light,
-        shortSide: _n(100),
+        look: const Ios27RegularLook(brightness: Brightness.light),
+        side: n(100),
         greyTint: false,
-        highContrast: false,
-        lift: GlassLift.resting,
       )),
       [
         WornColorModel.recipe((
-          variant: GlassVariant.regular,
-          brightness: Brightness.light,
-          shortSide: _n(101),
+          look: const Ios27RegularLook(brightness: Brightness.light),
+          side: n(101),
           greyTint: false,
-          highContrast: false,
-          lift: GlassLift.resting,
         )),
         WornColorModel.recipe((
-          variant: GlassVariant.regular,
-          brightness: Brightness.light,
-          shortSide: _n(100),
+          look: const Ios27RegularLook(brightness: Brightness.light),
+          side: n(100),
           greyTint: true,
-          highContrast: false,
-          lift: GlassLift.resting,
         )),
         WornColorModel.recipe((
-          variant: GlassVariant.regular,
-          brightness: Brightness.light,
-          shortSide: _n(100),
+          look: const Ios27RegularLook(
+            brightness: Brightness.light,
+            highContrast: true,
+          ),
+          side: n(100),
           greyTint: false,
-          highContrast: true,
-          lift: GlassLift.resting,
         )),
         WornColorModel.recipe((
-          variant: GlassVariant.regular,
-          brightness: Brightness.light,
-          shortSide: _n(100),
+          look: const Ios27LensLook(
+            brightness: Brightness.light,
+          ) as GlassLook,
+          side: n(100),
           greyTint: false,
-          highContrast: false,
-          lift: GlassLift.lens,
         )),
-        WornColorModel.direct(brightness: Brightness.light, saturation: _n(1)),
-        const WornColorModel.direct(brightness: Brightness.dark),
+        WornColorModel.direct(
+          blursAs: const Ios27RegularLook(
+            brightness: Brightness.light,
+          ),
+          saturation: n(1),
+        ),
         const WornColorModel.direct(
-          brightness: Brightness.light,
+          blursAs: Ios27RegularLook(brightness: Brightness.dark),
+        ),
+        const WornColorModel.direct(
+          blursAs: Ios27RegularLook(brightness: Brightness.light),
           rim: DirectRim(
             glintStrength: 0.6,
             contourStrength: 0,
@@ -460,18 +471,22 @@ void main() {
           ),
         ),
       ],
+      prints: false,
     );
   });
 
-  test('settings compare by every field', () {
-    final settings = GlassOptics(refractionHeight: _n(20));
-    _holdsValue(settings, GlassOptics(refractionHeight: _n(20)), [
-      GlassOptics(refractionHeight: _n(21)),
-      settings.copyWith(blur: _n(9)),
-      settings.copyWith(sliderPosition: _n(0.5)),
-      settings.copyWith(refractionFitsShape: false),
-    ]);
-    expect(settings.copyWith(), settings);
+  test('glass optics compare by every field', () {
+    final optics = GlassOptics(refractionHeight: n(20));
+    expectEqualValues(optics, GlassOptics(refractionHeight: n(20)), [
+      optics.copyWith(refractionHeight: n(21)),
+      optics.copyWith(refractionAmount: n(optics.refractionAmount + 1)),
+      optics.copyWith(refractionFitsShape: !optics.refractionFitsShape),
+      optics.copyWith(lens: LiquidGlassLens(shrink: n(0.1))),
+      optics.copyWith(sliderPosition: n(0.5)),
+      optics.copyWith(blur: n(9)),
+      optics.copyWith(reduceTransparency: !optics.reduceTransparency),
+    ], prints: false);
+    expect(optics.copyWith(), optics);
   });
 }
 

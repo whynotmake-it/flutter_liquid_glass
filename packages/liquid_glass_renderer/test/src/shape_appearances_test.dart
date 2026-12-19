@@ -1,25 +1,36 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/final_shader_variant.dart';
 
-const _clear = WornAppearance.unlit;
+const _clear = WornAppearance(
+  tint: Color(0x00000000),
+  visibility: 1,
+  colorModel: WornColorModel.direct(
+    blursAs: Ios27RegularLook(brightness: Brightness.light),
+  ),
+);
 const _red = WornAppearance(
   tint: Color(0x40FF0000),
   visibility: 1,
-  colorModel: WornColorModel.direct(brightness: Brightness.light),
+  colorModel: WornColorModel.direct(
+    blursAs: Ios27RegularLook(brightness: Brightness.light),
+  ),
 );
 const _faded = WornAppearance(
   tint: Color(0x00000000),
   visibility: 0.5,
-  colorModel: WornColorModel.direct(brightness: Brightness.light),
+  colorModel: WornColorModel.direct(
+    blursAs: Ios27RegularLook(brightness: Brightness.light),
+  ),
 );
 const _fallback = WornAppearance(
   tint: Color(0x2000FF00),
   visibility: 1,
   colorModel: WornColorModel.direct(
-    brightness: Brightness.light,
+    blursAs: Ios27RegularLook(brightness: Brightness.light),
     saturation: 1.5,
   ),
 );

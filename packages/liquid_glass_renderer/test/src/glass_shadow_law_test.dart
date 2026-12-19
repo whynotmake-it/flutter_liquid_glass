@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
@@ -58,10 +59,7 @@ Future<Uint8List> _layerShadows(
   required double visibility,
   LiquidGlassField? field,
 }) async {
-  tester.view
-    ..physicalSize = _view
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, _view);
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -76,8 +74,10 @@ Future<Uint8List> _layerShadows(
                 rect: rect,
                 child: RawGlass(
                   shape: shape,
-                  appearance: const GlassAppearance.ios27Regular(
-                    brightness: Brightness.light,
+                  appearance: const GlassAppearance(
+                    colorModel: Ios27RegularLook(
+                      brightness: Brightness.light,
+                    ),
                   ).copyWith(visibility: visibility),
                   shadows: [shadow],
                   child: const SizedBox.expand(),

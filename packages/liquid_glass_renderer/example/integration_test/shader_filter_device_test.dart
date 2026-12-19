@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
+import '../../test/src/shared.dart';
 import 'device_tests.dart';
 
 const _view = Size(320, 240);
@@ -99,10 +100,7 @@ void main() {
         binding
           ..captureWidth = physical.width.toInt()
           ..captureHeight = physical.height.toInt();
-        tester.view
-          ..physicalSize = physical
-          ..devicePixelRatio = dpr;
-        addTearDown(tester.view.reset);
+        useView(tester, physical, pixelRatio: dpr);
         final program = (await tester.runAsync(
           () => ui.FragmentProgram.fromAsset(shader.asset),
         ))!;
@@ -157,15 +155,9 @@ void main() {
             }),
           );
           await tester.pump();
-          binding
-            ..captureNextScene = true
-            ..scheduleFrame();
-          await tester.pump();
-          final image = (await tester.runAsync(() => binding.captured!))!;
-          final bytes = (await tester.runAsync(image.toByteData))!;
-          image.dispose();
+          final pixels = await binding.nextFramePixels(tester);
           await tester.pumpWidget(const SizedBox());
-          return bytes.buffer.asUint8List();
+          return pixels.bytes;
         }
 
         ({int most, double mean, int off, int count}) apart(

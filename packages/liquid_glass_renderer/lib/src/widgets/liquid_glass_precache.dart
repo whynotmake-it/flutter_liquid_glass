@@ -13,13 +13,12 @@ import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 /// resources does not depend on rendering a frame. Acquiring the engine's
 /// GPU context may add startup time.
 ///
-/// The first glass frame still creates its GPU pipelines, which stalls it
-/// on a mid-range Android phone when none are cached. With [warmUp] the
-/// precache draws every shader it loads once, offscreen, the way glass
-/// draws it (as backdrop filters, over copies of what lies under glass and
-/// as paints), with the shadows of glass under them, so that frame finds
-/// its pipelines created. Pipelines are cached on disk, so this
-/// spares only the first launch after an install or a cleared cache, while
+/// The first glass frame still creates its GPU pipelines, which stalls it on a
+/// mid-range Android phone when none are cached. With [warmUp] the precache
+/// draws every shader it loads once, offscreen, the way glass draws it (as
+/// backdrop filters and as paints), with the shadows of glass under them, so
+/// that frame finds its pipelines created. Pipelines are cached on disk, so
+/// this spares only the first launch after an install or a cleared cache, while
 /// the offscreen draws cost every launch: it is off by default.
 ///
 /// Failures are reported through [FlutterError] and never thrown, and

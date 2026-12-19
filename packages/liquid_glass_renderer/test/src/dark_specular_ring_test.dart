@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -47,10 +47,10 @@ Future<Uint8List> _drawn(
                   shape: LiquidRoundedSuperellipse(radius: _glass.height / 2),
                   appearance: GlassAppearance(
                     colorModel: resting
-                        ? GlassColorModel.ios27Regular(
+                        ? Ios27RegularLook(
                             brightness: brightness,
                           )
-                        : GlassColorModel.ios27Lens(
+                        : Ios27LensLook(
                             brightness: brightness,
                           ),
                   ),
@@ -146,10 +146,7 @@ void main() {
     testWidgets('the dark specular darkens what lies under it as iOS does: '
         'three times as much over black as over white '
         '(${resting ? 'resting glass' : 'a lifted lens'})', (tester) async {
-      tester.view
-        ..physicalSize = _view * _dpr
-        ..devicePixelRatio = _dpr;
-      addTearDown(tester.view.reset);
+      useView(tester, _view * _dpr, pixelRatio: _dpr);
       Future<int> ring(int value) async =>
           _endRing(await _drawn(tester, _grey(value), resting: resting));
       final light = _darkening(242, await ring(242));
@@ -167,10 +164,7 @@ void main() {
 
   testWidgets('over a colour the dark specular darkens by its brightest '
       'channel', (tester) async {
-    tester.view
-      ..physicalSize = _view * _dpr
-      ..devicePixelRatio = _dpr;
-    addTearDown(tester.view.reset);
+    useView(tester, _view * _dpr, pixelRatio: _dpr);
     final blue = await _drawn(
       tester,
       const ColoredBox(color: Color(0xFF0000FF)),
@@ -187,10 +181,7 @@ void main() {
   testWidgets(
     'over a step the ring darkens each side by what lies there',
     (tester) async {
-      tester.view
-        ..physicalSize = _view * _dpr
-        ..devicePixelRatio = _dpr;
-      addTearDown(tester.view.reset);
+      useView(tester, _view * _dpr, pixelRatio: _dpr);
       final sharp = await _drawn(tester, _step());
       final dark = await _drawn(tester, _grey(28));
       final light = await _drawn(tester, _grey(242));
@@ -218,8 +209,8 @@ void main() {
         ),
       );
       // Glass that blurs reads what lies under its ring blurred as its face
-      // is: within its blur of the step the ring follows the blurred step,
-      // past it what lies there.
+      // is: within its blur of the step the ring follows the
+      // blurred step, past it what lies there.
       final blurred = await _drawn(tester, _step(), blur: 8);
       expect(
         _topRing(blurred, 71),
@@ -238,10 +229,7 @@ void main() {
   for (final brightness in Brightness.values) {
     testWidgets('fake glass darkens its ring as over a white page '
         '(${brightness.name})', (tester) async {
-      tester.view
-        ..physicalSize = _view * _dpr
-        ..devicePixelRatio = _dpr;
-      addTearDown(tester.view.reset);
+      useView(tester, _view * _dpr, pixelRatio: _dpr);
       final real = _endRing(
         await _drawn(tester, _grey(242), brightness: brightness),
       );
@@ -253,10 +241,7 @@ void main() {
   }
 
   testWidgets('over nothing the dark specular draws no ring', (tester) async {
-    tester.view
-      ..physicalSize = _view * _dpr
-      ..devicePixelRatio = _dpr;
-    addTearDown(tester.view.reset);
+    useView(tester, _view * _dpr, pixelRatio: _dpr);
     final pixels = await _drawn(tester, const SizedBox.expand());
     final width = (_view.width * _dpr).round();
     final y = (_glass.center.dy * _dpr).round();

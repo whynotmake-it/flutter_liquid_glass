@@ -12,6 +12,7 @@ import 'package:liquid_glass_renderer/src/rendering/fake_glass_color.dart';
 import 'package:liquid_glass_renderer/src/rendering/fake_glass_field_image.dart';
 import 'package:liquid_glass_renderer/src/rendering/frame_shapes.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_glow.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/paint_fake_glass_surface.dart';
 import 'package:liquid_glass_renderer/src/rendering/recording_shaders.dart';
@@ -32,6 +33,9 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
     required super.defaultAppearance,
     super.defaultShadows,
   });
+
+  @override
+  ImageFilter? get filterOverPaint => blurFilter;
 
   /// The surface shader its first shape drew with.
   @visibleForTesting
@@ -61,6 +65,10 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
   late final _sharedRig = _rig();
 
   FakeBackdropRig _rig() => FakeBackdropRig(key: _backdropKey);
+
+  @override
+  @protected
+  BackdropRig get backdropRig => _sharedRig;
 
   final _retainedFrameSlot = LayerHandle<ContainerLayer>();
 
@@ -102,6 +110,18 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
   @visibleForTesting
   Iterable<BackdropFilterLayer> get debugSeparateBackdropLayers =>
       _separateRigs.values.map((rig) => rig.filterLayer).nonNulls;
+
+  /// The frost of the shared filter it last painted, if that filter frosts.
+  @visibleForTesting
+  LiquidGlassFrostFilterEffect? get debugSharedFrost =>
+      _sharedRig.painted?.filter.frost;
+
+  /// The frosts of the per-shape filters it last painted, one per filter.
+  @visibleForTesting
+  Iterable<LiquidGlassFrostFilterEffect?> get debugSeparateFrosts => [
+    for (final rig in _separateRigs.values)
+      if (rig.painted case final painted?) painted.filter.frost,
+  ];
 
   /// The bounds of the clip it last drew its backdrop in.
   @visibleForTesting
@@ -266,27 +286,15 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
       _paintFieldBody(canvas, offset, field);
       return;
     }
-    final lit = link.lit;
     _surfaceShaders.begin();
     for (final drawn in frameShapes.drawn) {
       final shape = drawn.shape;
-      final glow = identical(shape.renderObject, lit) ? drawn.glow : null;
+      paintShapeGlows(canvas, [drawn], offset);
       canvas
         ..save()
         ..translate(offset.dx, offset.dy)
         ..transform(drawn.toLayer.storage);
       final size = shape.renderObject.paintSize;
-      if (glow != null) {
-        canvas
-          ..save()
-          ..clipPath(shape.shape.getOuterPath(Offset.zero & size));
-        paintFakeGlassGlow(
-          canvas,
-          glow,
-          appearance: shape.appearance,
-        );
-        canvas.restore();
-      }
       paintFakeGlassSurfaceWithLight(
         canvas,
         shaders: _surfaceShaders,
@@ -307,16 +315,14 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
     canvas
       ..save()
       ..translate(offset.dx, offset.dy);
-    if (frameShapes.drawnOf(link.lit) case final lit? when lit.glow != null) {
+    for (final lit in frameShapes.drawn) {
+      final glow = lit.glow;
+      if (glow == null) continue;
       canvas
         ..save()
         ..clipPath(field.edge)
         ..transform(lit.toLayer.storage);
-      paintFakeGlassGlow(
-        canvas,
-        lit.glow!,
-        appearance: lit.shape.appearance,
-      );
+      paintGlassGlow(canvas, glow, visibility: lit.shape.appearance.visibility);
       canvas.restore();
     }
     _fieldShaders.begin();
@@ -445,4 +451,12 @@ enum _BackdropClass {
 
   /// Fully visible and covered by the shared union clip.
   shared,
+}
+
+/// What the frame's composer reads of a [RenderConsolidatedFakeGlassLayer]
+/// and does to it, to draw its shared filter from an image of a copy.
+@internal
+extension ComposedFakeGlassLayer on RenderConsolidatedFakeGlassLayer {
+  /// The rig the shapes that share one filter read their backdrop through.
+  FakeBackdropRig get sharedRig => _sharedRig;
 }

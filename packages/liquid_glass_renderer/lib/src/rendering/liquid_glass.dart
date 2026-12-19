@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
-import 'package:liquid_glass_renderer/src/painting/raw_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_place.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_blend_group.dart';
@@ -207,6 +206,7 @@ class RenderLiquidGlass extends RenderLiquidGlassGeometry
       shape: shape,
       appearance: appearanceOn(defaults.appearance),
       shapeBounds: Offset.zero & paintSize,
+      restingSize: restingSize,
       shadows: castShadowsOn(defaults.shadows),
     );
     final cached = geometry?.shapes ?? const <ShapeGeometry>[];
@@ -227,9 +227,9 @@ class RenderLiveGlassFrame extends RenderProxyBox {
   RenderLiveGlassFrame({required this._frame});
 
   /// The frame this glass is moved and scaled to.
-  ValueListenable<RawShapeFrame> get frame => _frame;
-  ValueListenable<RawShapeFrame> _frame;
-  set frame(ValueListenable<RawShapeFrame> value) {
+  ValueListenable<LiquidGlassShapeFrame> get frame => _frame;
+  ValueListenable<LiquidGlassShapeFrame> _frame;
+  set frame(ValueListenable<LiquidGlassShapeFrame> value) {
     if (identical(_frame, value)) return;
     if (attached) {
       _frame.removeListener(_onFrame);
@@ -239,7 +239,7 @@ class RenderLiveGlassFrame extends RenderProxyBox {
     _onFrame();
   }
 
-  RawShapeFrame? _placed;
+  LiquidGlassShapeFrame? _placed;
 
   void _onFrame() {
     final frame = _frame.value;

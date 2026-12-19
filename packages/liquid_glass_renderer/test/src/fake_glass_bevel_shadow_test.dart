@@ -1,6 +1,6 @@
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -21,16 +21,15 @@ const _origin = Offset(20, 28);
 Future<({double top, double bottom, double side, double middle})> _innerShadow(
   WidgetTester tester,
   GlassOptics settings, {
-  GlassAppearance appearance = const GlassAppearance.ios27Regular(
-    brightness: Brightness.light,
+  GlassAppearance appearance = const GlassAppearance(
+    colorModel: Ios27RegularLook(
+      brightness: Brightness.light,
+    ),
   ),
   bool fake = true,
   Size size = _size,
 }) async {
-  tester.view
-    ..devicePixelRatio = 1
-    ..physicalSize = const Size(240, 120);
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(240, 120));
   final key = GlobalKey();
   await tester.pumpWidget(
     Directionality(
@@ -63,17 +62,10 @@ Future<({double top, double bottom, double side, double middle})> _innerShadow(
   for (var frame = 0; frame < 10; frame++) {
     await tester.pump(const Duration(milliseconds: 16));
   }
-  final boundary =
-      key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-  final image = await boundary.toImage();
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  final width = image.width;
-  image.dispose();
+  final image = await boundaryImage(tester, find.byKey(key));
   double luma(double x, double y) {
-    final i = (y.round() * width + x.round()) * 4;
-    return lumaWeights.$1 * bytes.getUint8(i) +
-        lumaWeights.$2 * bytes.getUint8(i + 1) +
-        lumaWeights.$3 * bytes.getUint8(i + 2);
+    final (:r, :g, :b, a: _) = image.rgbaAt(x.round(), y.round());
+    return lumaWeights.$1 * r + lumaWeights.$2 * g + lumaWeights.$3 * b;
   }
 
   final x = _origin.dx + size.width / 2;

@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,16 +30,10 @@ const _glass = RawGlass(
   child: SizedBox(width: 100, height: 60),
 );
 
-RenderLiquidGlassLayer _glassOf(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
 void main() {
   testWidgets('glass over a solid backdrop paints a shape scaling under its '
       'own boundary in the frame it scales', (tester) async {
-    tester.view
-      ..physicalSize = const Size(400, 400)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(400, 400));
     final scale = ValueNotifier<double>(1);
     addTearDown(scale.dispose);
     await tester.pumpWidget(
@@ -65,7 +58,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final glass = _glassOf(tester);
+    final glass = glassLayerOf(tester);
     for (var i = 1; i <= 8; i++) {
       GlassWork.lateMarks = 0;
       final painted = glass.debugPaintCount;
@@ -78,10 +71,7 @@ void main() {
 
   testWidgets('glass does not paint for a shape that repaints only what it '
       'holds under a boundary of its own', (tester) async {
-    tester.view
-      ..physicalSize = const Size(400, 400)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(400, 400));
     final color = ValueNotifier(const Color(0xFF204060));
     addTearDown(color.dispose);
     await tester.pumpWidget(
@@ -110,7 +100,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final glass = _glassOf(tester);
+    final glass = glassLayerOf(tester);
     final painted = glass.debugPaintCount;
     GlassWork.marks = 0;
     color.value = const Color(0xFF406080);
@@ -121,10 +111,7 @@ void main() {
 
   testWidgets('a shape under a follower whose leader moves is the one late '
       'mark, over a solid backdrop', (tester) async {
-    tester.view
-      ..physicalSize = const Size(400, 400)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(400, 400));
     final link = LayerLink();
     final left = ValueNotifier<double>(40);
     addTearDown(left.dispose);

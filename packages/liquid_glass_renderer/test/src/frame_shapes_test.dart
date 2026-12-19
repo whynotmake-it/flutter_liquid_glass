@@ -34,9 +34,6 @@ Widget _scene(double scaleX, {double visibility = 1}) => Directionality(
   ),
 );
 
-RenderLiquidGlassLayer _layer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
 void main() {
   testWidgets(
     'a shape collapsed by its transform idles and keeps its geometry',
@@ -45,7 +42,7 @@ void main() {
     ) async {
       await tester.pumpWidget(_scene(1));
       await tester.pump();
-      final layer = _layer(tester);
+      final layer = glassLayerOf(tester);
       expect(layer.frameState, GlassFrameState.active);
       final geometry = layer.debugGeometry;
       expect(geometry, isNotNull);
@@ -70,7 +67,7 @@ void main() {
     for (final scene in [_scene(1, visibility: 0), _scene(0)]) {
       await tester.pumpWidget(scene);
       await tester.pump();
-      final frame = _layer(tester).frameShapes;
+      final frame = glassLayerOf(tester).frameShapes;
       expect(frame.drawn, isEmpty);
       expect(frame.wornShortSide, blurFitShortSides.largest);
       expect(frame.state(encodesGeometry: true), GlassFrameState.idle);

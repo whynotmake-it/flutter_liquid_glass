@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
@@ -9,6 +10,7 @@ import 'package:liquid_glass_renderer/src/rendering/rounded_superellipse_paramet
 import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
 
 import 'gpu_test_helpers.dart';
+import 'shared.dart';
 
 // Exactness of the geometry atlas, which evaluates only the tiles near an
 // edge and holds constants for the rest.
@@ -16,8 +18,6 @@ import 'gpu_test_helpers.dart';
 // Renders a spread of sheets, pills, ovals and blend groups and checks the
 // atlas through its table: rules any correct geometry follows, and a circle
 // against its exact distance.
-const _expectFallback = bool.fromEnvironment('EXPECT_FLUTTER_GPU_FALLBACK');
-
 class _Shape {
   const _Shape(
     this.type,
@@ -269,7 +269,7 @@ void main() {
         expect(inside, greaterThan(0), reason: scene.name);
       }
     },
-    skip: _expectFallback,
+    skip: expectFlutterGpuFallback,
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
@@ -294,5 +294,58 @@ void main() {
     }
     expect(checked, greaterThan(10000));
     expect(worst, lessThan(0.05));
-  }, skip: _expectFallback);
+  }, skip: expectFlutterGpuFallback);
+
+  test('glass that reads its depth to the middle holds it past the reach: '
+      'within half an interior texel of the exact depth, with half its '
+      'shorter side', () async {
+    final renderer = await createGeometryRenderer();
+    const width = 960;
+    const height = 1140;
+    const w = 900.0;
+    const h = 1080.0;
+    const r = 120.0;
+    const cx = width / 2;
+    const cy = height / 2;
+    final tiling = Tiling.shapes(
+      ShapeSet.rows(
+        shapes: ShapeSet.row(
+          type: RawShapeType.roundedRectangle,
+          width: w,
+          height: h,
+          radius: r,
+          center: const ui.Offset(cx, cy),
+        ),
+        boxes: const [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2],
+      ),
+      width: width,
+      height: height,
+      reach: const GlassReach(
+        inward: 64,
+        outward: 2,
+        coarseTexel: 4,
+        interiorTexel: Tiling.size,
+      ),
+    );
+    expect(tiling.deeps, isEmpty);
+    final atlas = await AtlasTexels.read(renderer.renderAtlas(tiling).image);
+    var checked = 0;
+    var worst = 0.0;
+    for (var y = 0; y < height; y += 3) {
+      for (var x = 0; x < width; x += 3) {
+        final inward = -roundedBoxDistance(
+          Offset(x + 0.5 - cx, y + 0.5 - cy),
+          const Size(w, h),
+          r,
+        );
+        if (inward < 66) continue;
+        final (depth, _, _, half) = atlas.pixel(x, y);
+        worst = math.max(worst, (depth - inward).abs());
+        expect(half, closeTo(w / 2, 0.5), reason: '$x, $y');
+        checked++;
+      }
+    }
+    expect(checked, greaterThan(50000));
+    expect(worst, lessThanOrEqualTo(Tiling.size / 2));
+  }, skip: expectFlutterGpuFallback);
 }

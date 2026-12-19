@@ -9,7 +9,7 @@ import 'b.dart';
 /* dynamic in a block comment */
 // dynamic in a line comment
 class A {
-  // ignore: unused_field
+  // TODO: type x.
   dynamic x;
   final s = 'dynamic in a string';
   late final u = 'a ${x as dynamic} b';

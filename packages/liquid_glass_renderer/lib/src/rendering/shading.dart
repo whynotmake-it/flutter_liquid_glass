@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/rect_scaling.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
@@ -28,15 +29,18 @@ final class GlassDraw {
   GlassDraw({
     required this.variant,
     required this.face,
-    required GlowUniforms glow,
     required this.geometry,
     required this.mapping,
     this.reading = const BackdropReading(),
     this.band,
-  }) : glow = FinalShaderVariant.all[variant].glows ? glow : noGlowUniforms,
-       assert(
+    this.glows = DrawnGlows.none,
+  }) : assert(
          (band != null) == FinalShaderVariant.all[variant].band,
          'A band variant draws a band, and no other variant does.',
+       ),
+       assert(
+         glows.count <= FinalShaderVariant.all[variant].glowSlots,
+         'A draw lights no more glows than its variant has slots for.',
        );
 
   /// The index in [FinalShaderVariant.all] of the shader it draws with.
@@ -44,10 +48,6 @@ final class GlassDraw {
 
   /// The material: settings, appearance and color models.
   final GlassFace face;
-
-  /// The touch glow, none where the variant draws none
-  /// ([FinalShaderVariant.glows]).
-  final GlowUniforms glow;
 
   /// Where the shader reads its shapes.
   final GeometryBinding geometry;
@@ -61,16 +61,19 @@ final class GlassDraw {
   /// The scroll edge the band variant draws beside the glass.
   final BandUniforms? band;
 
+  /// The touch glows it lights.
+  final DrawnGlows glows;
+
   /// This draw with the parts given changed.
   GlassDraw copyWith({MatteMapping? mapping, GlassReading? reading}) =>
       GlassDraw(
         variant: variant,
         face: face,
-        glow: glow,
         geometry: geometry,
         mapping: mapping ?? this.mapping,
         reading: reading ?? this.reading,
         band: band,
+        glows: glows,
       );
 
   @override
@@ -78,19 +81,14 @@ final class GlassDraw {
       other is GlassDraw &&
       other.variant == variant &&
       other.face == face &&
-      _sameLanes(other.glow, glow) &&
       other.geometry == geometry &&
       other.mapping == mapping &&
       other.reading == reading &&
-      other.band == band;
+      other.band == band &&
+      other.glows == glows;
 
   @override
   int get hashCode => Object.hash(variant, geometry, mapping, reading);
-
-  static bool _sameLanes(GlowUniforms a, GlowUniforms b) =>
-      identical(a, b) ||
-      a.length == b.length &&
-          a.entries.every((lane) => listEquals(b[lane.key], lane.value));
 }
 
 /// The final shader's floats one layout of the glass's material sets.
@@ -112,7 +110,7 @@ final class GlassFace {
   factory GlassFace.of({
     required GlassOptics settings,
     required WornAppearance appearance,
-    required List<RecipeLook> colorModels,
+    required List<WornLook> colorModels,
     required double devicePixelRatio,
     required bool blurs,
     DirectRim rim = DirectRim.none,
@@ -271,18 +269,21 @@ double readDepth(
 
 /// All a change of settings, rim or recipes asks of the geometry of glass
 /// drawn with them at a [devicePixelRatio]: how deep into the glass the
-/// final shader reads it ([inward]), how far its contour or dark specular
+/// final shader reads it ([inward]), whether it reads how deep every pixel
+/// lies past that ([interior]), how far its contour or dark specular
 /// reaches out ([contourOutset]) and whether its shapes lean ([leans]).
 @internal
 @immutable
 final class GeometryNeed {
   /// The need of glass drawn with [settings], [rim] and recipes whose
-  /// [edges] reach as far as [recipeEdges] gives, at [devicePixelRatio].
+  /// [edges] reach as far as [recipeEdges] gives, at [devicePixelRatio],
+  /// reading the depth of its [interior] where it blurs by depth.
   factory GeometryNeed.of(
     GlassOptics settings, {
     required double devicePixelRatio,
     DirectRim rim = DirectRim.none,
     ({double inward, double outward}) edges = (inward: 0, outward: 0),
+    bool interior = false,
   }) {
     final dpr = devicePixelRatio;
     final exactInward = readDepth(
@@ -302,6 +303,7 @@ final class GeometryNeed {
       exactInward: exactInward,
       contourOutset: outset <= 0 ? 0 : max(0.5 / dpr, outset + 1 / dpr),
       leans: settings.refractionFitsShape,
+      interior: interior,
     );
   }
 
@@ -311,6 +313,7 @@ final class GeometryNeed {
     required this.exactInward,
     required this.contourOutset,
     required this.leans,
+    required this.interior,
   });
 
   /// The device pixel ratio the geometry is encoded at.
@@ -329,6 +332,12 @@ final class GeometryNeed {
   /// ([GlassOptics.refractionFitsShape]).
   final bool leans;
 
+  /// Whether the final shader reads how deep each pixel lies however far
+  /// past [inward]: a blur of a copy ramped by depth to the middle of each
+  /// shape (`BlurRecipe.variesWithDepth`) does. The geometry holds it
+  /// coarsely there ([GlassReach.interiorTexel]).
+  final bool interior;
+
   /// The room a buffer keeps around its shapes, in logical pixels.
   double get room => max(0.5 / devicePixelRatio, contourOutset);
 
@@ -339,6 +348,7 @@ final class GeometryNeed {
     exactInward: exactInward,
     outward: room * devicePixelRatio + 1,
     coarseTexel: devicePixelRatio >= 2 ? 4 : 2,
+    interiorTexel: interior ? Tiling.size : 0,
   );
 
   /// Whether geometry encoded for this need serves [other].
@@ -346,7 +356,8 @@ final class GeometryNeed {
       devicePixelRatio == other.devicePixelRatio &&
       contourOutset == other.contourOutset &&
       leans == other.leans &&
-      inward >= other.inward;
+      inward >= other.inward &&
+      (interior || !other.interior);
 
   @override
   bool operator ==(Object other) =>
@@ -354,11 +365,12 @@ final class GeometryNeed {
       other.devicePixelRatio == devicePixelRatio &&
       other.inward == inward &&
       other.contourOutset == contourOutset &&
-      other.leans == leans;
+      other.leans == leans &&
+      other.interior == interior;
 
   @override
   int get hashCode =>
-      Object.hash(devicePixelRatio, inward, contourOutset, leans);
+      Object.hash(devicePixelRatio, inward, contourOutset, leans, interior);
 }
 
 /// Where the final shader takes the glass's geometry from: the distance to
@@ -783,6 +795,7 @@ final class FinalLayout {
       effects = uniformAt(shader, 'uEffects'),
       copy = uniformAt(shader, 'uCopy'),
       band = variant.band ? uniformAt(shader, 'uBand') : null,
+      glows = variant.glowSlots > 0 ? uniformAt(shader, 'uGlows') : null,
       lookCount = variant.kind.looks.count;
 
   /// The float index of uSize.
@@ -815,6 +828,9 @@ final class FinalLayout {
 
   /// uBand, in the band variant.
   final int? band;
+
+  /// uGlows, in the variants that light glows.
+  final int? glows;
 
   /// How many looks the variant reads beside the atlas.
   final int lookCount;
@@ -940,7 +956,6 @@ final class GlassShading {
     put(layout.colorModels, face.colorModels);
     putLanes(shader, layout.effects, EffectsLane.values, {
       EffectsLane.solidBackdrop: reading.solid,
-      ...draw.glow,
       EffectsLane.backdropReduced: [reading.texels.encoded],
       EffectsLane.backdropPull: [
         binding.edge.pull,
@@ -952,7 +967,11 @@ final class GlassShading {
         binding.edge.aberration,
         binding.edge.aberrationDepth,
       ],
+      EffectsLane.glowCount: [draw.glows.count.toDouble()],
     });
+    if (layout.glows case final at? when draw.glows.count > 0) {
+      put(at, draw.glows.floats);
+    }
     put(layout.copy, reading.copy);
     if (layout.band case final at?) put(at, draw.band!.floats);
     switch (binding.source) {

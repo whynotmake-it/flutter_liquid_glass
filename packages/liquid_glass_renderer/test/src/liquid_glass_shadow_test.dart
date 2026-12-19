@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass.dart';
@@ -24,7 +25,7 @@ Widget _glass(Size size) => Directionality(
           shape: LiquidRoundedSuperellipse(radius: 20),
           shadows: [
             ShapeShadow(blurRadius: 2),
-            ShapeShadow.ios27Regular(brightness: Brightness.light),
+            ShapeShadow.look(Ios27RegularLook(brightness: Brightness.light)),
           ],
           child: SizedBox.expand(),
         ),
@@ -36,8 +37,10 @@ Widget _glass(Size size) => Directionality(
 void main() {
   test('small glass casts the faint contact shadow', () {
     for (final side in [20.0, 44.0, 64.0]) {
-      final shadow = const ShapeShadow.ios27Regular(
-        brightness: Brightness.light,
+      final shadow = const ShapeShadow.look(
+        Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
       ).castAt(Size(200, side));
       expect(shadow.color.a, closeTo(0.012, 1e-6));
       expect(_radius(shadow), closeTo(4, 1e-6));
@@ -46,8 +49,12 @@ void main() {
   });
 
   test('the shadow grows with the shorter side up to 160 points', () {
-    const light = ShapeShadow.ios27Regular(brightness: Brightness.light);
-    const dark = ShapeShadow.ios27Regular(brightness: Brightness.dark);
+    const light = ShapeShadow.look(
+      Ios27RegularLook(brightness: Brightness.light),
+    );
+    const dark = ShapeShadow.look(
+      Ios27RegularLook(brightness: Brightness.dark),
+    );
     // Glass 150 points high: opacity 0.3625 in light mode and 0.5417 in dark
     // mode over black at 30 %, radius 21.9167.
     expect(light.castAt(const Size(240, 150)).color.a, closeTo(0.10875, 1e-5));
@@ -94,11 +101,13 @@ void main() {
       isNot(const ShapeShadow(blurRadius: 3)),
     );
     expect(
-      const ShapeShadow.ios27Regular(brightness: Brightness.dark),
-      isNot(const ShapeShadow.ios27Regular(brightness: Brightness.light)),
+      const ShapeShadow.look(Ios27RegularLook(brightness: Brightness.dark)),
+      isNot(
+        const ShapeShadow.look(Ios27RegularLook(brightness: Brightness.light)),
+      ),
     );
     expect(
-      const ShapeShadow.ios27Regular(brightness: Brightness.dark),
+      const ShapeShadow.look(Ios27RegularLook(brightness: Brightness.dark)),
       isNot(const ShapeShadow()),
     );
   });

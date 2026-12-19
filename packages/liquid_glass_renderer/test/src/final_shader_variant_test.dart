@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/rendering/debug.dart';
+import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/final_shader_variant.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
@@ -52,14 +53,17 @@ Widget _scene(List<GlassAppearance?> appearances) => Directionality(
   ),
 );
 
-RenderLiquidGlassLayer _layer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
 void main() {
-  test('every kind but material has a variant per model family', () {
+  test('the tint kind has a variant per model family, the others their '
+      'general one and the band variants', () {
     final names = {for (final v in FinalShaderVariant.all) v.name};
     expect(names, hasLength(FinalShaderVariant.all.length));
-    expect(FinalShaderVariant.all, hasLength(12));
+    expect(FinalShaderVariant.all, hasLength(10));
+    for (final v in FinalShaderVariant.all) {
+      if (v.kind != FinalShaderKind.tint && !v.band) {
+        expect(v.models, FinalShaderModels.all, reason: v.name);
+      }
+    }
     final material =
         FinalShaderVariant.all[FinalShaderVariant.indexOf(
           FinalShaderKind.material,
@@ -73,8 +77,12 @@ void main() {
       expect(variant.blurs, !variant.band, reason: variant.name);
     }
     expect(
-      FinalShaderVariant.all.where((v) => v.band && !v.shape),
-      hasLength(1),
+      [
+        for (final v in FinalShaderVariant.all)
+          if (v.band && !v.shape) v.bandUnder,
+      ],
+      [false, true],
+      reason: 'a band beside glass, and a band under glass that fills',
     );
   });
 
@@ -84,17 +92,43 @@ void main() {
     );
     final shape = FinalShaderVariant.all.where((v) => v.shape);
     expect(
-      {for (final v in shape) (v.kind, v.models, v.band)},
-      {for (final v in atlas) (v.kind, v.models, v.band)},
+      {for (final v in shape) (v.kind, v.models, v.band, v.bandUnder)},
+      {for (final v in atlas) (v.kind, v.models, v.band, v.bandUnder)},
     );
     for (final v in atlas) {
       final index = v.band
-          ? FinalShaderVariant.bandIndexOf(v.kind, v.models, shape: true)!
+          ? FinalShaderVariant.bandIndexOf(
+              v.kind,
+              v.models,
+              shape: true,
+              under: v.bandUnder,
+            )!
           : FinalShaderVariant.indexOf(v.kind, v.models, shape: true);
       final twin = FinalShaderVariant.all[index];
-      expect((twin.shape, twin.models, twin.band), (true, v.models, v.band));
+      expect(
+        (twin.shape, twin.models, twin.band, twin.bandUnder),
+        (true, v.models, v.band, v.bandUnder),
+      );
     }
   });
+
+  test(
+    'a variant that reads an atlas lights all of a shared read or none',
+    () {
+      // The plan lets a read several glass share light glowSlotCount glows.
+      for (final variant in FinalShaderVariant.all) {
+        if (variant.shape) {
+          expect(variant.glowSlots, 1, reason: variant.name);
+        } else {
+          expect(
+            variant.glowSlots,
+            anyOf(0, glowSlotCount),
+            reason: variant.name,
+          );
+        }
+      }
+    },
+  );
 
   test('a band is drawn wherever a variant draws one', () {
     for (final kind in FinalShaderKind.values) {
@@ -134,46 +168,40 @@ void main() {
   });
 
   final direct =
-      const GlassAppearance.ios27Regular(brightness: Brightness.light).copyWith(
+      const GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
+      ).copyWith(
         colorModel: const GlassColorModel.direct(
           brightness: Brightness.light,
         ),
       );
-  for (final (name, appearances, models) in [
-    ('one iOS 27 model', [null, null], FinalShaderModels.ios27),
-    ('the direct model', [direct, direct], FinalShaderModels.direct),
-    ('mixed models', [null, direct], FinalShaderModels.all),
+  for (final (name, appearances, oneRecipe) in [
+    ('one iOS 27 model', [null, null], true),
+    ('the direct model', [direct, direct], false),
+    ('mixed models', [null, direct], false),
   ]) {
-    testWidgets('a layer of $name draws with its variant what the general '
-        'shader draws', (tester) async {
-      tester.view
-        ..physicalSize = _view
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      addTearDown(() => debugGlassShaderVariants = true);
-
-      debugGlassShaderVariants = false;
+    testWidgets('a layer of $name draws with the general variant of its kind, '
+        'and beside a band only with one recipe', (tester) async {
+      useView(tester, _view);
       await tester.pumpWidget(_scene(appearances));
       await tester.pump();
-      final general = await boundaryPixels(tester, find.byKey(_key));
-
-      debugGlassShaderVariants = true;
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(_scene(appearances));
-      await tester.pump();
-      final layer = _layer(tester);
+      final layer = glassLayerOf(tester);
       final kind = appearances.toSet().length > 1
           ? FinalShaderKind.material
           : FinalShaderKind.single;
       expect(
         identical(
           layer.debugBackdropShader,
-          layer.finalShaders[FinalShaderVariant.indexOf(kind, models)],
+          layer.finalShaders[FinalShaderVariant.indexOf(
+            kind,
+            FinalShaderModels.all,
+          )],
         ),
         isTrue,
       );
-      final variant = await boundaryPixels(tester, find.byKey(_key));
-      expect(largestDifference(general, variant), lessThanOrEqualTo(1));
+      expect(layer.bandVariant != null, oneRecipe);
     }, skip: skipProperGlassTests);
   }
 }

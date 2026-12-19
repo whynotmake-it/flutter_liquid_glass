@@ -66,9 +66,7 @@ void main() {
     'a layer of more than $geometryMaxShapesPerDraw shapes apart draws '
     'every one, as layers of fewer draw them',
     (tester) async {
-      tester.view.physicalSize = const Size(380, 320);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(380, 320));
       await tester.runAsync(precacheLiquidGlass);
       final messages = <String>[];
       final previousDebugPrint = debugPrint;

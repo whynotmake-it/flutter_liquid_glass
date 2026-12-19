@@ -204,18 +204,12 @@ void _expectPixelEqual(
   );
 }
 
+/// The next frame, or with [scene] the first frame of it.
 Future<Uint8List> _capture(WidgetTester tester, [Widget? scene]) async {
-  _binding.captureNextScene = true;
-  if (scene != null) {
-    await tester.pumpWidget(scene);
-  } else {
-    _binding.scheduleFrame();
-    await tester.pump();
-  }
-  final image = await tester.runAsync(() => _binding.captured!);
-  final data = await tester.runAsync(() => image!.toByteData());
-  image!.dispose();
-  return Uint8List.fromList(data!.buffer.asUint8List());
+  if (scene == null) return _binding.nextFrameBytes(tester);
+  _binding.armCapture();
+  await tester.pumpWidget(scene);
+  return (await _binding.capturedPixels(tester)).bytes;
 }
 
 Future<void> _warm(
@@ -223,13 +217,10 @@ Future<void> _warm(
   Widget scene, {
   Size viewport = const Size(160, 160),
 }) async {
-  tester.view
-    ..physicalSize = viewport
-    ..devicePixelRatio = 1;
+  useView(tester, viewport);
   _binding
     ..captureWidth = viewport.width.toInt()
     ..captureHeight = viewport.height.toInt();
-  addTearDown(tester.view.reset);
   await _binding.setSurfaceSize(viewport);
   addTearDown(() => _binding.setSurfaceSize(null));
   await tester.pumpWidget(scene);
@@ -237,9 +228,6 @@ Future<void> _warm(
     await tester.pump(const Duration(milliseconds: 16));
   }
 }
-
-RenderLiquidGlassLayer _layer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().last;
 
 /// Runs a test body with real blurred shadows: assertions sample pixels only
 /// a blurred shadow can reach, and the default hard-edged test shadows would
@@ -328,7 +316,7 @@ void main() {
       '${grouped ? 'grouped' : 'standalone'} geometry',
       (tester) async {
         await _warm(tester, _scene(grouped: grouped, shadows: const []));
-        final layer = _layer(tester);
+        final layer = glassLayerOf(tester);
         final renderer = layer.gpuGeometryRenderer;
         final initialCount = renderer.debugRenderCount;
         final initialImage = layer.debugPageImage;
@@ -365,7 +353,7 @@ void main() {
 
   for (final fake in [true, false]) {
     testShadowWidgets(
-      'negative spread zero-offset shadow stays outside the glass '
+      'grouped and standalone glass cast the same negative-spread shadow '
       '(fake=$fake)',
       (tester) async {
         await _warm(
@@ -495,7 +483,7 @@ void main() {
 
   for (final offset in [Offset.zero, const Offset(8, 0)]) {
     testShadowWidgets(
-      'singleton shadow with offset $offset has no interior leakage',
+      'real glass casts the shadow with offset $offset that fake glass casts',
       (tester) async {
         await _warm(
           tester,

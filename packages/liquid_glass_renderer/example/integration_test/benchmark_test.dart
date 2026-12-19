@@ -7,6 +7,7 @@ import 'dart:ui' show FragmentProgram, ImageFilter, TileMode;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -751,8 +752,10 @@ class _BenchmarkAppState extends State<_BenchmarkApp>
       BenchmarkScenario.realToolbarMaterial => _realLayer(
         const GlassOptics.ios27Regular(),
         t,
-        appearance: const GlassAppearance.ios27Regular(
-          brightness: Brightness.light,
+        appearance: const GlassAppearance(
+          colorModel: Ios27RegularLook(
+            brightness: Brightness.light,
+          ),
         ),
       ),
       BenchmarkScenario.realClearMaterial => _realLayer(
@@ -837,8 +840,10 @@ class _BenchmarkAppState extends State<_BenchmarkApp>
       BenchmarkScenario.fakeToolbarMaterial => _fakeLayer(
         const GlassOptics.ios27Regular(),
         t,
-        appearance: const GlassAppearance.ios27Regular(
-          brightness: Brightness.light,
+        appearance: const GlassAppearance(
+          colorModel: Ios27RegularLook(
+            brightness: Brightness.light,
+          ),
         ),
       ),
       BenchmarkScenario.realToFakeTransition => _RealThenFakeScenario(
@@ -1434,20 +1439,34 @@ class _BenchmarkAppState extends State<_BenchmarkApp>
     const swatches = [
       (
         Offset(-1, -1),
-        GlassAppearance.ios27Regular(brightness: Brightness.light),
+        GlassAppearance(
+          colorModel: Ios27RegularLook(
+            brightness: Brightness.light,
+          ),
+        ),
       ),
       (
         Offset(1, -1),
-        GlassAppearance.ios27Regular(brightness: Brightness.dark),
+        GlassAppearance(
+          colorModel: Ios27RegularLook(
+            brightness: Brightness.dark,
+          ),
+        ),
       ),
       (
         Offset(-1, 1),
-        GlassAppearance.ios27Clear(brightness: Brightness.light),
+        GlassAppearance(
+          colorModel: Ios27ClearLook(
+            brightness: Brightness.light,
+          ),
+        ),
       ),
       (
         Offset(1, 1),
-        GlassAppearance.ios27Regular(
-          brightness: Brightness.light,
+        GlassAppearance(
+          colorModel: Ios27RegularLook(
+            brightness: Brightness.light,
+          ),
           tint: Color(0xFF0A84FF),
         ),
       ),
@@ -1800,8 +1819,10 @@ final ImageFilter _aberrationFilter = ImageFilter.shader(
 const double _aberrationShift = 6;
 
 const _appToolbarSettings = GlassOptics.ios27Regular();
-const _appToolbarAppearance = GlassAppearance.ios27Regular(
-  brightness: Brightness.light,
+const _appToolbarAppearance = GlassAppearance(
+  colorModel: Ios27RegularLook(
+    brightness: Brightness.light,
+  ),
 );
 const _appChromeShadows = [
   ShapeShadow(

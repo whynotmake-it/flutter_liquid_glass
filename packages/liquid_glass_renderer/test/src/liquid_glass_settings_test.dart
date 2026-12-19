@@ -2,11 +2,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_lens.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
+import 'package:liquid_glass_renderer/src/ios27/resolve_glass.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
-import 'package:liquid_glass_renderer/src/painting/resolved_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
@@ -57,13 +59,15 @@ void main() {
         );
         expect(
           glass.appearance,
-          GlassAppearance.ios27Regular(
-            brightness: brightness,
-            highContrast: theme.highContrast!,
+          GlassAppearance(
+            colorModel: Ios27RegularLook(
+              brightness: brightness,
+              highContrast: theme.highContrast!,
+            ),
           ),
         );
         expect(glass.shadows, [
-          ShapeShadow.ios27Regular(brightness: brightness),
+          ShapeShadow.look(Ios27RegularLook(brightness: brightness)),
         ]);
         expect(glass.lens, isNull);
       }
@@ -93,9 +97,11 @@ void main() {
         );
         expect(
           glass.appearance,
-          GlassAppearance.ios27Clear(
-            brightness: theme.brightness!,
-            highContrast: theme.highContrast!,
+          GlassAppearance(
+            colorModel: Ios27ClearLook(
+              brightness: theme.brightness!,
+              highContrast: theme.highContrast!,
+            ),
           ),
         );
         expect(glass.shadows, isEmpty);
@@ -138,6 +144,7 @@ void main() {
       const GlassColorModel.direct(
         brightness: Brightness.dark,
         contourStrength: 0.08,
+        blursAs: Ios27RegularLook(brightness: Brightness.dark),
       ),
     );
     expect(glass.shadows, [shapeShadowOf(shadow)]);
@@ -162,14 +169,14 @@ void main() {
       expect(optics.lens.aberrationDepth, moreOrLessEquals(14));
       expect(
         glass.appearance.colorModel,
-        const GlassColorModel.ios27Lens(brightness: Brightness.light),
+        const Ios27LensLook(brightness: Brightness.light),
       );
       expect(glass.shadows, isEmpty);
     });
 
-    test('a knob bends by its own law and parts no colors', () {
+    test('a switch thumb bends by its own law and parts no colors', () {
       final glass = resolveGlass(
-        const LiquidGlassSettings.ios27Knob(lift: 1),
+        const LiquidGlassSettings.ios27SwitchThumb(lift: 1),
         _light,
       );
       final optics = glass.lens!.opticsAt(38.33);
@@ -180,16 +187,18 @@ void main() {
       expect(optics.blur, 0);
       expect(
         glass.appearance.colorModel,
-        const GlassColorModel.ios27SmallLens(brightness: Brightness.light),
+        const Ios27LensLook.small(brightness: Brightness.light),
       );
     });
 
     test('a thumb pulls nothing, and with no short side yet keeps the bevel '
         'of the glass it rests as', () {
-      final law = resolveGlass(
-        const LiquidGlassSettings.ios27Thumb(lift: 1),
-        _light,
-      ).lens!;
+      final law =
+          resolveGlass(
+                const LiquidGlassSettings.ios27SliderThumb(lift: 1),
+                _light,
+              ).lens!
+              as GlassLensLaw;
       final optics = law.opticsAt(null);
       expect(optics.lens.pull, 0);
       expect(optics.refractionAmount, 0);
@@ -280,9 +289,102 @@ void main() {
     }
   });
 
+  group('the loupe', () {
+    // The text loupe on the iOS 27.2 simulator, dumped at its open size.
+    test('wears the glass of its open size at every size: a straight bend '
+        'of 25.5 over 8.075, colours parted by 1.02 over 11.475, no blur', () {
+      final glass = resolveGlass(
+        const LiquidGlassSettings.ios27Loupe(open: 1),
+        _light,
+      );
+      for (final side in [null, 2.0, 60.0, 85.0, 120.0]) {
+        final optics = glass.lens!.opticsAt(side);
+        expect(
+          optics.refractionHeight,
+          moreOrLessEquals(8.075),
+          reason: '$side',
+        );
+        expect(
+          optics.refractionAmount,
+          moreOrLessEquals(25.5),
+          reason: '$side',
+        );
+        expect(optics.refractionFitsShape, isFalse);
+        expect(optics.blur, 0);
+        expect(optics.lens.pull, 0);
+        expect(optics.lens.shrink, 0);
+        expect(optics.lens.dispersion, 0);
+        expect(optics.lens.aberration, moreOrLessEquals(1.02));
+        expect(optics.lens.aberrationDepth, moreOrLessEquals(11.475));
+      }
+      expect(glass.optics, glass.lens!.opticsAt(null));
+      expect(
+        glass.appearance.colorModel,
+        const Ios27LoupeLook(brightness: Brightness.light),
+      );
+      expect(glass.shadows, isEmpty);
+    });
+
+    test('bends and parts colours as far as it is open', () {
+      final optics = resolveGlass(
+        const LiquidGlassSettings.ios27Loupe(open: 0.5),
+        _light,
+      ).lens!.opticsAt(85);
+      expect(optics.refractionAmount, moreOrLessEquals(12.75));
+      expect(optics.refractionHeight, moreOrLessEquals(8.075));
+      expect(optics.lens.aberration, moreOrLessEquals(0.51));
+      final closed = resolveGlass(
+        const LiquidGlassSettings.ios27Loupe(open: -0.2),
+        _light,
+      ).lens!.opticsAt(85);
+      expect(closed.refractionAmount, 0);
+      expect(closed.lens.aberration, 0);
+    });
+
+    test('Reduce Transparency takes away its bend and keeps its parted '
+        'colours; Reduce Motion takes away both', () {
+      final transparency = resolveGlass(
+        const LiquidGlassSettings.ios27Loupe(open: 1),
+        _light.copyWith(reduceTransparency: true),
+      ).lens!.opticsAt(85);
+      expect(transparency.reduceTransparency, isTrue);
+      expect(transparency.lens.aberration, moreOrLessEquals(1.02));
+      final motion = resolveGlass(
+        const LiquidGlassSettings.ios27Loupe(open: 1),
+        _light.copyWith(reduceMotion: true),
+      ).lens!.opticsAt(85);
+      expect(motion.refractionAmount, 0);
+      expect(motion.lens.aberration, 0);
+      expect(motion.reduceTransparency, isFalse);
+    });
+
+    test('wears its own look in the dark appearance, under Increase Contrast '
+        'too', () {
+      expect(
+        resolveGlass(
+          const LiquidGlassSettings.ios27Loupe(open: 1),
+          _darkContrast,
+        ).appearance.colorModel,
+        const Ios27LoupeLook(brightness: Brightness.dark),
+      );
+    });
+
+    test("the parting of content over it is its glass's", () {
+      final lens = liquidGlassLensOf(
+        const LiquidGlassSettings.ios27Loupe(open: 1),
+        shortSide: 30,
+      );
+      expect(lens.aberration, moreOrLessEquals(1.02));
+      expect(lens.aberrationDepth, moreOrLessEquals(11.475));
+      expect(lens.pull, 0);
+      expect(lens.dispersion, 0);
+    });
+  });
+
   group('the theme', () {
     testWidgets('lays its values over the theme above, and takes the '
-        'appearance and contrast from MediaQuery where none gives them', (
+        'appearance, contrast and Reduce Motion from MediaQuery where none '
+        'gives them', (
       tester,
     ) async {
       late LiquidGlassThemeData inner;
@@ -291,11 +393,12 @@ void main() {
           data: const MediaQueryData(
             platformBrightness: Brightness.dark,
             highContrast: true,
+            disableAnimations: true,
           ),
-          child: LiquidGlassTheme(
+          child: LiquidGlassTheme.merge(
             sliderPosition: 0.7,
             reduceTransparency: true,
-            child: LiquidGlassTheme(
+            child: LiquidGlassTheme.merge(
               fallback: LiquidGlassFallback.always,
               child: Builder(
                 builder: (context) {
@@ -314,7 +417,88 @@ void main() {
           highContrast: true,
           sliderPosition: 0.7,
           reduceTransparency: true,
+          reduceMotion: true,
           fallback: LiquidGlassFallback.always,
+        ),
+      );
+    });
+
+    testWidgets('data replaces the theme above, and a route or overlay that '
+        'captures the themes carries it', (tester) async {
+      late LiquidGlassThemeData? none;
+      late LiquidGlassThemeData given;
+      late LiquidGlassThemeData carried;
+      await tester.pumpWidget(
+        LiquidGlassTheme.merge(
+          sliderPosition: 0.7,
+          child: LiquidGlassTheme(
+            data: const LiquidGlassThemeData(brightness: Brightness.dark),
+            child: Builder(
+              builder: (context) {
+                given = LiquidGlassTheme.maybeOf(context)!;
+                final captured = InheritedTheme.capture(
+                  from: context,
+                  to: null,
+                );
+                return captured.wrap(
+                  Builder(
+                    builder: (context) {
+                      carried = LiquidGlassTheme.of(context);
+                      return const SizedBox();
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      expect(
+        given,
+        const LiquidGlassThemeData(brightness: Brightness.dark),
+      );
+      expect(carried, given.copyWith(highContrast: false, reduceMotion: false));
+      await tester.pumpWidget(
+        Builder(
+          builder: (context) {
+            none = LiquidGlassTheme.maybeOf(context);
+            return const SizedBox();
+          },
+        ),
+      );
+      expect(none, isNull);
+    });
+
+    test('lerp moves the slider and switches the rest halfway', () {
+      const a = LiquidGlassThemeData(
+        brightness: Brightness.light,
+        sliderPosition: 0.25,
+      );
+      const b = LiquidGlassThemeData(
+        brightness: Brightness.dark,
+        sliderPosition: 0.75,
+        reduceTransparency: true,
+        reduceMotion: true,
+        fallback: LiquidGlassFallback.always,
+      );
+      expect(
+        LiquidGlassThemeData.lerp(a, b, 0.25),
+        const LiquidGlassThemeData(
+          brightness: Brightness.light,
+          sliderPosition: 0.375,
+        ),
+      );
+      expect(
+        LiquidGlassThemeData.lerp(a, b, 0.75),
+        b.copyWith(sliderPosition: 0.625),
+      );
+      expect(
+        b.toString(),
+        allOf(
+          contains('brightness: dark'),
+          contains('reduce transparency'),
+          contains('reduceMotion: true'),
+          contains('fallback: always'),
         ),
       );
     });
@@ -327,7 +511,7 @@ void main() {
         await tester.pumpWidget(
           Directionality(
             textDirection: TextDirection.ltr,
-            child: LiquidGlassTheme(
+            child: LiquidGlassTheme.merge(
               brightness: Brightness.dark,
               child: Center(
                 child: LiquidGlassLayer(
@@ -349,14 +533,14 @@ void main() {
       expect(
         regular.shadows,
         castGlassShadows(const [
-          ShapeShadow.ios27Regular(brightness: Brightness.dark),
+          ShapeShadow.look(Ios27RegularLook(brightness: Brightness.dark)),
         ], const Size.square(44)),
       );
       expect(
         regular.appearance,
         const GlassAppearance(
           tint: _tint,
-          colorModel: GlassColorModel.ios27Regular(
+          colorModel: Ios27RegularLook(
             brightness: Brightness.dark,
           ),
         ).wear(const Size.square(44)),
@@ -410,7 +594,7 @@ void main() {
       addTearDown(frame.dispose);
       Widget scene(LiquidGlassSettings settings) => Directionality(
         textDirection: TextDirection.ltr,
-        child: LiquidGlassTheme(
+        child: LiquidGlassTheme.merge(
           brightness: Brightness.dark,
           child: Center(
             child: LiquidGlassLayer.live(
@@ -446,7 +630,7 @@ void main() {
       );
 
       await tester.pumpWidget(scene(const LiquidGlassSettings.ios27Clear()));
-      const clear = GlassColorModel.ios27Clear(brightness: Brightness.dark);
+      const clear = Ios27ClearLook(brightness: Brightness.dark);
       final [tinted, plain] = _drawn(tester);
       expect(
         tinted.appearance,
@@ -466,12 +650,12 @@ void main() {
 
   test('settings compare by value', () {
     expect(
-      const LiquidGlassSettings.ios27Knob(lift: 0.5),
-      const LiquidGlassSettings.ios27Knob(lift: 0.5),
+      const LiquidGlassSettings.ios27SwitchThumb(lift: 0.5),
+      const LiquidGlassSettings.ios27SwitchThumb(lift: 0.5),
     );
     expect(
-      const LiquidGlassSettings.ios27Knob(lift: 0.5),
-      isNot(const LiquidGlassSettings.ios27Thumb(lift: 0.5)),
+      const LiquidGlassSettings.ios27SwitchThumb(lift: 0.5),
+      isNot(const LiquidGlassSettings.ios27SliderThumb(lift: 0.5)),
     );
     expect(
       const LiquidGlassSettings.ios27Regular(),

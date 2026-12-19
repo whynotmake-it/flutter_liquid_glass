@@ -5,6 +5,8 @@
 /// `RenderLiquidGlassBackdropFilter` paints under its child, and
 /// `LiquidGlassBentContent` paints what lies over a glass shape bent at its
 /// rim, as a lifted iOS lens shows what it selects.
+/// `LiquidGlassSeededMaskLayer` fades what it holds as shader masks do, and
+/// keeps the fill of what reads the backdrop inside it.
 /// `debugPaintLiquidGlassGeometry` paints the geometry in place of the glass.
 ///
 /// Every glass and every backdrop filter layer reads its own backdrop, as a
@@ -17,3 +19,5 @@ export 'src/rendering/bent_content.dart' show LiquidGlassBentContent;
 export 'src/rendering/debug.dart' show debugPaintLiquidGlassGeometry;
 export 'src/rendering/render_backdrop_filter.dart'
     show RenderLiquidGlassBackdropFilter;
+export 'src/rendering/seeded_mask_layer.dart'
+    show LiquidGlassMaskFade, LiquidGlassSeededMaskLayer;

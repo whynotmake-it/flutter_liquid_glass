@@ -157,13 +157,31 @@ final class _Checker {
     return files;
   }
 
+  // The namespaces the table names: the parts of its names before a slash.
+  late final Set<String> _namespaces = {
+    for (final name in rules.libraries.keys)
+      if (name.contains('/')) name.split('/').first,
+  };
+
+  bool _isUmbrella(String name) =>
+      name == rules.umbrella || rules.otherUmbrellas.containsKey(name);
+
   void _checkFolders(List<String> files) {
-    final folders = Directory('$lib/src').existsSync()
-        ? {
-            for (final entity in Directory('$lib/src').listSync())
-              if (entity is Directory) entity.path.split('/').last,
-          }
-        : <String>{};
+    final folders = <String>{};
+    final src = Directory('$lib/src');
+    if (src.existsSync()) {
+      for (final entity in src.listSync()) {
+        if (entity is! Directory) continue;
+        final name = entity.path.split('/').last;
+        if (!_namespaces.contains(name)) {
+          folders.add(name);
+          continue;
+        }
+        for (final inner in entity.listSync().whereType<Directory>()) {
+          folders.add('$name/${inner.path.split('/').last}');
+        }
+      }
+    }
     final libraryFiles = {
       for (final file in files)
         if (_topLevel(file) case final name?) name,
@@ -171,6 +189,13 @@ final class _Checker {
     for (final file in files) {
       if (RegExp(r'^lib/src/[^/]+\.dart$').hasMatch(file)) {
         structure.add('$file sits directly in lib/src/');
+      }
+      final inNamespace = RegExp(r'^lib/src/([^/]+)/[^/]+\.dart$')
+          .firstMatch(file);
+      if (inNamespace != null && _namespaces.contains(inNamespace.group(1))) {
+        structure.add(
+          '$file sits directly in lib/src/${inNamespace.group(1)}/',
+        );
       }
     }
     for (final folder in folders) {
@@ -191,20 +216,30 @@ final class _Checker {
       }
     }
     for (final name in libraryFiles) {
-      final exempt = name == rules.umbrella || rules.unchecked.contains(name);
+      final exempt = _isUmbrella(name) || rules.unchecked.contains(name);
       if (!exempt && !folders.contains(name)) {
         structure.add('lib/$name.dart has no folder lib/src/$name/');
       }
     }
     final umbrella = rules.umbrella;
-    if (umbrella != null) _checkUmbrella(umbrella);
+    if (umbrella != null) {
+      _checkUmbrella(
+        umbrella,
+        rules.umbrellaLibraries ??
+            rules.libraries.keys.toSet().difference(rules.sourceOnly),
+      );
+    }
+    for (final MapEntry(key: name, value: listed)
+        in rules.otherUmbrellas.entries) {
+      _checkUmbrella(name, listed);
+    }
     for (final name in libraryFiles) {
-      if (name == umbrella || rules.unchecked.contains(name)) continue;
+      if (_isUmbrella(name) || rules.unchecked.contains(name)) continue;
       _checkLibraryFile(name);
     }
   }
 
-  void _checkUmbrella(String name) {
+  void _checkUmbrella(String name, Set<String> listed) {
     final file = File('$lib/$name.dart');
     if (!file.existsSync()) {
       structure.add('the umbrella lib/$name.dart is missing');
@@ -216,16 +251,16 @@ final class _Checker {
         if (rules.umbrellaReexports.contains(uri)) continue;
         final target = _resolve('lib/$name.dart', uri);
         final library = target == null ? null : _topLevel(target);
-        if (library == null || !rules.libraries.containsKey(library)) {
+        final inner = rules.otherUmbrellas[library];
+        if (inner != null && library != name) {
+          exported.addAll(inner);
+        } else if (library == null || !rules.libraries.containsKey(library)) {
           structure.add('the umbrella lib/$name.dart names $uri');
         } else {
           exported.add(library);
         }
       }
     }
-    final listed =
-        rules.umbrellaLibraries ??
-        rules.libraries.keys.toSet().difference(rules.sourceOnly);
     for (final library in listed) {
       if (!rules.libraries.containsKey(library)) {
         structure.add('the umbrella is to export $library, no library');
@@ -254,14 +289,44 @@ final class _Checker {
 
   /// The library a file of `lib/` belongs to: its folder of `src`, or its
   /// own name for a library file.
-  String? _libraryOf(String file) {
-    final match = RegExp('^lib/src/([^/]+)/').firstMatch(file);
-    return match?.group(1) ?? _topLevel(file);
+  String? _libraryOf(String file) => _folderOf(file) ?? _topLevel(file);
+
+  /// The library folder of `src` that holds [file], such as `a` for
+  /// `lib/src/a/b.dart` or `n/a` for `lib/src/n/a/b.dart` in a namespace
+  /// `n`, or null.
+  String? _folderOf(String file) {
+    final match = RegExp('^lib/src/([^/]+)/(?:([^/]+)/)?').firstMatch(file);
+    if (match == null) return null;
+    final first = match.group(1)!;
+    if (!_namespaces.contains(first)) return first;
+    final second = match.group(2);
+    return second == null ? null : '$first/$second';
   }
 
-  /// The name of a library file such as `lib/a.dart`, or null.
-  String? _topLevel(String file) =>
-      RegExp(r'^lib/([^/]+)\.dart$').firstMatch(file)?.group(1);
+  /// The name of a library file such as `lib/a.dart`, or `lib/n/a.dart` in
+  /// a namespace `n`, or null.
+  String? _topLevel(String file) {
+    final plain = RegExp(r'^lib/([^/]+)\.dart$').firstMatch(file);
+    if (plain != null) return plain.group(1);
+    final nested = RegExp(r'^lib/([^/]+)/([^/]+)\.dart$').firstMatch(file);
+    if (nested == null || !_namespaces.contains(nested.group(1))) return null;
+    return '${nested.group(1)}/${nested.group(2)}';
+  }
+
+  // Whether [folder] is a library of a namespace whose sources stay closed
+  // to the libraries outside it.
+  bool _closed(String folder) =>
+      folder.contains('/') &&
+      rules.closedNamespaces.contains(folder.split('/').first);
+
+  // Whether [a] and [b] are libraries of one namespace that shares its
+  // sources.
+  bool _sharesSource(String a, String b) {
+    if (!a.contains('/') || !b.contains('/')) return false;
+    final namespace = a.split('/').first;
+    return namespace == b.split('/').first &&
+        rules.sourceSharedWithin.contains(namespace);
+  }
 
   /// The path relative to the package root of [uri] seen from [file], or
   /// null when [uri] is in another package or the SDK.
@@ -279,9 +344,7 @@ final class _Checker {
       return;
     }
     if (_topLevel(file) != null || library == null) return;
-    final targetFolder = RegExp('^lib/src/([^/]+)/')
-        .firstMatch(target)
-        ?.group(1);
+    final targetFolder = _folderOf(target);
     final targetLibrary = targetFolder ?? _topLevel(target);
     if (targetLibrary == null) return;
     if (targetLibrary == library) {
@@ -294,13 +357,16 @@ final class _Checker {
       return;
     }
     if (targetFolder != null &&
-        !rules.otherLibrariesThroughSource &&
-        !rules.sourceOnly.contains(targetFolder)) {
+        (!rules.otherLibrariesThroughSource || _closed(targetFolder)) &&
+        !rules.sourceOnly.contains(targetFolder) &&
+        !_sharesSource(library, targetFolder)) {
       count(throughLibrary, file);
     }
-    if (!(rules.libraries[library]?.contains(targetLibrary) ?? false)) {
-      count(notAllowed, file);
-    }
+    final allowed = rules.libraries[library] ?? const <String>{};
+    final reached = targetFolder == null
+        ? rules.otherUmbrellas[targetLibrary] ?? {targetLibrary}
+        : {targetLibrary};
+    if (!reached.every(allowed.contains)) count(notAllowed, file);
   }
 
   void _checkForeign(String file, String? library, String uri) {

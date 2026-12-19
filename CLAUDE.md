@@ -12,8 +12,8 @@ This is a Flutter monorepo for implementing liquid glass/frosted glass effects i
 - `liquid_glass_adaptive_brightness`: unpublished, experimental light/dark estimate of the content behind a widget; independent of the renderer
 
 **Platform Support:**
-- Supported: macOS, iOS, Android (Impeller only)
-- Not supported: Web, Windows, Linux
+- Liquid glass: iOS, Android, macOS, Windows, Linux (Impeller and Flutter GPU)
+- Fake glass only: Web
 
 ## Common Commands
 
@@ -68,22 +68,29 @@ melos version
 ### Running the Example App
 ```bash
 cd packages/liquid_glass_renderer/example
+# The short program (lib/main.dart)
 flutter run --enable-impeller --enable-flutter-gpu
+# The playground
+flutter run -t lib/playground_main.dart --enable-impeller --enable-flutter-gpu
 ```
 
 ## Architecture
 
 ### Rendering Pipeline
 
-`liquid_glass_renderer` has three libraries, each a folder of `lib/src/`: `painting`
-(values: shapes, settings, appearance) < `rendering` (render objects and layers, and
-`GlassFrames`, which drives each view's glass); `widgets` sits on `painting` and
-`rendering`. Each sits behind one library file that lists only its public API.
-`test/layer_rules_test.dart` holds the order; `liquid_glass_renderer.dart` exports
-`painting` and `widgets`. Every glass and backdrop filter layer reads its own backdrop
-(`DirectReads`); `GlassFrames.install` takes another planner. The renderer animates
-nothing (no tickers, no gestures): motion belongs to the widget libraries on top, which
-drive glass through `LiquidGlass.live` frames.
+`liquid_glass_renderer` has four libraries, each a folder of `lib/src/`: `painting`
+(values: shapes, settings, appearance, the look a glass wears and the recipe values it
+draws) < `rendering` (render objects and layers, and `GlassFrames`, which drives each
+view's glass); `ios27` (the iOS 27 laws: the recipe a look draws at each size and setting,
+the looks, the lifted lens's law, and `resolveGlass`) sits on `painting` alone; `widgets`
+sits on `painting`, `rendering` and `ios27`, and is the one library that names a
+platform's law: rendering draws whatever values a look gives it (the `ios27-law` ban).
+`painting`, `rendering` and `widgets` each sit behind one library file that lists only its
+public API; `ios27` has none. `test/layer_rules_test.dart` holds the order;
+`liquid_glass_renderer.dart` exports `painting` and `widgets`. Every glass and backdrop
+filter layer reads its own backdrop (`DirectReads`); `GlassFrames.install` takes another
+planner. The renderer animates nothing (no tickers, no gestures): motion belongs to the
+widget libraries on top, which drive glass through `LiquidGlass.live` frames.
 
 One frame of glass:
 
@@ -91,9 +98,9 @@ One frame of glass:
    `LiquidGlassSettings` (the iOS 27 kinds, the three lifted lenses, `custom`) resolve under
    the nearest `LiquidGlassTheme` (appearance, contrast, slider, Reduce Transparency, the
    fake-glass `LiquidGlassFallback`) into the internal values the render objects take
-   (`resolveGlass`, `painting/resolved_glass.dart`: `GlassOptics`, `GlassAppearance`,
-   `ShapeShadow`, and a lens's `GlassLensLaw`, worn at its short side once its shapes
-   commit). `LiquidGlass` is a shape with a tint. Both build the internal `RawGlassLayer`
+   (`resolveGlass`, `ios27/resolve_glass.dart`, into a `ResolvedGlass`: `GlassOptics`,
+   `GlassAppearance`, `ShapeShadow`, and a lens's optics law, `GlassLensLaw` for the lifted
+   lenses, worn at its short side once its shapes commit). `LiquidGlass` is a shape with a tint. Both build the internal `RawGlassLayer`
    and `RawGlass`, which the renderer's tests and the example's benchmark use directly.
    `LiquidGlassBlendGroup` fuses nearby shapes (at most 16 per draw,
    `geometryMaxShapesPerDraw`); fake glass is the same layer drawn from backdrop filters.
@@ -116,7 +123,10 @@ One frame of glass:
    `liquid_glass_final_render*.frag` stub of defines each). They are not in `pubspec.yaml`'s
    `flutter.shaders` (they can't compile to SkSL, which fails Skia/web builds):
    `hook/build.dart` compiles them to `build/shaderbundles/*.iplr` via impellerc.
-   `test/shader_registers.txt` holds their Mali register counts.
+   `test/shader_registers.txt` holds their Mali register counts. The recipe model's face,
+   bleed, tint, highlight, ring and specular are `recipe_face.glsl` and its edges
+   `recipe_edges.glsl`, included by the variants that shade recipes
+   (`FinalShaderModels.recipe`); the direct model's rim is `rim_light.glsl`.
 
 ### Key Components
 
@@ -126,7 +136,7 @@ One frame of glass:
 - **Fake glass** (`lib/src/rendering/consolidated_fake_glass_layer.dart`): backdrop filters instead of the glass shader
 - **LiquidGlassBackdropFilter** (`lib/src/widgets/liquid_glass_backdrop_filter.dart`, `lib/src/rendering/render_backdrop_filter.dart`): a `LiquidGlassFilterEffect` (frost, image filter or an app's shader, `LiquidGlassFilterEffect.shader`) in its bounds
 - **LiquidGlassGlow** (`lib/src/painting/liquid_glass_glow.dart`): the touch glow a widget sets on its glass frame by frame
-- **Color models** (`lib/src/painting/glass_color_model.dart`; the public faces of custom glass in `liquid_glass_color_model.dart`): the iOS 27 models follow the size of the glass that wears them: inside the package an appearance is worn at a shape's size (`WearAppearance.wear` and `WearColorModel.wornAt`, `lib/src/rendering/appearance.dart`; a drawn extension lives in rendering unless painting reads it), which gives the model of the shape's shorter side, a control's up to 64 pt, a panel's from 160 pt. Each shape resolves its own look in real glass and in fake glass, so a shape's look never depends on the other shapes of its layer and does not jump when a fake glass shape fades into a filter of its own (`appearance_size_independence_test.dart`). Keep it that way: no layer-wide size response. The blur is the one exception: a layer reads one backdrop, blurred at its smallest shape's size (`wornShortSide`) and as its first shape's color model blurs and fills (the layer's `_blurModel`; the public API gives a layer one color model); fake glass blurs each shape by its own model. The other exception is a declared limit: a layer shades at most three iOS 27 looks, and glass past them draws with the nearest one (`colorModelSlots`).
+- **Color models** (`lib/src/painting/glass_color_model.dart`: the direct model and `GlassLook`, whose `recipeAt` gives what glass draws at its size; the iOS 27 looks in `lib/src/ios27/ios27_looks.dart`; the public faces of custom glass in `liquid_glass_color_model.dart`): the iOS 27 models follow the size of the glass that wears them: inside the package an appearance is worn at a shape's size (`WearAppearance.wear` and `WearColorModel.wornAt`, `lib/src/rendering/appearance.dart`; a drawn extension lives in rendering unless painting reads it), which gives the model of the shape's shorter side, a control's up to 64 pt, a panel's from 160 pt. Each shape resolves its own look in real glass and in fake glass, so a shape's look never depends on the other shapes of its layer and does not jump when a fake glass shape fades into a filter of its own (`appearance_size_independence_test.dart`). Keep it that way: no layer-wide size response. The blur is the one exception: a layer reads one backdrop, blurred at its smallest shape's size (`wornShortSide`) and as its first shape's color model blurs and fills (the layer's `_blurModel`; the public API gives a layer one color model); fake glass blurs each shape by its own model. The other exception is a declared limit: a layer shades at most three iOS 27 looks, and glass past them draws with the nearest one (`colorModelSlots`).
 
 ### Performance Considerations
 
@@ -174,6 +184,11 @@ flutter drive --driver=test_driver/backdrop_seed_driver.dart \
   --target=integration_test/visibility_frame_device_test.dart -d macos \
   --enable-impeller --enable-flutter-gpu
 ```
+
+They run behind the apps in use: a build from `integration_test/` never comes to the front
+and draws with its window unseen (`RUNS_UNSEEN` in `macos/Runner/Configs/AppInfo.xcconfig`),
+so `Failed to foreground app` in their log is expected. The benchmark's window stays on the
+screen.
 
 ### Test Structure
 - Tests are in `packages/*/test/` directories

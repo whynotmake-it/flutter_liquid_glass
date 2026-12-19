@@ -9,10 +9,10 @@ import 'package:flutter/foundation.dart';
 @pragma('vm:platform-const-if', !kDebugMode)
 bool debugPaintLiquidGlassGeometry = false;
 
-/// Whether glass draws with the final shader variant of its color model
-/// family; false draws every glass with the general one, for tests that
-/// hold the variants to it.
+/// Whether the final shader lights glowing shapes in its glow slots
+/// (`FinalShaderVariant.glowSlots`); false paints every glow over the glass,
+/// for tests that hold the two to each other.
 ///
 /// Always `true` outside debug builds.
 @pragma('vm:platform-const-if', !kDebugMode)
-bool debugGlassShaderVariants = true;
+bool debugGlassGlowsInShader = true;

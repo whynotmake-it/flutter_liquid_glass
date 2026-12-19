@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -9,6 +10,7 @@ import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
+import 'package:liquid_glass_renderer/src/rendering/held_clips.dart';
 import 'package:liquid_glass_renderer/src/rendering/shader_filter.dart';
 
 /// A backdrop filter of [effect] over [clip], which reads its backdrop as a
@@ -57,6 +59,53 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
     _blendMode = value;
     markNeedsAddToScene();
   }
+
+  /// The backdrop this layer's read shares with every other read of the
+  /// key, as [BackdropFilterLayer.backdropKey] shares one: Impeller takes the
+  /// backdrop once, at the first read of the key in the frame, so a later
+  /// read of it does not see what was painted after that one. Null for a
+  /// backdrop of its own.
+  BackdropKey? get backdropKey => _backdropKey;
+  BackdropKey? _backdropKey;
+  set backdropKey(BackdropKey? value) {
+    if (value == _backdropKey) return;
+    _backdropKey = value;
+    if (_standIn == null) markNeedsAddToScene();
+  }
+
+  // The backdrop the composer's plan has the read share this frame.
+  BackdropKey? _plannedKey;
+
+  void _sharePlannedBackdrop(BackdropKey? key) {
+    if (key == _plannedKey) return;
+    _plannedKey = key;
+    markNeedsAddToScene();
+  }
+
+  // Whether the composer has a band draw its law from its reads of the
+  // backdrop as it would from a copy; with no composer, wherever shader
+  // filters run.
+  bool _drawsBandLaw = true;
+
+  void _setDrawsBandLaw(bool value) {
+    if (value == _drawsBandLaw) return;
+    _drawsBandLaw = value;
+    markNeedsAddToScene();
+  }
+
+  // The read of the backdrop, which only a [BackdropFilterLayer] can key.
+  final _read = LayerHandle<_BackdropRead>();
+
+  // Under the read, where Impeller draws a band from reads of one backdrop
+  // ([_bandReadsNow]): every read of it but the last, which [_read] is.
+  final _narrowReads = <LayerHandle<_BackdropRead>>[];
+
+  // The backdrop the reads share where the layer has none to share.
+  BackdropKey? _sharedKey;
+
+  // The reads a band is drawn from, and what they were made for.
+  List<_BandRead> _bandReads = const [];
+  Object? _bandReadsKey;
 
   /// Where the filter applies, in this layer's coordinates.
   Rect get clip => _clip;
@@ -116,7 +165,7 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   };
 
   // Where the frost dissolves into what lies under it, in this layer's rows:
-  // where the fade over it does.
+  // where a soft band's fade over it does, and down to a hard band's floor.
   FrostDissolve get _dissolve => switch (_band) {
     final band? when _blendMode == BlendMode.srcOver => frostDissolveOf(
       band,
@@ -125,18 +174,32 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
     _ => FrostDissolve.none,
   };
 
-  ui.Picture? _mask;
-  Object? _maskKey;
+  // The mask of each read, by its place among the reads, and what it was
+  // drawn for.
+  final _masks = <({Object key, ui.Picture picture})?>[];
 
   late final _site = _FilterSite(this);
 
+  void _markStandInChanged() => markNeedsAddToScene();
+
   SceneStandIn? _standIn;
+
+  // The clips other than rects that the layers above add, outermost first,
+  // which the backdrop read adds again around itself (see [HeldClip]).
+  List<HeldClip> _heldClips = const [];
 
   void _prepare(ViewPixels view, SiteWalk? walk) {
     final dpr = view.devicePixelRatio;
     if (dpr != _devicePixelRatio) {
       _devicePixelRatio = dpr;
       if (_band != null && _resolve()) markNeedsAddToScene();
+    }
+    final held = _leavesBackdrop
+        ? const <HeldClip>[]
+        : heldClipsAround(this, parent);
+    if (!listEquals(held, _heldClips)) {
+      _heldClips = held;
+      markNeedsAddToScene();
     }
     if (_effect is! LiquidGlassShaderFilterEffect) {
       _shaderRect = null;
@@ -162,6 +225,13 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
       ..add(DiagnosticsProperty<Rect>('clip', _clip))
       ..add(EnumProperty<BlendMode>('blendMode', _blendMode))
       ..add(
+        DiagnosticsProperty<BackdropKey>(
+          'backdropKey',
+          _backdropKey,
+          defaultValue: null,
+        ),
+      )
+      ..add(
         DiagnosticsProperty<SceneStandIn>(
           'standIn',
           _standIn,
@@ -181,33 +251,167 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
       addChildrenToScene(builder);
       return;
     }
-    builder
-      ..pushClipRect(_clip, clipBehavior: Clip.hardEdge)
-      ..pushBackdropFilter(_imageFilter, blendMode: _blendMode);
-    final dissolve = _dissolve;
-    if (!dissolve.isNone) {
-      final key = (_clip, dissolve);
-      if (key != _maskKey || _mask == null) {
-        _mask?.dispose();
-        final recorder = ui.PictureRecorder();
-        paintFrostDissolve(Canvas(recorder), _clip, dissolve);
-        _mask = recorder.endRecording();
-        _maskKey = key;
-      }
-      builder.addPicture(Offset.zero, _mask!);
+    final (:pushed, outermost: _) = pushHeldClips(builder, _heldClips);
+    builder.pushClipRect(_clip, clipBehavior: Clip.hardEdge);
+    final planned = _standIn == null ? _backdropKey : _plannedKey;
+    final reads = _bandReadsNow;
+    final key = reads.isEmpty
+        ? planned
+        : planned ?? (_sharedKey ??= BackdropKey());
+    final under = math.max(reads.length - 1, 0);
+    while (_narrowReads.length > under) {
+      _narrowReads.removeLast().layer = null;
     }
-    addChildrenToScene(builder);
-    builder
-      ..pop()
-      ..pop();
+    for (var i = 0; i < under; i++) {
+      if (i == _narrowReads.length) _narrowReads.add(LayerHandle());
+      final handle = _narrowReads[i];
+      final read = reads[i];
+      if (read.filter == null) {
+        handle.layer = null;
+        continue;
+      }
+      (handle.layer ??= _BackdropRead(this, stop: i))
+        ..filter = read.filter
+        ..blendMode = read.blendMode
+        ..backdropKey = key
+        ..addToScene(builder);
+    }
+    final own = reads.isEmpty ? null : reads.last;
+    (_read.layer ??= _BackdropRead(this, stop: null))
+      ..filter = own?.filter ?? _imageFilter
+      ..blendMode = own?.blendMode ?? _blendMode
+      ..backdropKey = key
+      ..addToScene(builder);
+    builder.pop();
+    for (var i = 0; i < pushed; i++) {
+      builder.pop();
+    }
+  }
+
+  // The reads of one backdrop a band is drawn from where it draws its law
+  // ([_drawsBandLaw]) and shader filters run, whose reads share a backdrop
+  // by key; none elsewhere, where the frost shows by the mask over the sharp
+  // content, the color matrix with it, and the band mixes no fill in.
+  //
+  // First the blurs the mask mixes as it narrows the blur, finest first and
+  // the whole last, each shown over the finer ones by the share that mixes
+  // them to the variance the mask asks. Then, for a band that fills, two
+  // reads of the fill: one that lightens what is drawn so far toward it
+  // where it is lighter (or darkens, where the band darkens more than it
+  // lightens), then one that covers it, by the shares that move each
+  // channel as `bandFillMix` does. Each reads nothing past the band's clip.
+  // A read's filter is null where it would leave the backdrop as it is.
+  List<_BandRead> get _bandReadsNow {
+    final band = _band;
+    final dissolve = _dissolve;
+    if (band == null ||
+        _blendMode != BlendMode.srcOver ||
+        !FullGlass.shaderFilters ||
+        !_drawsBandLaw ||
+        dissolve.isNone && !band.fill.fills) {
+      _bandReadsKey = null;
+      return _bandReads = const [];
+    }
+    final key = (band, dissolve, _clip, _devicePixelRatio);
+    if (key == _bandReadsKey) return _bandReads;
+    _bandReadsKey = key;
+    final dpr = _devicePixelRatio;
+    final stops = dissolve.isNone ? const [1.0] : dissolve.blurStops();
+    return _bandReads = [
+      for (final (i, share) in stops.indexed)
+        (
+          filter: narrowBackdropFilterOf(
+            band,
+            share,
+            devicePixelRatio: dpr,
+            bounds: _clip,
+          ),
+          blendMode: BlendMode.srcOver,
+          kept: dissolve.isNone
+              ? (_) => 1
+              : (mask) => dissolve.blurShareAt(stops, i, mask),
+        ),
+      if (band.fill.fills) ..._fillReads(band, dissolve),
+    ];
+  }
+
+  List<_BandRead> _fillReads(
+    LiquidGlassFrostBand band,
+    FrostDissolve dissolve,
+  ) {
+    final filter = fillBackdropFilterOf(
+      band,
+      devicePixelRatio: _devicePixelRatio,
+      bounds: _clip,
+    );
+    final lightens = band.fill.lighten >= band.fill.darken;
+    // The first read moves each channel by the difference between the two
+    // amounts, toward the fill on the side it favours; the second covers
+    // the result by the lesser, which is all the other side moves.
+    (double, double) shares(double mask) {
+      final (lighter, darker) = band.fillWeightsAt(mask);
+      final (more, less) = lightens ? (lighter, darker) : (darker, lighter);
+      final cover = dissolve.coverAt(mask);
+      return (less >= 1 ? 0 : (more - less) / (1 - less) * cover, less * cover);
+    }
+
+    return [
+      (
+        filter: filter,
+        blendMode: lightens ? BlendMode.lighten : BlendMode.darken,
+        kept: (mask) => shares(mask).$1,
+      ),
+      (
+        filter: filter,
+        blendMode: BlendMode.srcOver,
+        kept: (mask) => shares(mask).$2,
+      ),
+    ];
+  }
+
+  // What a read of the backdrop holds: what its band's mask keeps of it,
+  // then, in the layer's own read, the children. [stop] is the read's place
+  // among the band's reads ([_bandReadsNow]), null for the layer's own,
+  // which is the last of them; where there are none, the frost shows by the
+  // mask.
+  void _addFiltered(ui.SceneBuilder builder, {required int? stop}) {
+    final dissolve = _dissolve;
+    final reads = _bandReads;
+    final at = stop ?? math.max(reads.length - 1, 0);
+    final kept = reads.isEmpty
+        ? (dissolve.isNone ? null : (double mask) => mask)
+        : reads[at].kept;
+    if (kept != null && !(dissolve.isNone && kept(1) >= 1)) {
+      final key = (_clip, dissolve, _bandReadsKey, at);
+      final masks = _masks;
+      while (masks.length <= at) {
+        masks.add(null);
+      }
+      var held = masks[at];
+      if (held == null || held.key != key) {
+        held?.picture.dispose();
+        final recorder = ui.PictureRecorder();
+        paintFrostMask(Canvas(recorder), _clip, dissolve, kept);
+        held = masks[at] = (key: key, picture: recorder.endRecording());
+      }
+      builder.addPicture(Offset.zero, held.picture);
+    }
+    if (stop == null) addChildrenToScene(builder);
   }
 
   @override
   void dispose() {
     _standIn?.dispose();
     _standIn = null;
-    _mask?.dispose();
-    _mask = null;
+    for (final mask in _masks) {
+      mask?.picture.dispose();
+    }
+    _masks.clear();
+    _read.layer = null;
+    for (final read in _narrowReads) {
+      read.layer = null;
+    }
+    _narrowReads.clear();
     _shaderFilter.dispose();
     super.dispose();
   }
@@ -255,9 +459,62 @@ extension ComposedBackdropFilterLayer on LiquidGlassBackdropFilterLayer {
   /// children are all it adds.
   bool get leavesBackdrop => _leavesBackdrop;
 
+  /// The band the filter draws, if it is one.
+  LiquidGlassFrostBand? get band => _band;
+
+  /// Where the frost dissolves into what lies under it, in this layer's
+  /// rows.
+  FrostDissolve get dissolve => _dissolve;
+
+  /// The pixel ratio of the view the layer was last prepared in.
+  double get devicePixelRatio => _devicePixelRatio;
+
   /// The clip on the screen, in device pixels, that an app's shader over the
   /// backdrop was last given as its rect, or null for any other effect.
   Rect? get shaderRect => _shaderRect;
+
+  /// What the view's planner adds in the layer's place, if it draws it.
+  SceneStandIn? get standIn => _standIn;
+  set standIn(SceneStandIn? value) => _standIn = value;
+
+  /// Has the layer added to the scene again: what its [standIn] adds
+  /// changed.
+  void markStandInChanged() => _markStandInChanged();
+
+  /// Has the layer's read of the backdrop, where it reads one this frame,
+  /// share the backdrop of [key], or take its own without one, as the
+  /// composer's plan says.
+  void sharePlannedBackdrop(BackdropKey? key) => _sharePlannedBackdrop(key);
+
+  /// Has a band the layer draws from its reads of the backdrop draw its law
+  /// only where [value] says a copy would: elsewhere, by the mask's alpha
+  /// over one blur.
+  set drawsBandLaw(bool value) => _setDrawsBandLaw(value);
+}
+
+// A read of the backdrop a band is drawn from: its filter, how it
+// composites, and how much of it shows where the band's mask is at a mask.
+typedef _BandRead = ({
+  ui.ImageFilter? filter,
+  BlendMode blendMode,
+  double Function(double mask) kept,
+});
+
+// The layer's read of the backdrop, kept out of the layer tree: it holds
+// what the layer adds in it.
+final class _BackdropRead extends BackdropFilterLayer {
+  _BackdropRead(this._owner, {required this.stop});
+
+  final LiquidGlassBackdropFilterLayer _owner;
+
+  // Its place among the reads under the layer's own (see
+  // [LiquidGlassBackdropFilterLayer._narrowReads]), null for the layer's
+  // own.
+  final int? stop;
+
+  @override
+  void addChildrenToScene(ui.SceneBuilder builder) =>
+      _owner._addFiltered(builder, stop: stop);
 }
 
 final class _FilterSite implements FrameSite {

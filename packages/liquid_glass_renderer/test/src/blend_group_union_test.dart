@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
@@ -8,12 +9,12 @@ import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
 import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
 
 import 'gpu_test_helpers.dart';
+import 'shared.dart';
 
 const _width = 256;
 const _height = 128;
 const _centerY = 64.0;
 const _blend = 40.0;
-const _expectFallback = bool.fromEnvironment('EXPECT_FLUTTER_GPU_FALLBACK');
 
 /// A primitive in matte pixels, axis-aligned and centered at ([x], [_centerY]
 /// + [dy]).
@@ -45,13 +46,7 @@ class _Shape {
     if (type == RawShapeType.ellipse) {
       return math.sqrt(qx * qx + qy * qy) - width / 2;
     }
-    final r = math.min(radius, math.min(width, height) / 2);
-    final ox = qx - width / 2 + r;
-    final oy = qy - height / 2 + r;
-    final outside = math.sqrt(
-      math.pow(math.max(ox, 0), 2) + math.pow(math.max(oy, 0), 2),
-    );
-    return math.min(math.max(ox, oy), 0) + outside - r;
+    return roundedBoxDistance(Offset(qx, qy), Size(width, height), radius);
   }
 }
 
@@ -65,14 +60,14 @@ void main() {
   late FlutterGpuGeometryRenderer renderer;
 
   setUpAll(() async {
-    if (_expectFallback) return;
+    if (expectFlutterGpuFallback) return;
     renderer = FlutterGpuGeometryRenderer(
       await GeometryBundle.load(geometryBundleKey),
     );
   });
 
   tearDownAll(() {
-    if (!_expectFallback) renderer.dispose();
+    if (!expectFlutterGpuFallback) renderer.dispose();
   });
 
   Future<_Mask> render(List<_Shape> shapes, {double blend = _blend}) async {
@@ -156,14 +151,13 @@ void main() {
     _Shape.rect(128 + 30 + gap / 2, 60, 40, 12),
   ];
 
-  // Apple's iOS 27 GlassEffectContainer captures (example/tool/apple_match,
-  // merge_* scenes) rise under 1 pt where two overlapping rounded corners
-  // meet and never rise for separated pairs. A plain smooth minimum rises by
-  // blend / 4, 10 px here.
+  // Apple's iOS 27 GlassEffectContainer captures (the merge_* scenes) rise
+  // under 1 pt where two overlapping rounded corners meet and never rise for
+  // separated pairs. A plain smooth minimum rises by blend / 4, 10 px here.
   const joinRise = 3.0;
   const noRise = 0.5;
 
-  group('blend group smooth union', skip: _expectFallback, () {
+  group('blend group smooth union', skip: expectFlutterGpuFallback, () {
     test('two equal rects merge with at most a small rise', () async {
       final shapes = equalRects(-16);
       final mask = await render(shapes);

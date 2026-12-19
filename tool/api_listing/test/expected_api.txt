@@ -7,6 +7,10 @@ enum Mode
   slow,
   fast,
   factory Mode.of(bool quick)
+class Pair
+  Pair(int left, {String? name})
+  final int left
+  final String? name
 abstract interface class Port
   Port()
   abstract void close()
@@ -15,6 +19,11 @@ abstract interface class Port
 
 # package:sample/sample.dart
 typedef Callback = void Function(Engine)
+class Gadget
+  const Gadget()
+  void tune(int _level, {int? step})
+  int get weight
+  overrides: ==, hashCode
 enum Mode (see package:sample/extra.dart)
 class Widget extends _Base
   Widget(

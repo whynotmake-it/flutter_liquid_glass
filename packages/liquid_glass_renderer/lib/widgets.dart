@@ -1,6 +1,7 @@
 /// Liquid glass as widgets: `LiquidGlass` puts a shape of glass in the tree,
 /// `LiquidGlassLayer` lets glass share one layer and its settings,
 /// `LiquidGlassBlendGroup` makes nearby glass blend into one surface,
+/// `LiquidGlassPlace` has glass draw on a layer further up than its nearest,
 /// `LiquidGlassTheme` gives glass the system's state and says where it draws
 /// the cheaper fake glass, and `LiquidGlassBackdropFilter` frosts or filters
 /// what lies under it in its bounds, as a `BackdropFilter` in a `ClipRect`
@@ -19,6 +20,8 @@ export 'src/widgets/liquid_glass_backdrop_filter.dart'
     show LiquidGlassBackdropFilter;
 export 'src/widgets/liquid_glass_blend_group.dart' show LiquidGlassBlendGroup;
 export 'src/widgets/liquid_glass_layer.dart' show LiquidGlassLayer;
+export 'src/widgets/liquid_glass_lens_of.dart' show liquidGlassLensOf;
+export 'src/widgets/liquid_glass_place.dart' show LiquidGlassPlace;
 export 'src/widgets/liquid_glass_precache.dart'
     show
         debugOverrideLiquidGlassSupport,

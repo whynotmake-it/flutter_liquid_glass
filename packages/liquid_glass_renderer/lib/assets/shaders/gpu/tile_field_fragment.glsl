@@ -1,5 +1,9 @@
 // RGBA32F is not filterable on every GPU, so the field is sampled nearest
 // and the shader interpolates the four nodes around a pixel bilinearly.
+//
+// The reads name their level: a read with implicit derivatives makes ANGLE
+// mark the shader's outer loop [loop] on Direct3D, and d3dcompiler_47 faults
+// compiling the looks' shape loops under that mark (Windows).
 
 precision highp float;
 
@@ -52,10 +56,10 @@ vec4 fieldAt(vec2 p) {
     vec2 cell = min(floor(grid), uFieldSize.xy - 2.0);
     vec2 f = grid - cell;
     vec2 texel = uFieldSize.zw;
-    vec4 a = texture(uField, (cell + vec2(0.5, 0.5)) * texel);
-    vec4 b = texture(uField, (cell + vec2(1.5, 0.5)) * texel);
-    vec4 c = texture(uField, (cell + vec2(0.5, 1.5)) * texel);
-    vec4 d = texture(uField, (cell + vec2(1.5, 1.5)) * texel);
+    vec4 a = textureLod(uField, (cell + vec2(0.5, 0.5)) * texel, 0.0);
+    vec4 b = textureLod(uField, (cell + vec2(1.5, 0.5)) * texel, 0.0);
+    vec4 c = textureLod(uField, (cell + vec2(0.5, 1.5)) * texel, 0.0);
+    vec4 d = textureLod(uField, (cell + vec2(1.5, 1.5)) * texel, 0.0);
     return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
 }
 

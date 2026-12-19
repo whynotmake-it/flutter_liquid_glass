@@ -53,8 +53,6 @@ ios/*
 ios/Runner/*
 !ios/Runner/Info.plist
 !ios/Runner/AppDelegate.swift
-!tool/apple_match/flutter/ios/
-!tool/apple_match/flutter/ios/**
 android/*
 !android/app/
 android/app/*

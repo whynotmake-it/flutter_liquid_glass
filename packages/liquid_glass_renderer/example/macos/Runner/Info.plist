@@ -28,8 +28,8 @@
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
-	<key>FLTEnableImpeller</key>
-	<true/>
+	<key>LSBackgroundOnly</key>
+	<string>$(RUNS_UNSEEN)</string>
 	<key>FLTEnableFlutterGPU</key>
 	<true/>
 </dict>

@@ -59,18 +59,21 @@ class GeometryRenderLink {
   /// Called when a glass or a blend group registers with or leaves the layer.
   VoidCallback? onMembershipChanged;
 
-  LiquidGlassShapeRenderObject? _lit;
+  final _lit = <LiquidGlassShapeRenderObject>{};
 
-  /// The shape whose glow the layer draws.
-  LiquidGlassShapeRenderObject? get lit => _lit;
+  /// The shapes whose glow the layer draws.
+  Iterable<LiquidGlassShapeRenderObject> get lit => _lit;
 
-  /// Called when the lit shape or its glow changes.
+  /// Called when a shape starts or stops glowing, or its glow changes.
   VoidCallback? onGlowChanged;
 
   /// Takes the new glow of [shape], which [draws] says draws.
   void reportGlow(LiquidGlassShapeRenderObject shape, {required bool draws}) {
-    if (!draws && !identical(shape, _lit)) return;
-    _lit = draws ? shape : null;
+    if (draws) {
+      _lit.add(shape);
+    } else if (!_lit.remove(shape)) {
+      return;
+    }
     onGlowChanged?.call();
   }
 
@@ -101,6 +104,6 @@ class GeometryRenderLink {
   void dispose() {
     _geometries.clear();
     _painted = const [];
-    _lit = null;
+    _lit.clear();
   }
 }

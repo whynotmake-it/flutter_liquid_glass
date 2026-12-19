@@ -1,7 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/painting/raw_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -9,7 +8,7 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 void main() {
   const shape = LiquidRoundedSuperellipse(radius: 20);
   final frame = ValueNotifier(
-    const RawShapeFrame(
+    const LiquidGlassShapeFrame(
       shape: shape,
       rect: Rect.fromLTWH(0, 0, 100, 60),
     ),

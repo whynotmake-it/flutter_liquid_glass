@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
@@ -8,11 +9,13 @@ import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 class RenderLiquidGlassBackdropFilter extends RenderProxyBox
     with LiquidGlassBackdropFilterHost {
   /// Creates the render object of a filter of [effect] composited by
-  /// [blendMode] under [child], drawn while [enabled].
+  /// [blendMode] under [child], drawn while [enabled], whose read shares the
+  /// backdrop of [backdropKey] where given.
   RenderLiquidGlassBackdropFilter({
     required this._effect,
     this._blendMode = BlendMode.srcOver,
     this._enabled = true,
+    this._backdropKey,
     RenderBox? child,
   }) : super(child);
 
@@ -45,6 +48,17 @@ class RenderLiquidGlassBackdropFilter extends RenderProxyBox
     markNeedsPaint();
   }
 
+  /// The backdrop the filter's read shares with every other read of the
+  /// key ([LiquidGlassBackdropFilterLayer.backdropKey]), or null for one of
+  /// its own.
+  BackdropKey? get backdropKey => _backdropKey;
+  BackdropKey? _backdropKey;
+  set backdropKey(BackdropKey? value) {
+    if (value == _backdropKey) return;
+    _backdropKey = value;
+    markNeedsPaint();
+  }
+
   final _layer = LayerHandle<LiquidGlassBackdropFilterLayer>();
 
   @override
@@ -69,7 +83,9 @@ class RenderLiquidGlassBackdropFilter extends RenderProxyBox
           ))
           ..effect = _effect
           ..clip = clip
-          ..blendMode = _blendMode;
+          ..blendMode = _blendMode
+          ..backdropKey = _backdropKey;
+    if (kDebugMode) layer.debugCreator = debugCreator ?? this;
     context.pushLayer(layer, super.paint, offset);
   }
 

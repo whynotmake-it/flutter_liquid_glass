@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/painting/frost_dissolve.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
@@ -18,8 +19,8 @@ LiquidGlassFrostBand _hard(
 }) => LiquidGlassFrostBand.hard(
   sigma: 2,
   edge: edge,
-  fade: _fade,
-  line: _line,
+  fadeColor: _fade,
+  lineColor: _line,
   saturation: saturation,
   lighten: brightness,
   presence: presence,
@@ -29,7 +30,7 @@ LiquidGlassFrostBand _soft(AxisDirection edge, {double fadeStart = 0.25}) =>
     LiquidGlassFrostBand.soft(
       sigma: 1.5,
       edge: edge,
-      fade: _fade,
+      fadeColor: _fade,
       fadeStart: fadeStart,
     );
 
@@ -75,8 +76,8 @@ void main() {
       const band = LiquidGlassFrostBand.hard(
         sigma: 0,
         edge: AxisDirection.up,
-        fade: _fade,
-        line: _line,
+        fadeColor: _fade,
+        lineColor: _line,
         saturation: 1.25,
         lighten: 0.1,
       );
@@ -91,8 +92,8 @@ void main() {
           LiquidGlassFrostBand.hard(
             sigma: 0,
             edge: AxisDirection.up,
-            fade: _fade,
-            line: _line,
+            fadeColor: _fade,
+            lineColor: _line,
             saturation: saturation,
             lighten: 0,
             presence: 0.5,
@@ -114,8 +115,8 @@ void main() {
           LiquidGlassFrostBand.hard(
             sigma: 0,
             edge: AxisDirection.up,
-            fade: _fade,
-            line: _line,
+            fadeColor: _fade,
+            lineColor: _line,
             saturation: saturation,
             lighten: 0,
             presence: presence,
@@ -144,8 +145,8 @@ void main() {
       layer.effect = const LiquidGlassFrostBand.hard(
         sigma: 2,
         edge: AxisDirection.up,
-        fade: Color(0x80FF0000),
-        line: _line,
+        fadeColor: Color(0x80FF0000),
+        lineColor: _line,
         saturation: 1.25,
         lighten: 0.05,
       );
@@ -171,13 +172,97 @@ void main() {
   group('a soft band', () {
     test('is whole from its edge to fadeStart and gone at its far side', () {
       expect(
-        _soft(AxisDirection.up).fadeRows(_clip),
-        (whole: 120.0, gone: 180.0),
+        _soft(AxisDirection.up).dissolveRows(_clip),
+        (whole: 120.0, gone: 180.0, floor: 0.0),
       );
       expect(
-        _soft(AxisDirection.down).fadeRows(_clip),
-        (whole: 160.0, gone: 100.0),
+        _soft(AxisDirection.down).dissolveRows(_clip),
+        (whole: 160.0, gone: 100.0, floor: 0.0),
       );
+    });
+
+    test('is gone from fadeEnd on', () {
+      const band = LiquidGlassFrostBand.soft(
+        sigma: 1.5,
+        edge: AxisDirection.up,
+        fadeColor: _fade,
+        fadeStart: 0.25,
+        fadeEnd: 0.75,
+      );
+      expect(
+        band.dissolveRows(_clip),
+        (whole: 120.0, gone: 160.0, floor: 0.0),
+      );
+      const bottom = LiquidGlassFrostBand.soft(
+        sigma: 1.5,
+        edge: AxisDirection.down,
+        fadeColor: _fade,
+        fadeStart: 0,
+        fadeEnd: 0.75,
+      );
+      expect(
+        bottom.dissolveRows(_clip),
+        (whole: 180.0, gone: 120.0, floor: 0.0),
+      );
+    });
+
+    test('dissolves its fade on the ease its frost dissolves by', () async {
+      const band = LiquidGlassFrostBand.soft(
+        sigma: 1.5,
+        edge: AxisDirection.up,
+        fadeColor: Color(0xFF000000),
+        fadeStart: 0.25,
+        fadeEnd: 1,
+      );
+      const rect = Rect.fromLTWH(0, 0, 4, 200);
+      final recorder = ui.PictureRecorder();
+      band.paintOver(Canvas(recorder), rect, devicePixelRatio: 1);
+      final image = recorder.endRecording().toImageSync(4, 200);
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      final dissolve = frostDissolveOf(band, rect);
+      for (final row in [10, 50, 60, 90, 120, 150, 180, 199]) {
+        final alpha = bytes.getUint8((row * 4 + 1) * 4 + 3) / 255;
+        expect(
+          alpha,
+          moreOrLessEquals(dissolve.at(row + 0.5), epsilon: 2 / 255),
+          reason: 'row $row',
+        );
+      }
+    });
+
+    test('fades by its fade shader, in any color, as far as its fade '
+        'covers', () async {
+      const band = LiquidGlassFrostBand.soft(
+        sigma: 1.5,
+        edge: AxisDirection.down,
+        fadeColor: Color(0x80FFFFFF),
+        fadeStart: 0.3,
+        fadeEnd: 0.9,
+      );
+      const rect = Rect.fromLTWH(0, 0, 4, 200);
+      Future<List<double>> alphas(void Function(Canvas canvas) paint) async {
+        final recorder = ui.PictureRecorder();
+        paint(Canvas(recorder));
+        final image = recorder.endRecording().toImageSync(4, 200);
+        final bytes = (await image.toByteData())!;
+        image.dispose();
+        return [
+          for (var row = 0; row < 200; row += 10)
+            bytes.getUint8((row * 4 + 1) * 4 + 3) / 255,
+        ];
+      }
+
+      final over = await alphas(
+        (canvas) => band.paintOver(canvas, rect, devicePixelRatio: 1),
+      );
+      final mask = await alphas(
+        (canvas) => canvas.drawRect(
+          rect,
+          Paint()..shader = band.fadeShader(rect, const Color(0x80000000)),
+        ),
+      );
+      expect(mask, over);
     });
 
     test('has no hairline and leaves the color under it', () {
@@ -204,8 +289,77 @@ void main() {
   });
 
   group('a hard band', () {
-    test('is whole all over', () {
-      expect(_hard(AxisDirection.up).fadeRows(_clip), isNull);
+    test('fades evenly over its box, its hairline strip included', () async {
+      final band = _hard(AxisDirection.up);
+      const rect = Rect.fromLTWH(0, 0, 4, 100);
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        rect,
+        Paint()..shader = band.fadeShader(rect, const Color(0x66000000)),
+      );
+      final image = recorder.endRecording().toImageSync(4, 100);
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      for (final row in [0, 50, 99]) {
+        expect(
+          bytes.getUint8((row * 4 + 1) * 4 + 3),
+          0x66,
+          reason: 'row $row',
+        );
+      }
+    });
+
+    test('is whole all over by default', () {
+      expect(_hard(AxisDirection.up).dissolveRows(_clip), isNull);
+      expect(_hard(AxisDirection.up).fadeDissolves, isFalse);
+    });
+
+    test('dissolves its frost from frostStart down to frostFloor at its far '
+        'side, its fade whole', () async {
+      const band = LiquidGlassFrostBand.hard(
+        sigma: 2,
+        edge: AxisDirection.up,
+        fadeColor: Color(0xFF000000),
+        lineColor: Color(0x00000000),
+        saturation: 1,
+        lighten: 0,
+        frostStart: 0.5,
+        frostFloor: 0.25,
+      );
+      expect(band.dissolveRows(_clip), (
+        whole: 140.0,
+        gone: 180.0,
+        floor: 0.25,
+      ));
+      const bottom = LiquidGlassFrostBand.hard(
+        sigma: 2,
+        edge: AxisDirection.down,
+        fadeColor: Color(0xFF000000),
+        lineColor: Color(0x00000000),
+        saturation: 1,
+        lighten: 0,
+        frostStart: 0.25,
+        frostFloor: 0.25,
+      );
+      expect(
+        bottom.dissolveRows(_clip),
+        (whole: 160.0, gone: 100.0, floor: 0.25),
+      );
+      final dissolve = frostDissolveOf(band, _clip);
+      expect(dissolve.at(100), 1);
+      expect(dissolve.at(140), 1);
+      expect(dissolve.at(160), inExclusiveRange(0.25, 1));
+      expect(dissolve.at(180), 0.25);
+      expect(dissolve.at(200), 0.25);
+      const rect = Rect.fromLTWH(0, 0, 4, 200);
+      final recorder = ui.PictureRecorder();
+      band.paintOver(Canvas(recorder), rect, devicePixelRatio: 1);
+      final image = recorder.endRecording().toImageSync(4, 200);
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      for (final row in [10, 120, 190]) {
+        expect(bytes.getUint8((row * 4 + 1) * 4 + 3), 255, reason: 'row $row');
+      }
     });
 
     test('keeps a hairline one device pixel wide away from its edge', () {

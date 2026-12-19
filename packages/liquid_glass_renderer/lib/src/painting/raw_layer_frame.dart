@@ -3,7 +3,6 @@ import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_field.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
-import 'package:liquid_glass_renderer/src/painting/resolved_glass.dart';
 
 /// One frame of a live `RawGlassLayer`: what it shades with.
 @immutable
@@ -15,6 +14,7 @@ final class RawLayerFrame {
     this.defaultAppearance,
     this.shadows,
     this.lens,
+    this.blur = 0,
   });
 
   /// What the layer's glass draws with (`RawGlassLayer.settings`).
@@ -31,7 +31,10 @@ final class RawLayerFrame {
 
   /// The law a lifted lens's optics follow at its short side, which then
   /// stand in for [settings]; null for optics that are [settings].
-  final GlassLensLaw? lens;
+  final GlassOpticsLaw? lens;
+
+  /// See `LiquidGlassLayerFrame.contentBlurSigma`.
+  final double blur;
 
   @override
   bool operator ==(Object other) =>
@@ -40,7 +43,8 @@ final class RawLayerFrame {
       other.field == field &&
       other.defaultAppearance == defaultAppearance &&
       listEquals(other.shadows, shadows) &&
-      other.lens == lens;
+      other.lens == lens &&
+      other.blur == blur;
 
   @override
   int get hashCode => Object.hash(
@@ -49,6 +53,7 @@ final class RawLayerFrame {
     defaultAppearance,
     Object.hashAll(shadows ?? const []),
     lens,
+    blur,
   );
 
   @override
@@ -57,5 +62,6 @@ final class RawLayerFrame {
       '${field == null ? '' : ', field: $field'}'
       '${defaultAppearance == null ? '' : ', '
                 'defaultAppearance: $defaultAppearance'}'
-      '${shadows == null ? '' : ', shadows: $shadows'})';
+      '${shadows == null ? '' : ', shadows: $shadows'}'
+      '${blur == 0 ? '' : ', blur: $blur'})';
 }

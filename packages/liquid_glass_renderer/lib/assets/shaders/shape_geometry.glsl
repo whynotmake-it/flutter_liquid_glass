@@ -48,14 +48,15 @@ float shapeDepthBound(vec2 p) {
 }
 
 // The geometry texel at buffer pixel position p. Deeper inside than
-// readDepth the final pass only checks that the distance is past it, so
-// there the texel is some depth past it with no normal, as a deep tile of
-// an atlas is. The glass is drawn over the shape's own box, so few pixels
-// lie far outside it; a test for them would double the registers.
+// readDepth the final pass reads only how deep it lies, for a blur ramped
+// to the shape's middle, so there the texel is the depth bound with half
+// the shape's shorter side and no normal, as an interior tile of an atlas
+// is. The glass is drawn over the shape's own box, so few pixels lie far
+// outside it; a test for them would double the registers.
 vec4 shapeTexel(vec2 p, float readDepth) {
     float depth = shapeDepthBound(p);
     if (depth > readDepth) {
-        return vec4(depth, 0.0, 0.0, 0.0);
+        return vec4(depth, 0.0, 0.0, aloneHalfMinor(0));
     }
     SceneSample scene = getShapeSampleFromArray(0, p, false);
     return encodeGeometry(scene.distance, scene.opticalNormal, scene.halfMinor);

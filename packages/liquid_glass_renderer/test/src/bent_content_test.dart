@@ -2,11 +2,14 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show FragmentShader;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/rendering.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_lens.dart';
+import 'package:liquid_glass_renderer/widgets.dart';
+
+import 'shared.dart';
 
 const _key = ValueKey('page');
 const _shape = Rect.fromLTWH(40, 30, 120, 70);
@@ -77,7 +80,7 @@ class _RenderBent extends RenderBox {
       radius: _radius,
       bends: bends,
       devicePixelRatio: 1,
-      partedAs: _partedBy(aberration, aberrationDepth),
+      parting: _partedBy(aberration, aberrationDepth),
       content: (inner, offset) {
         paintedInPlace = identical(inner, context);
         for (final mark in marks) {
@@ -100,9 +103,7 @@ Future<List<int> Function(int x, int y)> _pixels(
   double aberration = 0,
   double aberrationDepth = 0,
 }) async {
-  tester.view.physicalSize = const Size(200, 140);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(200, 140));
   final bent = _Bent(
     key: ValueKey((bends, marks, color, aberration, aberrationDepth)),
     bends: bends,
@@ -117,18 +118,11 @@ Future<List<int> Function(int x, int y)> _pixels(
       child: page == null ? bent : ColoredBox(color: page, child: bent),
     ),
   );
-  final (Uint8List bytes, int width) = (await tester.runAsync(() async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(_key),
-    );
-    final image = await boundary.toImage();
-    final bytes = await image.toByteData();
-    final width = image.width;
-    image.dispose();
-    return (bytes!.buffer.asUint8List(), width);
-  }))!;
-  return (int x, int y) =>
-      bytes.sublist((y * width + x) * 4, (y * width + x) * 4 + 4);
+  final image = await boundaryImage(tester, find.byKey(_key));
+  return (int x, int y) {
+    final (:r, :g, :b, :a) = image.rgbaAt(x, y);
+    return [r, g, b, a];
+  };
 }
 
 /// The red of a black page under [marks] as the shape shows them through
@@ -175,11 +169,13 @@ List<double> _law(
   double ramp(double from) => (from + 0.5).clamp(0.0, 1.0);
   double shown(Offset at) {
     final (depth, normal) = _rim(at);
-    var source = math.max<double>(depth, 0);
-    for (final bend in bends) {
-      source = bend.shownDepth(source);
-    }
-    source = math.min(source, _shape.shortestSide / 2);
+    final source = math.min(
+      LiquidGlassContentBend.shownDepthThrough(
+        bends,
+        math.max<double>(depth, 0),
+      ),
+      _shape.shortestSide / 2,
+    );
     final read = at - normal * (source - depth);
     return (ramp(read.dx - mark.left) - ramp(read.dx - mark.right)) *
         (ramp(read.dy - mark.top) - ramp(read.dy - mark.bottom)) *
@@ -294,7 +290,7 @@ class _RenderSharp extends RenderBox {
       radius: _radius,
       bends: const [LiquidGlassContentBend(amount: 6, depth: 10)],
       devicePixelRatio: 3,
-      partedAs: parted ? _partedBy(3.7, 14) : null,
+      parting: parted ? _partedBy(3.7, 14) : null,
       content: (context, offset) => _thinLines(context.canvas, shape, offset),
     );
   }
@@ -308,9 +304,7 @@ Future<(Uint8List, int)> _sharp(
   required bool bent,
   required bool parted,
 }) async {
-  tester.view.physicalSize = const Size(1200, 420);
-  tester.view.devicePixelRatio = 3;
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(1200, 420), pixelRatio: 3);
   await tester.pumpWidget(
     RepaintBoundary(
       key: _key,
@@ -325,16 +319,8 @@ Future<(Uint8List, int)> _sharp(
       ),
     ),
   );
-  return (await tester.runAsync(() async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(_key),
-    );
-    final image = await boundary.toImage(pixelRatio: 3);
-    final bytes = await image.toByteData();
-    final width = image.width;
-    image.dispose();
-    return (bytes!.buffer.asUint8List(), width);
-  }))!;
+  final image = await boundaryImage(tester, find.byKey(_key), pixelRatio: 3);
+  return (image.bytes, image.width);
 }
 
 class _UntransformedCanvas extends TestRecordingCanvas {
@@ -362,6 +348,60 @@ void main() {
     expect(bend.shownDepth(-1), -1);
   });
 
+  test('bends fold from the one nearest the eye: each shows what the next '
+      'shows at its depth', () {
+    const deeper = LiquidGlassContentBend(amount: 4, depth: 20);
+    expect(LiquidGlassContentBend.shownDepthThrough(const [], 3), 3);
+    expect(
+      LiquidGlassContentBend.shownDepthThrough(const [bend], 5),
+      bend.shownDepth(5),
+    );
+    expect(
+      LiquidGlassContentBend.shownDepthThrough(const [bend, deeper], 5),
+      deeper.shownDepth(bend.shownDepth(5)),
+    );
+    expect(
+      LiquidGlassContentBend.shownDepthThrough(const [deeper, bend], 5),
+      bend.shownDepth(deeper.shownDepth(5)),
+    );
+  });
+
+  test('glass parts content by its lens: a lifted lens by its size and '
+      'lift, custom glass by its own, other glass not at all', () {
+    for (final lift in [0.0, 0.5, 1.0, 1.5]) {
+      final lens = liquidGlassLensOf(
+        LiquidGlassSettings.ios27Lens(lift: lift),
+        shortSide: 76,
+      );
+      final parting = lensParting(76, lift: lift.clamp(0, 1));
+      expect(lens.aberration, parting.amount);
+      expect(lens.aberrationDepth, parting.depth);
+      for (final small in [
+        LiquidGlassSettings.ios27SwitchThumb(lift: lift),
+        LiquidGlassSettings.ios27SliderThumb(lift: lift),
+      ]) {
+        expect(liquidGlassLensOf(small, shortSide: 76).aberration, 0);
+      }
+    }
+    final own = _partedBy(3, 14);
+    expect(
+      liquidGlassLensOf(
+        LiquidGlassSettings.custom(
+          colorModel: const LiquidGlassColorModel.direct(),
+          lens: own,
+        ),
+        shortSide: 76,
+      ),
+      own,
+    );
+    for (final glass in const [
+      LiquidGlassSettings.ios27Regular(),
+      LiquidGlassSettings.ios27Clear(),
+    ]) {
+      expect(liquidGlassLensOf(glass, shortSide: 76), LiquidGlassLens.none);
+    }
+  });
+
   testWidgets('the parting draws each of its passes with a shader of its own, '
       'kept from one paint to the next', (tester) async {
     final bent = LiquidGlassBentContent();
@@ -375,7 +415,7 @@ void main() {
         radius: _radius,
         bends: const [LiquidGlassContentBend(amount: 4, depth: 12)],
         devicePixelRatio: 1,
-        partedAs: _partedBy(3, 14),
+        parting: _partedBy(3, 14),
         content: (inner, offset) =>
             inner.canvas.drawRect(_shape.shift(offset), Paint()..color = _red),
       );
@@ -694,8 +734,5 @@ void main() {
 }
 
 // Custom glass that parts colors by [aberration], fading over [depth].
-LiquidGlassSettings _partedBy(double aberration, double depth) =>
-    LiquidGlassSettings.custom(
-      colorModel: const LiquidGlassColorModel.direct(),
-      lens: LiquidGlassLens(aberration: aberration, aberrationDepth: depth),
-    );
+LiquidGlassLens _partedBy(double aberration, double depth) =>
+    LiquidGlassLens(aberration: aberration, aberrationDepth: depth);

@@ -55,7 +55,7 @@ tests compare moved output with an independently laid-out static destination.
 `expanding_blend_frame_test.dart` keeps the collapsed bottom-bar scene across
 eight resize updates, growing and shrinking, and checks the stationary right
 button in real and fake modes with uniform and per-shape materials, plus a
-static reference golden. `example/test/scroll_frame_tracking_test.dart` checks
+static reference golden. `test/src/scroll_frame_tracking_test.dart` checks
 that real and fake glass track every submitted scroll frame.
 
 ### What `flutter_tester` cannot run
@@ -88,7 +88,6 @@ flutter drive --enable-impeller -d macos \
   --target=integration_test/independent_opacity_paint_order_test.dart
 ```
 
-For device benchmarks, follow [README.md](README.md). The example also
-supports `LIQUID_GLASS_EXAMPLE_PERFORMANCE_PROBE=true`; separate startup from
+For device benchmarks, follow [README.md](README.md). Separate startup from
 steady scroll windows and do not infer comparative performance from video
 alone.

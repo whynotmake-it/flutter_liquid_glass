@@ -31,10 +31,10 @@ class LiquidGlassBlendGroup extends StatefulWidget {
     super.key,
   });
 
-  /// The amount of blending between shapes in this group.
-  ///
-  /// Roughly corresponds to distance of logical pixels at which shapes start to
-  /// blend.
+  /// How far apart, in logical pixels, two shapes of the group start to
+  /// blend, as the spacing of a UIKit glass container does: edges facing
+  /// each other closer than [blend] bulge toward each other, and closer than
+  /// half of it they join; edges that run side by side stay straight.
   final double blend;
 
   /// The child widget containing liquid glass shapes.

@@ -1,12 +1,17 @@
+import 'dart:ui' as ui;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 
+import 'shared.dart';
+
 void main() {
-  group('glass reading its backdrop directly', () {
+  group('glass', () {
     Widget glass() => const RawGlassLayer(
       child: RawGlass(
         shape: LiquidOval(),
@@ -14,11 +19,8 @@ void main() {
       ),
     );
 
-    BackdropKey? keyOf(WidgetTester tester) => tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .last
-        .debugBackdropFilterLayer!
-        .backdropKey;
+    BackdropKey? keyOf(WidgetTester tester) =>
+        glassLayerOf(tester).debugBackdropFilterLayer!.backdropKey;
 
     testWidgets('shares the backdrop of the nearest BackdropGroup', (
       tester,
@@ -45,9 +47,91 @@ void main() {
     testWidgets('reads a backdrop of its own outside a BackdropGroup', (
       tester,
     ) async {
-      await tester.pumpWidget(CupertinoApp(home: glass()));
+      await tester.pumpWidget(
+        CupertinoApp(home: Column(children: [glass(), glass()])),
+      );
       await tester.pumpAndSettle();
-      expect(keyOf(tester), isNull);
+      final keys = tester.allRenderObjects
+          .whereType<RenderLiquidGlassLayer>()
+          .map((glass) => glass.debugBackdropFilterLayer!.backdropKey)
+          .toList();
+      expect(keys, everyElement(isNotNull));
+      expect(keys.first, isNot(same(keys.last)));
+    });
+  });
+
+  group('a LiquidGlassBackdropFilter', () {
+    final effect = LiquidGlassFilterEffect.image(
+      ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+      reach: 12,
+    );
+
+    Future<List<BackdropKey?>> keysOf(
+      WidgetTester tester,
+      Widget Function() filter, {
+      BackdropKey? group,
+    }) async {
+      final filters = Column(
+        children: [
+          SizedBox.square(dimension: 80, child: filter()),
+          SizedBox.square(dimension: 80, child: filter()),
+        ],
+      );
+      await tester.pumpWidget(
+        CupertinoApp(
+          home: group == null
+              ? filters
+              : BackdropGroup(backdropKey: group, child: filters),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return [
+        for (final layer
+            in tester.layers.whereType<LiquidGlassBackdropFilterLayer>())
+          layer.backdropKey,
+      ];
+    }
+
+    testWidgets('made with grouped shares the backdrop of the nearest '
+        'BackdropGroup', (tester) async {
+      final group = BackdropKey();
+      final keys = await keysOf(
+        tester,
+        () => LiquidGlassBackdropFilter.grouped(
+          effect: effect,
+          child: const SizedBox.expand(),
+        ),
+        group: group,
+      );
+      expect(keys, [same(group), same(group)]);
+    });
+
+    testWidgets('given a backdropGroupKey shares that backdrop', (
+      tester,
+    ) async {
+      final key = BackdropKey();
+      final keys = await keysOf(
+        tester,
+        () => LiquidGlassBackdropFilter(
+          effect: effect,
+          backdropGroupKey: key,
+          child: const SizedBox.expand(),
+        ),
+      );
+      expect(keys, [same(key), same(key)]);
+    });
+
+    testWidgets('reads a backdrop of its own otherwise, under a '
+        'BackdropGroup too', (tester) async {
+      final keys = await keysOf(
+        tester,
+        () => LiquidGlassBackdropFilter(
+          effect: effect,
+          child: const SizedBox.expand(),
+        ),
+        group: BackdropKey(),
+      );
+      expect(keys, [isNull, isNull]);
     });
   });
 }

@@ -1,11 +1,8 @@
-import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
-import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
-import 'package:liquid_glass_renderer/src/painting/ios27_measures.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/final_shader_variant.dart';
 import 'package:liquid_glass_renderer/src/rendering/geometry_tiling.dart';
@@ -45,10 +42,16 @@ final class WornAppearance {
 
   /// Untinted glass of the direct model that lights no rim, at full
   /// visibility.
-  static const unlit = WornAppearance(
-    tint: Color(0x00000000),
+  static final unlit = WornAppearance(
+    tint: const Color(0x00000000),
     visibility: 1,
-    colorModel: WornColorModel.direct(brightness: Brightness.light),
+    colorModel: const GlassColorModel.direct(
+      brightness: Brightness.light,
+      glintStrength: 0,
+      contourStrength: 0,
+      contourDirectionality: 0,
+      bevelShadowStrength: 0,
+    ).wornAt(double.infinity),
   );
 
   @override
@@ -190,23 +193,21 @@ final class MixedAppearances extends ShapeAppearances {
   FinalShaderKind get kind => FinalShaderKind.material;
 }
 
-/// The iOS 27 recipes of [appearances], then of [fallback] where a slot is
-/// left, in shader slot order.
+/// The looks [appearances] wear, then [fallback]'s where a slot is left, in
+/// shader slot order.
 ///
 /// Where the appearances wear more than the slots
 /// ([overflowsColorModelSlots]), each kind of glass (a look but for its
 /// size) takes a slot first, in their order, and sizes fill the slots left:
 /// the looks without a slot draw with the slot nearest them
-/// (colorModelCode).
+/// (colorModelCode, [GlassLook.distance]).
 @internal
-List<RecipeLook> colorModelSlots(
+List<WornLook> colorModelSlots(
   List<WornAppearance> appearances,
   WornAppearance fallback,
 ) {
   final recipes = _distinctRecipes(appearances);
-  final slots = recipes.length <= colorModelSlotCount
-      ? recipes
-      : <RecipeLook>[];
+  final slots = recipes.length <= colorModelSlotCount ? recipes : <WornLook>[];
   if (recipes.length > colorModelSlotCount) {
     for (final look in recipes) {
       if (slots.length < colorModelSlotCount &&
@@ -227,40 +228,29 @@ List<RecipeLook> colorModelSlots(
   return List.unmodifiable(slots);
 }
 
-/// Whether [appearances] wear more iOS 27 recipes than the final shader has
-/// slots for ([colorModelSlots]).
+/// Whether [appearances] wear more looks than the final shader has slots for
+/// ([colorModelSlots]).
 @internal
 bool overflowsColorModelSlots(List<WornAppearance> appearances) =>
     _distinctRecipes(appearances).length > colorModelSlotCount;
 
-List<RecipeLook> _distinctRecipes(List<WornAppearance> appearances) => [
+List<WornLook> _distinctRecipes(List<WornAppearance> appearances) => [
   ...{
     for (final appearance in appearances)
       if (appearance.colorModel case WornRecipe(:final look)) look,
   },
 ];
 
-bool _sameKind(RecipeLook a, RecipeLook b) =>
-    a.variant == b.variant &&
-    a.brightness == b.brightness &&
-    a.greyTint == b.greyTint &&
-    a.highContrast == b.highContrast &&
-    a.lift == b.lift;
+bool _sameKind(WornLook a, WornLook b) =>
+    a.look == b.look && a.greyTint == b.greyTint;
 
 // The slot of [slots] that [look] draws with: its own, or the one whose
-// recipe lies nearest it, compared from what shows most: brightness,
-// regular or clear, the lens's lift, contrast and a grey tint, then size.
-int _slotOf(RecipeLook look, List<RecipeLook> slots) {
+// look lies nearest it, compared from what shows most
+// ([GlassLook.distance]).
+int _slotOf(WornLook look, List<WornLook> slots) {
   final own = slots.indexOf(look);
   if (own >= 0 || slots.isEmpty) return own < 0 ? 0 : own;
-  List<num> distance(RecipeLook slot) => [
-    if (slot.brightness == look.brightness) 0 else 1,
-    if (slot.variant == look.variant) 0 else 1,
-    if (slot.lift == look.lift) 0 else 1,
-    (slot.highContrast == look.highContrast ? 0 : 1) +
-        (slot.greyTint == look.greyTint ? 0 : 1),
-    (slot.shortSide - look.shortSide).abs(),
-  ];
+  List<num> distance(WornLook slot) => look.look.distance(look, slot);
   bool nearer(List<num> a, List<num> b) {
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return a[i] < b[i];
@@ -280,10 +270,10 @@ int _slotOf(RecipeLook look, List<RecipeLook> slots) {
   return nearest;
 }
 
-/// The recipes glass of [appearances] draws, or [fallback]'s where there
-/// are none.
+/// The looks glass of [appearances] wears, or [fallback]'s where there are
+/// none.
 @internal
-List<RecipeLook> drawnRecipes(
+List<WornLook> drawnRecipes(
   List<WornAppearance> appearances,
   WornAppearance fallback,
 ) => [
@@ -294,14 +284,14 @@ List<RecipeLook> drawnRecipes(
 /// The shader's model code for [model]: 0 direct, else its slot, from 1: a
 /// recipe without a slot of its own takes the slot nearest it.
 @internal
-double colorModelCode(WornColorModel model, List<RecipeLook> slots) =>
+double colorModelCode(WornColorModel model, List<WornLook> slots) =>
     switch (model) {
       WornDirect() => 0,
       WornRecipe(:final look) => (_slotOf(look, slots) + 1).toDouble(),
     };
 
-/// The color models [shaded] needs: the direct model alone, one iOS 27
-/// recipe in the first slot, or any.
+/// The color models [shaded] needs: the direct model alone, one look in the
+/// first slot, or any.
 @internal
 FinalShaderModels colorModelFamily(List<WornAppearance> shaded) {
   final first = shaded.first.colorModel;
@@ -315,7 +305,7 @@ FinalShaderModels colorModelFamily(List<WornAppearance> shaded) {
   if (!shaded.every(sameAsFirst)) return FinalShaderModels.all;
   return switch (first) {
     WornDirect() => FinalShaderModels.direct,
-    WornRecipe() => FinalShaderModels.ios27,
+    WornRecipe() => FinalShaderModels.recipe,
   };
 }
 
@@ -325,7 +315,7 @@ FinalShaderModels colorModelFamily(List<WornAppearance> shaded) {
 @internal
 ShapeLooks shapeLooks(
   List<WornAppearance> appearances, {
-  required List<RecipeLook> colorModels,
+  required List<WornLook> colorModels,
   required bool tintOnly,
 }) {
   return ShapeLooks([
@@ -352,22 +342,8 @@ ShapeLooks shapeLooks(
   ], tintOnly: tintOnly);
 }
 
-/// What an iOS 27 recipe takes that a shape's look decides: the variant,
-/// the scheme, the shape's shorter side in points, whether its tint is a
-/// grey, which takes a tint law of its own, the Increase Contrast setting,
-/// and whether the glass is a lifted lens.
-@internal
-typedef RecipeLook = ({
-  GlassVariant variant,
-  Brightness brightness,
-  double shortSide,
-  bool greyTint,
-  bool highContrast,
-  GlassLift lift,
-});
-
-/// The rim the direct model lights ([GlassColorModel.direct]); none
-/// for an iOS 27 recipe, whose rim is its own.
+/// The rim the direct model lights ([GlassColorModel.direct]); none for a
+/// look, whose recipe draws its rim.
 @internal
 @immutable
 final class DirectRim {
@@ -443,22 +419,23 @@ sealed class WornColorModel {
 
   /// The direct model of these numbers.
   const factory WornColorModel.direct({
-    required Brightness brightness,
+    GlassLook? blursAs,
     double saturation,
     double transmissionGamma,
     double vibrancy,
     DirectRim rim,
   }) = WornDirect;
 
-  /// The iOS 27 recipe of [look] (`GlassRecipe.of`).
-  const factory WornColorModel.recipe(RecipeLook look) = WornRecipe;
+  /// The recipe of [look] ([GlassLook.recipeAt]).
+  const factory WornColorModel.recipe(WornLook look) = WornRecipe;
 
   /// How the glass carries what it shows through.
   DirectTransfer get transfer;
 
-  /// The variant and scheme of iOS 27 glass whose blur and fill the glass
-  /// takes: the recipe's, or regular glass of the direct model's scheme.
-  ({GlassVariant variant, Brightness brightness}) get blurredAs;
+  /// The look whose blur and fill the glass takes
+  /// ([GlassColorModel.blursAs]), or null for direct glass not given its
+  /// platform's.
+  GlassLook? get blursAs;
 }
 
 /// The direct model as glass wears it.
@@ -466,7 +443,7 @@ sealed class WornColorModel {
 final class WornDirect extends WornColorModel {
   /// The direct model of these numbers.
   const WornDirect({
-    required this.brightness,
+    this.blursAs,
     this.saturation = 1,
     this.transmissionGamma = 1,
     this.vibrancy = 0,
@@ -482,8 +459,8 @@ final class WornDirect extends WornColorModel {
   /// Backdrop-aware chroma lift.
   final double vibrancy;
 
-  /// The scheme whose regular glass blurs and fills it.
-  final Brightness brightness;
+  @override
+  final GlassLook? blursAs;
 
   /// The rim the model lights.
   final DirectRim rim;
@@ -496,10 +473,6 @@ final class WornDirect extends WornColorModel {
   );
 
   @override
-  ({GlassVariant variant, Brightness brightness}) get blurredAs =>
-      (variant: GlassVariant.regular, brightness: brightness);
-
-  @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is WornDirect &&
@@ -507,26 +480,26 @@ final class WornDirect extends WornColorModel {
           other.transmissionGamma == transmissionGamma &&
           other.vibrancy == vibrancy &&
           other.rim == rim &&
-          other.brightness == brightness;
+          other.blursAs == blursAs;
 
   @override
   int get hashCode =>
-      Object.hash(saturation, transmissionGamma, vibrancy, rim, brightness);
+      Object.hash(saturation, transmissionGamma, vibrancy, rim, blursAs);
 
   @override
   String toString() =>
-      'WornDirect($saturation, $transmissionGamma, $vibrancy, $brightness)';
+      'WornDirect($saturation, $transmissionGamma, $vibrancy, $blursAs)';
 }
 
-/// An iOS 27 recipe as glass wears it: its face does the colour, so it
+/// A look as glass wears it: its recipe's face does the colour, so it
 /// carries what the glass shows through as it is.
 @internal
 final class WornRecipe extends WornColorModel {
   /// The recipe of [look].
   const WornRecipe(this.look);
 
-  /// What the recipe takes.
-  final RecipeLook look;
+  /// The look, at the side the glass wears it.
+  final WornLook look;
 
   /// The transfer that leaves what the glass shows as it is.
   static const DirectTransfer identity = (
@@ -539,8 +512,7 @@ final class WornRecipe extends WornColorModel {
   DirectTransfer get transfer => identity;
 
   @override
-  ({GlassVariant variant, Brightness brightness}) get blurredAs =>
-      (variant: look.variant, brightness: look.brightness);
+  GlassLook get blursAs => look.look.blursAs;
 
   @override
   bool operator ==(Object other) =>
@@ -557,70 +529,26 @@ final class WornRecipe extends WornColorModel {
 @internal
 extension WearColorModel on GlassColorModel {
   /// The model as glass whose shorter side is [shortSide] points and whose
-  /// tint is [tint] wears it.
-  ///
-  /// iOS 27 glass up to a control's side ([ios27SizeRamp]) wears one
-  /// recipe and glass from a panel's another, so shapes that share a layer
-  /// mostly share one; between the two each size wears its own. From a
-  /// panel's side on only the rim highlight's spread still widens, by at
-  /// most 3.3 degrees up to [recipeSizes]' steady side, so such glass wears
-  /// that one's: panels of one layer keep one recipe slot and the shader of one
-  /// look. A grey tint takes another law than a colour. A lifted lens wears
-  /// one recipe at every size.
+  /// tint is [tint] wears it: a look at its worn side
+  /// ([GlassLook.wornSide]), where a grey tint may take a law of its own.
   WornColorModel wornAt(double shortSide, {Color? tint}) {
-    final grey =
-        tint != null &&
-        tint.a > 0 &&
-        (tint.r - tint.g).abs() < 1 / 510 &&
-        (tint.g - tint.b).abs() < 1 / 510;
-    final side = shortSide >= ios27SizeRamp.panel
-        ? recipeSizes.steady
-        : math.max(shortSide, recipeSizes.control);
     switch (this) {
       case final GlassDirectColorModel direct:
         return _wearDirect(direct);
-      case GlassIos27ClearColorModel(
-        :final brightness,
-        :final highContrast,
-      ):
-        return _wear((
-          variant: GlassVariant.clear,
-          brightness: brightness,
-          shortSide: side,
+      case final GlassLook look:
+        final grey =
+            tint != null &&
+            tint.a > 0 &&
+            (tint.r - tint.g).abs() < 1 / 510 &&
+            (tint.g - tint.b).abs() < 1 / 510;
+        final worn = (
+          look: look,
+          side: look.wornSide(shortSide),
           greyTint: grey,
-          highContrast: highContrast,
-          lift: GlassLift.resting,
-        ));
-      case GlassIos27RegularColorModel(
-        :final brightness,
-        :final highContrast,
-      ):
-        return _wear((
-          variant: GlassVariant.regular,
-          brightness: brightness,
-          shortSide: side,
-          greyTint: grey,
-          highContrast: highContrast,
-          lift: GlassLift.resting,
-        ));
-      case GlassIos27LensColorModel(:final brightness, :final small):
-        return _wear((
-          variant: GlassVariant.regular,
-          brightness: brightness,
-          shortSide: recipeSizes.control,
-          greyTint: grey,
-          highContrast: false,
-          lift: small ? GlassLift.smallLens : GlassLift.lens,
-        ));
+        );
+        if (_worn.length >= 64) _worn.clear();
+        return _worn[worn] ??= WornColorModel.recipe(worn);
     }
-  }
-
-  static WornColorModel _wear(RecipeLook look) {
-    final side = look.shortSide;
-    if (side > recipeSizes.control && side < recipeSizes.steady) {
-      return WornColorModel.recipe(look);
-    }
-    return _worn[look] ??= WornColorModel.recipe(look);
   }
 
   static WornColorModel _wearDirect(GlassDirectColorModel direct) =>
@@ -628,7 +556,7 @@ extension WearColorModel on GlassColorModel {
         saturation: direct.saturation,
         transmissionGamma: direct.transmissionGamma,
         vibrancy: direct.vibrancy,
-        brightness: direct.brightness,
+        blursAs: direct.blursAs,
         rim: DirectRim(
           glintStrength: direct.glintStrength,
           contourStrength: direct.contourStrength,
@@ -637,5 +565,5 @@ extension WearColorModel on GlassColorModel {
         ),
       );
 
-  static final _worn = <RecipeLook, WornColorModel>{};
+  static final _worn = <WornLook, WornColorModel>{};
 }

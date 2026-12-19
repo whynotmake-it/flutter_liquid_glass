@@ -9,6 +9,7 @@ abstract final class GlassShaderPrograms {
   static final Map<String, ui.FragmentProgram> _programs = {};
   static final Set<String> _failed = {};
   static final Map<String, Future<void>> _pending = {};
+  static final Map<String, ui.FragmentShader> _shared = {};
 
   /// Loads the program of [assetKey], once however often it is asked.
   ///
@@ -40,4 +41,21 @@ abstract final class GlassShaderPrograms {
 
   /// The program of [assetKey], once it has loaded.
   static ui.FragmentProgram? cached(String assetKey) => _programs[assetKey];
+
+  /// The program of [assetKey], once it has loaded; until then null, and it
+  /// starts loading it ([precacheShader]).
+  static ui.FragmentProgram? load(String assetKey) {
+    final program = _programs[assetKey];
+    if (program == null) unawaited(precacheShader(assetKey));
+    return program;
+  }
+
+  /// The one shader of the program of [assetKey], shared by every draw that
+  /// sets each uniform it reads, once the program has loaded ([load]).
+  static ui.FragmentShader? sharedShader(String assetKey) {
+    if (_shared[assetKey] case final shader?) return shader;
+    final program = load(assetKey);
+    if (program == null) return null;
+    return _shared[assetKey] = program.fragmentShader();
+  }
 }

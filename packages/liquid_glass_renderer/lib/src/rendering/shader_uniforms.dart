@@ -8,6 +8,10 @@ import 'package:vector_math/vector_math_64.dart' show Matrix4;
 int uniformAt(ui.FragmentShader shader, String name) =>
     shader.getUniformFloat(name).shaderIndex;
 
+/// Writes [floats] into the uniform [name] of [shader].
+void putUniform(ui.FragmentShader shader, String name, List<double> floats) =>
+    putFloats(shader, uniformAt(shader, name), floats);
+
 /// Writes [floats] into [shader] from float [at] on, and returns the float
 /// after them.
 int putFloats(ui.FragmentShader shader, int at, List<double> floats) {

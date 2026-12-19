@@ -65,9 +65,6 @@ Widget _shape(LiquidShape shape, Size size) => SizedBox.fromSize(
   child: RawGlass(shape: shape, child: const SizedBox.expand()),
 );
 
-RenderLiquidGlassLayer _layer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet().single;
-
 void main() {
   // The geometry of glass is one function of its shapes and a pixel
   // (gpu/sdf.glsl). Glass of one shape has the shader work it out at each
@@ -122,15 +119,12 @@ void main() {
       testWidgets('$name alone draws as it does from an atlas at $dpr', (
         tester,
       ) async {
-        tester.view
-          ..physicalSize = _view * dpr
-          ..devicePixelRatio = dpr;
-        addTearDown(tester.view.reset);
+        useView(tester, _view * dpr, pixelRatio: dpr);
 
         await tester.pumpWidget(_scene(glass, beside: false));
         await tester.pump();
-        expect(_layer(tester).debugGeometry, isA<ComputedGeometry>());
-        expect(_layer(tester).gpuGeometryRenderer.debugRenderCount, 0);
+        expect(glassLayerOf(tester).debugGeometry, isA<ComputedGeometry>());
+        expect(glassLayerOf(tester).gpuGeometryRenderer.debugRenderCount, 0);
         final computed = await boundaryPixels(
           tester,
           find.byKey(_key),
@@ -140,7 +134,7 @@ void main() {
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(_scene(glass, beside: true));
         await tester.pump();
-        expect(_layer(tester).debugGeometry, isA<AtlasGeometry>());
+        expect(glassLayerOf(tester).debugGeometry, isA<AtlasGeometry>());
         final atlas = await boundaryPixels(
           tester,
           find.byKey(_key),

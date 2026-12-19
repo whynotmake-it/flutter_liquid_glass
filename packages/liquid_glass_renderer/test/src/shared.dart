@@ -8,6 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
+import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
 
 const expectFlutterGpuFallback = bool.fromEnvironment(
@@ -48,9 +53,39 @@ Future<void> expectMacOSGolden(Object? actual, String path) async {
   await expectLater(actual, matchesGoldenFile(path));
 }
 
+/// An image's pixels, row by row, four bytes each: red, green, blue, alpha.
+final class RgbaImage {
+  RgbaImage(this.bytes, {required this.width, required this.height});
+
+  final Uint8List bytes;
+  final int width;
+  final int height;
+
+  /// The channels, 0 to 255, of the pixel in column [x] of row [y].
+  ({int r, int g, int b, int a}) rgbaAt(int x, int y) {
+    final at = (y * width + x) * 4;
+    return (
+      r: bytes[at],
+      g: bytes[at + 1],
+      b: bytes[at + 2],
+      a: bytes[at + 3],
+    );
+  }
+}
+
+/// The pixels of [image], which stays the caller's to dispose.
+Future<RgbaImage> rgbaImageOf(WidgetTester tester, ui.Image image) async {
+  final data = (await tester.runAsync(image.toByteData))!;
+  return RgbaImage(
+    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    width: image.width,
+    height: image.height,
+  );
+}
+
 /// The pixels of the repaint boundary [boundary] finds, drawn at
 /// [pixelRatio].
-Future<Uint8List> boundaryPixels(
+Future<RgbaImage> boundaryImage(
   WidgetTester tester,
   Finder boundary, {
   double pixelRatio = 1,
@@ -59,10 +94,134 @@ Future<Uint8List> boundaryPixels(
   final image = (await tester.runAsync(
     () => render.toImage(pixelRatio: pixelRatio),
   ))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
+  final pixels = await rgbaImageOf(tester, image);
   image.dispose();
-  return bytes.buffer.asUint8List();
+  return pixels;
 }
+
+/// Pumps [scene] and one frame more, then reads the pixels of the whole view
+/// at its device pixel ratio.
+Future<RgbaImage> pumpViewImage(WidgetTester tester, Widget scene) async {
+  await tester.pumpWidget(scene);
+  await tester.pump();
+  final view = tester.view;
+  final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+  final image = (await tester.runAsync(
+    () => layer.toImage(
+      Offset.zero & view.physicalSize / view.devicePixelRatio,
+      pixelRatio: view.devicePixelRatio,
+    ),
+  ))!;
+  final pixels = await rgbaImageOf(tester, image);
+  image.dispose();
+  return pixels;
+}
+
+/// The bytes of [boundaryImage].
+/// A view of [physicalSize] device pixels at [devicePixelRatio] that keeps
+/// the image of every scene it is given.
+final class CapturingView extends TestFlutterView {
+  /// Creates the view over the tester's.
+  CapturingView(
+    WidgetTester tester, {
+    required Size physicalSize,
+    required double devicePixelRatio,
+  }) : super(
+         view: tester.view,
+         platformDispatcher: tester.platformDispatcher,
+         display: tester.view.display,
+       ) {
+    this.physicalSize = physicalSize;
+    this.devicePixelRatio = devicePixelRatio;
+  }
+
+  /// The image of the last scene.
+  ui.Image? last;
+
+  @override
+  void render(ui.Scene scene, {Size? size}) {
+    last?.dispose();
+    last = scene.toImageSync(
+      physicalSize.width.toInt(),
+      physicalSize.height.toInt(),
+    );
+  }
+
+  /// The RGBA bytes of [last].
+  Future<Uint8List> bytes(WidgetTester tester) async {
+    final data = (await tester.runAsync(last!.toByteData))!;
+    return data.buffer.asUint8List();
+  }
+}
+
+Future<Uint8List> boundaryPixels(
+  WidgetTester tester,
+  Finder boundary, {
+  double pixelRatio = 1,
+}) async =>
+    (await boundaryImage(tester, boundary, pixelRatio: pixelRatio)).bytes;
+
+/// Sizes the test's view to [physicalSize] at [pixelRatio] until the test
+/// ends.
+void useView(WidgetTester tester, Size physicalSize, {double pixelRatio = 1}) {
+  tester.view
+    ..physicalSize = physicalSize
+    ..devicePixelRatio = pixelRatio;
+  addTearDown(tester.view.reset);
+}
+
+/// The one glass layer of the scene; fails where there is none or several.
+RenderLiquidGlassLayer glassLayerOf(WidgetTester tester) {
+  final layers = tester.allRenderObjects
+      .whereType<RenderLiquidGlassLayer>()
+      .toSet();
+  expect(layers, hasLength(1), reason: 'the scene holds one glass layer');
+  return layers.single;
+}
+
+/// The [GlassFrames] of every view.
+List<GlassFrames> glassFrames() =>
+    GlassFrames.debugAllUnder(RendererBinding.instance.rootPipelineOwner);
+
+/// One 120 x 60 regular glass, a superellipse of radius 20.
+const regularGlass = RawGlassLayer(
+  settings: GlassOptics.ios27Regular(),
+  child: SizedBox(
+    width: 120,
+    height: 60,
+    child: RawGlass(
+      shape: LiquidRoundedSuperellipse(radius: 20),
+      child: SizedBox.expand(),
+    ),
+  ),
+);
+
+/// A regular glass button of 80 x 40 at [left], [top] of a [Stack], a
+/// superellipse of radius 20.
+Widget glassButton(double left, double top) => Positioned(
+  left: left,
+  top: top,
+  width: 80,
+  height: 40,
+  child: const RawGlassLayer(
+    settings: GlassOptics.ios27Regular(),
+    child: RawGlass(
+      shape: LiquidRoundedSuperellipse(radius: 20),
+      child: SizedBox.expand(),
+    ),
+  ),
+);
+
+/// [rgba], channels 0 to 255, through the 5 x 4 [matrix] of
+/// `ColorFilter.matrix`, whose fifth column adds 0 to 255; unclamped.
+List<double> throughColorMatrix(List<double> matrix, List<num> rgba) => [
+  for (var row = 0; row < 4; row++)
+    matrix[row * 5] * rgba[0] +
+        matrix[row * 5 + 1] * rgba[1] +
+        matrix[row * 5 + 2] * rgba[2] +
+        matrix[row * 5 + 3] * rgba[3] +
+        matrix[row * 5 + 4],
+];
 
 /// The largest channel difference between two frames.
 int largestDifference(List<int> a, List<int> b) {
@@ -134,3 +293,22 @@ Widget buildWithGridPaper(Widget child) {
     ),
   );
 }
+
+/// The page the underlay tests put glass over: a mirrored gradient that
+/// [shift] moves, under a line of white text.
+Widget underlayPage({double shift = 0}) => DecoratedBox(
+  decoration: BoxDecoration(
+    gradient: LinearGradient(
+      colors: const [Color(0xFF1E3A8A), Color(0xFFF59E0B), Color(0xFF10B981)],
+      begin: Alignment(-1 + shift, -1),
+      end: Alignment.bottomRight,
+      tileMode: TileMode.mirror,
+    ),
+  ),
+  child: const Center(
+    child: Text(
+      'Page under the glass',
+      style: TextStyle(color: Color(0xFFFFFFFF), fontSize: 22),
+    ),
+  ),
+);

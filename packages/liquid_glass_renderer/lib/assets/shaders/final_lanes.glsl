@@ -40,7 +40,7 @@ uniform highp vec4 uMapping[3];
 #define uFilterToMatteOffset uMapping[2].xy
 #define uBackdropOrigin uMapping[2].zw
 
-uniform vec4 uRecipes[30];
+uniform vec4 uRecipes[COLOR_MODEL_SLOTS * 10];
 #define recipeFace(slot) uRecipes[(slot) * 10].xyz
 #define recipeFaceRollOff(slot) uRecipes[(slot) * 10].w
 #define recipeFaceFill(slot) uRecipes[(slot) * 10 + 1]
@@ -66,35 +66,28 @@ uniform vec4 uRecipes[30];
 #define recipeRingInverseRadius(slot) uRecipes[(slot) * 10 + 8].w
 #define recipeSpecularInset(slot) uRecipes[(slot) * 10 + 9].x
 
-uniform highp vec4 uEffects[5];
+uniform highp vec4 uEffects[3];
 #define uSolidBackdrop uEffects[0]
-#define uGlowSpot uEffects[1]
-#define uGlowBox uEffects[2]
-#define uBackdropPull uEffects[3]
-#define uBackdropAberration uEffects[4].xy
-#define uGlowWash uEffects[4].z
-#define uBackdropReduced uEffects[4].w
+#define uBackdropPull uEffects[1]
+#define uBackdropAberration uEffects[2].xy
+#define uBackdropReduced uEffects[2].z
+#define uGlowCount uEffects[2].w
 
-uniform highp vec4 uCopy[6];
-#define uLevelTexels uCopy[0].x
-#define uLevelGrid uCopy[0].yz
-#define uLevelCopyAt vec2(uCopy[0].w, uCopy[1].x)
-#define uLevelRow uCopy[1].y
-#define uLevelBlurAt uCopy[1].z
-#define uLevelWidth uCopy[1].w
-#define uLevelShare uCopy[2].x
-#define uLevelFinest uCopy[2].y
-#define uLevelCoarsest uCopy[2].z
-#define uBlurSigmas vec4(uCopy[2].w, uCopy[3].x, uCopy[3].y, uCopy[3].z)
-#define uBlurDepths vec3(uCopy[3].w, uCopy[4].x, uCopy[4].y)
-#define uFillInverseStride uCopy[4].z
-#define uFillMix vec3(uCopy[4].w, uCopy[5].x, uCopy[5].y)
-#define uFillOffset uCopy[5].zw
+#if GLOW_SLOTS > 0
+uniform highp vec4 uGlows[GLOW_SLOTS * 3];
+#define glowSpot(slot) uGlows[(slot) * 3]
+#define glowFence(slot) uGlows[(slot) * 3 + 1]
+#define glowWash(slot) uGlows[(slot) * 3 + 2].x
+#define glowVisibility(slot) uGlows[(slot) * 3 + 2].y
+#define glowCorners(slot) uGlows[(slot) * 3 + 2].zw
+#endif
+
+#include "copy_lanes.glsl"
 
 #if FROST_BAND
-uniform highp vec4 uBand[5];
+uniform highp vec4 uBand[9];
 #define uBandRect uBand[0]
-#define uBandFrost uBand[1].x
+#define uBandSigma uBand[1].x
 #define uBandFadeWhole uBand[1].y
 #define uBandFadeGone uBand[1].z
 #define uBandLighten uBand[1].w
@@ -104,6 +97,12 @@ uniform highp vec4 uBand[5];
 #define uBandPresence uBand[3].w
 #define uBandSaturation uBand[4].x
 #define uBandHairlineColor uBand[4].yzw
+#define uBandFrostFloor uBand[5].x
+#define uBandFadeFloor uBand[5].y
+#define uBandTaper vec4(uBand[5].z, uBand[5].w, uBand[6].x, uBand[6].y)
+#define uBandFadesOut uBand[6].z
+#define uBandFill vec4(uBand[6].w, uBand[7].x, uBand[7].y, uBand[7].z)
+#define uBandFillAt vec3(uBand[7].w, uBand[8].x, uBand[8].y)
 #endif
 
 #if !COMPUTED_SHAPE

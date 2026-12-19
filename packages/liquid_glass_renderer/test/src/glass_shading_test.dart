@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
@@ -71,8 +72,10 @@ Future<Uint8List> _through(WidgetTester tester, ui.ImageFilter filter) async {
 }
 
 GlassFace _face(Color tint) {
-  const appearance = GlassAppearance.ios27Regular(
-    brightness: Brightness.light,
+  const appearance = GlassAppearance(
+    colorModel: Ios27RegularLook(
+      brightness: Brightness.light,
+    ),
   );
   return GlassFace.of(
     settings: const GlassOptics.ios27Regular(),
@@ -105,23 +108,17 @@ void main() {
 
   testWidgets('a filter draws the draw it was made with, whatever the shader '
       'is given after', (tester) async {
-    tester.view.physicalSize = _view;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, _view);
     await tester.pumpWidget(_scene());
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 500)),
     );
     await tester.pump();
-    final layer = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .single;
+    final layer = glassLayerOf(tester);
     final live = layer.debugBackdropDraw;
     GlassDraw tinted(Color tint) => GlassDraw(
       variant: live.variant,
       face: _face(tint),
-      glow: live.glow,
       geometry: live.geometry,
       mapping: const MatteMapping((1, 0, 0, 1, 0, 0), Rect.largest),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
@@ -15,10 +16,7 @@ const _glass = Rect.fromLTWH(21, 30, 360, 62);
 
 // The middle of the glass's top edge, from its first lit pixel down.
 Future<List<int>> _topEdge(WidgetTester tester) async {
-  tester.view
-    ..physicalSize = _view * _dpr
-    ..devicePixelRatio = _dpr;
-  addTearDown(tester.view.reset);
+  useView(tester, _view * _dpr, pixelRatio: _dpr);
   await tester.pumpWidget(
     Directionality(
       textDirection: TextDirection.ltr,
@@ -33,8 +31,10 @@ Future<List<int>> _topEdge(WidgetTester tester) async {
                 settings: const GlassOptics.ios27Regular(),
                 child: RawGlass(
                   shape: LiquidRoundedSuperellipse(radius: _glass.height / 2),
-                  appearance: const GlassAppearance.ios27Regular(
-                    brightness: Brightness.dark,
+                  appearance: const GlassAppearance(
+                    colorModel: Ios27RegularLook(
+                      brightness: Brightness.dark,
+                    ),
                   ),
                   child: const SizedBox.expand(),
                 ),
@@ -46,16 +46,15 @@ Future<List<int>> _topEdge(WidgetTester tester) async {
     ),
   );
   await tester.pump();
-  final pixels = await boundaryPixels(
+  final pixels = await boundaryImage(
     tester,
     find.byKey(_key),
     pixelRatio: _dpr,
   );
-  final width = (_view.width * _dpr).round();
   final x = (_glass.center.dx * _dpr).round();
   final column = [
     for (var y = 0; y < (_glass.center.dy * _dpr).round(); y++)
-      pixels[(y * width + x) * 4],
+      pixels.rgbaAt(x, y).r,
   ];
   final edge = column.indexWhere((value) => value > 0);
   return column.sublist(edge, edge + 6);

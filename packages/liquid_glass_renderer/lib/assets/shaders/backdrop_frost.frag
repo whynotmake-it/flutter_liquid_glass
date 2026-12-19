@@ -4,7 +4,8 @@
 // the color matrix on unpremultiplied color, as Impeller's blur and color
 // filter compose. Drawn in the copy image's pixels, or as the image filter
 // of a layer whose top-left corner holds the copy, so the fragment
-// coordinate times [uScale] is where the copy holds the fragment.
+// coordinate from [uOrigin] times [uScale] is where the copy holds the
+// fragment.
 
 #include <flutter/runtime_effect.glsl>
 #include "shader_constants.glsl"
@@ -25,23 +26,26 @@ uniform vec4 uShown;
 // share of full intensity.
 uniform mat4 uMatrix;
 uniform vec4 uOffset;
-// The fragment rows where the frost is whole and where it is gone: between
-// them it dissolves into what lies under it.
-uniform vec2 uDissolve;
+// The fragment rows where the frost is whole and where it is down to its
+// floor, and the floor: between them it dissolves into what lies under it.
+uniform vec3 uDissolve;
+// Where the fragments uShown and uDissolve count start, in the fragments
+// the engine counts.
+uniform vec2 uOrigin;
 
 uniform sampler2D uCopy;
 
 out vec4 fragColor;
 
 void main() {
-    vec2 fragment = FlutterFragCoord().xy;
+    vec2 fragment = FlutterFragCoord().xy - uOrigin;
     vec2 inside = clamp(
         min(fragment + 0.5, uShown.zw) - max(fragment - 0.5, uShown.xy),
         0.0,
         1.0
     );
     float coverage = inside.x * inside.y *
-        frostDissolve(fragment.y, uDissolve.x, uDissolve.y);
+        frostDissolve(fragment.y, uDissolve.x, uDissolve.y, uDissolve.z);
     if (coverage <= 0.0) {
         fragColor = vec4(0.0);
         return;

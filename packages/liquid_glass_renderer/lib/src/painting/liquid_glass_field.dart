@@ -57,11 +57,10 @@ final class LiquidGlassField {
   /// widest the body is across its narrowest direction (twice the radius of
   /// the largest circle that fits in it).
   ///
-  /// The distance of every node is measured to every piece of the edge, so
-  /// the cost grows with the body's area over the square of [step] times
-  /// the length of its edge: about 90 ms in a debug build for a rounded
-  /// body of 300 by 200 at a step of 2, and a third of that at a step of
-  /// 4. Compute a field when its path changes and keep it, not once a
+  /// The cost grows with the body's area over the square of [step] and with
+  /// the length of its edge: about 6 ms in a debug build for a rounded body of
+  /// 300 by 200 at a step of 2, and about 20 for the first field the app
+  /// computes. Compute a field when its path changes and keep it, not once a
   /// frame; for an outline that animates, a coarser step or a field the
   /// owner computes from its own description of the body is cheaper.
   ///
@@ -136,36 +135,57 @@ final class LiquidGlassField {
     final rows = ((bounds.bottom - origin.dy) / step).ceil() + margin + 1;
     final distance = Float64List(cols * rows);
     var deepest = 0.0;
-    for (var j = 0; j < rows; j++) {
-      final y = origin.dy + j * step;
-      for (var i = 0; i < cols; i++) {
-        final x = origin.dx + i * step;
-        var nearest = double.infinity;
-        for (var s = 0; s < edge.length; s += 4) {
-          final ax = edge[s];
-          final ay = edge[s + 1];
-          final bx = edge[s + 2] - ax;
-          final by = edge[s + 3] - ay;
-          final px = x - ax;
-          final py = y - ay;
-          final along = bx * bx + by * by;
-          final t = along <= 0
-              ? 0.0
-              : ((px * bx + py * by) / along).clamp(0.0, 1.0);
-          final dx = px - bx * t;
-          final dy = py - by * t;
-          final d = dx * dx + dy * dy;
-          if (d < nearest) nearest = d;
+    // A piece is nearest to a node of a block only if it is no farther from
+    // the block's center than the center's nearest piece is, by the block's
+    // width; and a block the edge runs clear of lies on one side of it.
+    final count = edge.length ~/ 4;
+    final away = Float64List(count);
+    final near = Int32List(count);
+    for (var top = 0; top < rows; top += _block) {
+      final bottom = math.min(top + _block, rows);
+      for (var left = 0; left < cols; left += _block) {
+        final right = math.min(left + _block, cols);
+        final center = Offset(
+          origin.dx + (left + right - 1) / 2 * step,
+          origin.dy + (top + bottom - 1) / 2 * step,
+        );
+        final reach = Offset(
+          (right - left - 1) / 2 * step,
+          (bottom - top - 1) / 2 * step,
+        ).distance;
+        var closest = double.infinity;
+        for (var k = 0; k < count; k++) {
+          final d = math.sqrt(
+            _squaredDistance(edge, k * 4, center.dx, center.dy),
+          );
+          away[k] = d;
+          if (d < closest) closest = d;
         }
-        final d = math.sqrt(nearest);
-        final inside = path.contains(Offset(x, y));
-        if (inside && d > deepest) deepest = d;
-        distance[j * cols + i] = inside ? -d : d;
+        final limit = closest + 2 * reach + step / 16;
+        var nears = 0;
+        for (var k = 0; k < count; k++) {
+          if (away[k] <= limit) near[nears++] = k * 4;
+        }
+        final side = closest > reach + step ? path.contains(center) : null;
+        for (var j = top; j < bottom; j++) {
+          final y = origin.dy + j * step;
+          for (var i = left; i < right; i++) {
+            final x = origin.dx + i * step;
+            var nearest = double.infinity;
+            for (var n = 0; n < nears; n++) {
+              final d = _squaredDistance(edge, near[n], x, y);
+              if (d < nearest) nearest = d;
+            }
+            final d = math.sqrt(nearest);
+            final inside = side ?? path.contains(Offset(x, y));
+            if (inside && d > deepest) deepest = d;
+            distance[j * cols + i] = inside ? -d : d;
+          }
+        }
       }
     }
-    if (deepest <= 0 && thickness == null) {
-      throw ArgumentError.value(path, 'path', 'encloses nothing');
-    }
+    // A body thinner than a step may hold no node.
+    if (deepest <= 0) deepest = math.min(step, bounds.shortestSide) / 2;
     final half = (thickness ?? deepest * 2) / 2;
     final samples = Float32List(cols * rows * 4);
     for (var j = 0; j < rows; j++) {
@@ -193,6 +213,26 @@ final class LiquidGlassField {
       step: step,
       edge: path,
     );
+  }
+
+  // How many nodes along each axis [LiquidGlassField.fromPath] measures
+  // together.
+  static const int _block = 6;
+
+  // The squared distance from (x, y) to the piece of [edge] at [s].
+  @pragma('vm:prefer-inline')
+  static double _squaredDistance(Float64List edge, int s, double x, double y) {
+    final ax = edge[s];
+    final ay = edge[s + 1];
+    final bx = edge[s + 2] - ax;
+    final by = edge[s + 3] - ay;
+    final px = x - ax;
+    final py = y - ay;
+    final along = bx * bx + by * by;
+    final t = along <= 0 ? 0.0 : ((px * bx + py * by) / along).clamp(0.0, 1.0);
+    final dx = px - bx * t;
+    final dy = py - by * t;
+    return dx * dx + dy * dy;
   }
 
   /// Four values per node, row-major: at least `columns * rows * 4`.

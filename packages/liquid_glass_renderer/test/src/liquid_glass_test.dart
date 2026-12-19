@@ -1,6 +1,7 @@
 import 'package:alchemist/alchemist.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -161,15 +162,8 @@ void main() {
       expect(find.byType(RawGlassLayer), findsNWidgets(2));
     });
 
-    test('can be used', () async {
-      expect(
-        const RawGlass(shape: LiquidOval(), child: SizedBox()),
-        isA<Widget>(),
-      );
-    });
-
     testWidgets(
-      'initializes Flutter GPU asynchronously after the first surface frame',
+      'precached glass is real from its first frame',
       (tester) async {
         await tester.pumpWidget(
           const MaterialApp(
@@ -181,19 +175,6 @@ void main() {
             ),
           ),
         );
-
-        final initialScope = tester.widget<LiquidGlassRenderScope>(
-          find.byType(LiquidGlassRenderScope),
-        );
-        if (initialScope.fake) {
-          // Shader-bundle I/O completes on the host event loop rather than the
-          // fake clock advanced by pump durations. A warm cache may already
-          // have selected the real renderer during pumpWidget.
-          await tester.runAsync(
-            () => Future<void>.delayed(const Duration(seconds: 1)),
-          );
-          await tester.pump();
-        }
 
         expect(
           tester
@@ -245,15 +226,10 @@ void main() {
         );
 
         await tester.pumpWidget(app());
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(seconds: 1)),
-        );
         await tester.pump();
         await tester.pump();
 
-        final renderObject = tester.allRenderObjects
-            .whereType<RenderLiquidGlassLayer>()
-            .last;
+        final renderObject = glassLayerOf(tester);
         final renderer = renderObject.gpuGeometryRenderer;
         final renderShader = renderObject.debugBackdropShader;
         final renderCount = renderer.debugRenderCount;
@@ -297,14 +273,9 @@ void main() {
         // retired real texture around merely to make this transition cheaper.
         fake.value = false;
         await tester.pump();
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(seconds: 1)),
-        );
         await tester.pump();
         await tester.pump();
-        final replacementRenderObject = tester.allRenderObjects
-            .whereType<RenderLiquidGlassLayer>()
-            .last;
+        final replacementRenderObject = glassLayerOf(tester);
         final replacement = replacementRenderObject.gpuGeometryRenderer;
         final replacementShader = replacementRenderObject.debugBackdropShader;
         expect(replacement, isNot(same(renderer)));
@@ -327,12 +298,23 @@ void main() {
     testWidgets(
       'writes looks beside the atlas only for differing appearances',
       (tester) async {
-        final appearanceMode = ValueNotifier(0);
-        addTearDown(appearanceMode.dispose);
+        const tinted = GlassAppearance(
+          colorModel: GlassColorModel.direct(brightness: Brightness.light),
+          tint: Color(0x804080FF),
+        );
+        const saturated = GlassAppearance(
+          tint: Color(0x804080FF),
+          colorModel: GlassColorModel.direct(
+            brightness: Brightness.light,
+            saturation: 1.5,
+          ),
+        );
+        final secondLook = ValueNotifier<GlassAppearance?>(null);
+        addTearDown(secondLook.dispose);
 
         Widget app() => MaterialApp(
           home: AnimatedBuilder(
-            animation: appearanceMode,
+            animation: secondLook,
             builder: (_, __) => RawGlassLayer(
               defaultAppearance: const GlassAppearance(
                 colorModel: GlassColorModel.direct(
@@ -349,22 +331,7 @@ void main() {
                       child: SizedBox.square(dimension: 80),
                     ),
                     RawGlass(
-                      appearance: switch (appearanceMode.value) {
-                        1 => const GlassAppearance(
-                          colorModel: GlassColorModel.direct(
-                            brightness: Brightness.light,
-                          ),
-                          tint: Color(0x804080FF),
-                        ),
-                        2 => const GlassAppearance(
-                          tint: Color(0x804080FF),
-                          colorModel: GlassColorModel.direct(
-                            brightness: Brightness.light,
-                            saturation: 1.5,
-                          ),
-                        ),
-                        _ => null,
-                      },
+                      appearance: secondLook.value,
                       shape: const LiquidOval(),
                       child: const SizedBox.square(dimension: 80),
                     ),
@@ -376,51 +343,39 @@ void main() {
         );
 
         await tester.pumpWidget(app());
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(seconds: 1)),
-        );
         await tester.pump();
         await tester.pump();
 
-        RenderLiquidGlassLayer renderObject() =>
-            tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().last;
         // The looks the live draw reads.
         Object read() =>
-            switch (renderObject().debugBackdropDraw.geometry.source) {
+            switch (glassLayerOf(tester).debugBackdropDraw.geometry.source) {
               AtlasGeometry(:final lease) => lease.looks,
               ComputedGeometry() => const <Object>[],
             };
 
-        expect(renderObject().debugUsesShapeAppearances, isFalse);
-        expect(renderObject().debugUsesTintOnlyAppearance, isFalse);
-        expect(renderObject().debugLookImages, isEmpty);
+        expect(glassLayerOf(tester).debugLookImages, isEmpty);
 
-        appearanceMode.value = 1;
+        secondLook.value = tinted;
         await tester.pump();
         await tester.pump();
 
-        expect(renderObject().debugUsesShapeAppearances, isTrue);
-        expect(renderObject().debugUsesTintOnlyAppearance, isTrue);
-        final tint = renderObject().debugLookImages.single;
-        final atlas = renderObject().debugPageImage!;
+        final tint = glassLayerOf(tester).debugLookImages.single;
+        final atlas = glassLayerOf(tester).debugPageImage!;
         expect((tint.width, tint.height), (atlas.width, atlas.height));
         expect(read(), [same(tint)]);
 
-        appearanceMode.value = 2;
+        secondLook.value = saturated;
         await tester.pump();
         await tester.pump();
 
-        expect(renderObject().debugUsesShapeAppearances, isTrue);
-        expect(renderObject().debugUsesTintOnlyAppearance, isFalse);
-        expect(renderObject().debugLookImages, hasLength(3));
+        expect(glassLayerOf(tester).debugLookImages, hasLength(3));
         expect(read(), hasLength(3));
 
-        appearanceMode.value = 0;
+        secondLook.value = null;
         await tester.pump();
         await tester.pump();
 
         // The atlas stays; glass that looks alike reads none of its looks.
-        expect(renderObject().debugUsesShapeAppearances, isFalse);
         expect(read(), isEmpty);
       },
       skip: skipProperGlassTests,
@@ -804,6 +759,76 @@ void main() {
       );
     });
 
+    for (final grouped in [false, true]) {
+      testWidgets(
+        'layer-owned shadow paint bounds retain the Gaussian tail '
+        '(grouped=$grouped)',
+        (tester) async {
+          // Direct glass draws nothing past its edge, so the bucket of
+          // its filter stays inside the shadow's tail.
+          const glass = RawGlass(
+            appearance: appearanceWithoutLighting,
+            shadows: [
+              ShapeShadow(
+                offset: Offset(0, 4),
+                blurRadius: 12,
+                spreadRadius: -1,
+              ),
+            ],
+            shape: LiquidOval(),
+            child: SizedBox.square(dimension: 100),
+          );
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Center(
+                child: RawGlassLayer(
+                  settings: settingsWithoutLighting,
+                  defaultAppearance: appearanceWithoutLighting,
+                  child: grouped
+                      ? const LiquidGlassBlendGroup(blend: 0, child: glass)
+                      : glass,
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final renderObject = tester.allRenderObjects
+              .whereType<RenderLiquidGlassLayer>()
+              .where((renderObject) => renderObject.paintBounds != Rect.zero)
+              .last;
+          final support = Shadow.convertRadiusToSigma(12) * 2.885 - 1;
+          expect(
+            renderObject.paintBounds,
+            rectMoreOrLessEquals(
+              Rect.fromLTRB(
+                -support,
+                4 - support,
+                100 + support,
+                104 + support,
+              ),
+              epsilon: 0.01,
+            ),
+          );
+          final filterBounds = renderObject.debugFilterBounds!;
+          expect(
+            filterBounds.left,
+            greaterThan(renderObject.paintBounds.left),
+          );
+          expect(filterBounds.top, greaterThan(renderObject.paintBounds.top));
+          expect(
+            filterBounds.right,
+            lessThan(renderObject.paintBounds.right),
+          );
+          expect(
+            filterBounds.bottom,
+            lessThan(renderObject.paintBounds.bottom),
+          );
+        },
+        skip: skipProperGlassTests,
+      );
+    }
+
     group('transforms', () {
       goldenTest(
         'keeps composed blur sampling aligned away from the surface origin',
@@ -986,76 +1011,6 @@ void main() {
         ),
       );
 
-      for (final grouped in [false, true]) {
-        testWidgets(
-          'layer-owned shadow paint bounds retain the Gaussian tail '
-          '(grouped=$grouped)',
-          (tester) async {
-            // Direct glass draws nothing past its edge, so the bucket of
-            // its filter stays inside the shadow's tail.
-            const glass = RawGlass(
-              appearance: appearanceWithoutLighting,
-              shadows: [
-                ShapeShadow(
-                  offset: Offset(0, 4),
-                  blurRadius: 12,
-                  spreadRadius: -1,
-                ),
-              ],
-              shape: LiquidOval(),
-              child: SizedBox.square(dimension: 100),
-            );
-            await tester.pumpWidget(
-              MaterialApp(
-                home: Center(
-                  child: RawGlassLayer(
-                    settings: settingsWithoutLighting,
-                    defaultAppearance: appearanceWithoutLighting,
-                    child: grouped
-                        ? const LiquidGlassBlendGroup(blend: 0, child: glass)
-                        : glass,
-                  ),
-                ),
-              ),
-            );
-            await tester.pump();
-
-            final renderObject = tester.allRenderObjects
-                .whereType<RenderLiquidGlassLayer>()
-                .where((renderObject) => renderObject.paintBounds != Rect.zero)
-                .last;
-            final support = Shadow.convertRadiusToSigma(12) * 2.885 - 1;
-            expect(
-              renderObject.paintBounds,
-              rectMoreOrLessEquals(
-                Rect.fromLTRB(
-                  -support,
-                  4 - support,
-                  100 + support,
-                  104 + support,
-                ),
-                epsilon: 0.01,
-              ),
-            );
-            final filterBounds = renderObject.debugFilterBounds!;
-            expect(
-              filterBounds.left,
-              greaterThan(renderObject.paintBounds.left),
-            );
-            expect(filterBounds.top, greaterThan(renderObject.paintBounds.top));
-            expect(
-              filterBounds.right,
-              lessThan(renderObject.paintBounds.right),
-            );
-            expect(
-              filterBounds.bottom,
-              lessThan(renderObject.paintBounds.bottom),
-            );
-          },
-          skip: skipProperGlassTests,
-        );
-      }
-
       testWidgets(
         'updates layer paint bounds when an ancestor moves',
         (
@@ -1121,9 +1076,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final renderer = renderObject.gpuGeometryRenderer;
           final initialRenderCount = renderer.debugRenderCount;
           final initialPaintCount = renderObject.debugPaintCount;
@@ -1174,9 +1127,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final renderer = renderObject.gpuGeometryRenderer;
           final initialRenderCount = renderer.debugRenderCount;
           final initialBufferBounds = renderObject.debugBufferBounds;
@@ -1234,9 +1185,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final renderer = renderObject.gpuGeometryRenderer;
           final initialRenderCount = renderer.debugRenderCount;
 
@@ -1248,7 +1197,9 @@ void main() {
         },
         skip: skipProperGlassTests,
       );
+    });
 
+    group('geometry', () {
       testWidgets(
         'reuses uniform material geometry until optical geometry changes',
         (tester) async {
@@ -1276,9 +1227,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final initialRenderCount = renderObject.debugEncodeCount;
 
           appearance.value = appearance.value.copyWith(tint: Colors.cyan);
@@ -1349,9 +1298,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final initialRenderCount = renderObject.debugEncodeCount;
 
           for (var frame = 1; frame <= 30; frame++) {
@@ -1414,9 +1361,7 @@ void main() {
           );
           await tester.pump();
           await tester.pump();
-          final renderObject = tester.allRenderObjects
-              .whereType<RenderLiquidGlassLayer>()
-              .last;
+          final renderObject = glassLayerOf(tester);
           final initialRenderCount = renderObject.debugEncodeCount;
 
           visibility.value = .5;
@@ -1577,11 +1522,15 @@ Widget _appearanceBlendScene({
 }
 
 Widget _transparentTintBlendScene() {
-  const toolbar = GlassAppearance.ios27Regular(
-    brightness: Brightness.light,
+  const toolbar = GlassAppearance(
+    colorModel: Ios27RegularLook(
+      brightness: Brightness.light,
+    ),
   );
-  const red = GlassAppearance.ios27Regular(
-    brightness: Brightness.light,
+  const red = GlassAppearance(
+    colorModel: Ios27RegularLook(
+      brightness: Brightness.light,
+    ),
     tint: Color(0xA0FF3B30),
   );
   return buildWithGridPaper(

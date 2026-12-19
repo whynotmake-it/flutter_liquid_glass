@@ -2,7 +2,7 @@ import 'package:flutter/painting.dart';
 import 'package:meta/meta.dart';
 
 /// The glow a finger raises on one glass shape, for
-/// `RawShapeFrame.glow`, in the shape's own space: the body the frame
+/// `LiquidGlassShapeFrame.glow`, in the shape's own space: the body the frame
 /// draws, from its top left corner, so it moves and scales with the body.
 ///
 /// A wash adds [wash] to every color channel and a spot multiplies the
@@ -15,10 +15,9 @@ import 'package:meta/meta.dart';
 /// strongly it glows, frame by frame.
 ///
 /// A glow draws when it has a wash, or a spot with a gain and a sigma; one
-/// with neither is drawn as none. A layer lights one shape: the last whose
-/// glow changed to one that draws, until that glow stops drawing. Real glass
-/// whose layer's shapes differ in color model or visibility draws no glow;
-/// shapes that differ only in tint still glow.
+/// with neither is drawn as none. Each shape of a layer glows by its own
+/// glow, cut to its own silhouette and faded by its visibility, so two
+/// fingers on two shapes of one layer light both.
 @immutable
 final class LiquidGlassGlow {
   /// Creates a glow: a spot of [gain] and [sigma] at [center], a [wash], or

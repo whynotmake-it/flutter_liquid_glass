@@ -1,12 +1,14 @@
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' show Path;
+import 'dart:ui' show Path, Size;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_field.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/geometry_tiling.dart';
 import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
+
+import 'gpu_test_helpers.dart';
 
 const _rectangle = RawShapeType.roundedRectangle;
 const _ellipse = RawShapeType.ellipse;
@@ -96,17 +98,9 @@ final class _Shape {
     final ly = i10 * dx + i11 * dy;
     final local = type == _ellipse
         ? _ellipseDistance(lx, ly, width / 2, height / 2)
-        : _roundedBoxDistance(lx, ly, width / 2, height / 2, radius);
+        : roundedBoxDistance(Offset(lx, ly), Size(width, height), radius);
     return local * distanceScale;
   }
-}
-
-double _roundedBoxDistance(double x, double y, double bx, double by, double r) {
-  final qx = x.abs() - bx + r;
-  final qy = y.abs() - by + r;
-  return min(max(qx, qy), 0) +
-      sqrt(pow(max(qx, 0), 2) + pow(max(qy, 0), 2)) -
-      r;
 }
 
 double _ellipseDistance(double x, double y, double rx, double ry) {
@@ -354,6 +348,61 @@ void main() {
     }
     for (final kind in TileKind.values) {
       expect(seen[kind], greaterThan(100), reason: '$kind');
+    }
+  });
+
+  test('with an interior texel no tile inside the shapes is constant: each '
+      'lies in one run, the deep ones at that texel, however far the reach '
+      'is cut', () {
+    final random = Random(11);
+    for (var scene = 0; scene < 8; scene++) {
+      final shapes = _randomScene(
+        random,
+        count: scene.isEven
+            ? 1 + random.nextInt(geometryMaxShapesPerDraw)
+            : geometryMaxShapesPerDraw + 8,
+        width: width.toDouble(),
+        height: height.toDouble(),
+      );
+      for (final inward in [24.0, 2.0]) {
+        final tiling = Tiling.shapes(
+          _encode(shapes),
+          width: width,
+          height: height,
+          reach: GlassReach(
+            inward: inward,
+            outward: 2,
+            coarseTexel: 4,
+            interiorTexel: Tiling.size,
+          ),
+        );
+        final reason = 'scene $scene, inward $inward';
+        expect(tiling.deeps, isEmpty, reason: reason);
+        final runOf = <(int, int), TileRun>{};
+        for (final run in tiling.runs) {
+          for (var dy = 0; dy < run.tall; dy++) {
+            for (var dx = 0; dx < run.length; dx++) {
+              final tile = (run.column + dx, run.row + dy);
+              expect(runOf[tile], isNull, reason: '$reason, tile $tile');
+              runOf[tile] = run;
+            }
+          }
+        }
+        for (var row = 0; row < tiling.rows; row++) {
+          for (var column = 0; column < tiling.columns; column++) {
+            final kind = tiling.kindAt(column, row);
+            final run = runOf[(column, row)];
+            if (kind == TileKind.outside) {
+              expect(run, isNull, reason: '$reason, $column, $row');
+            } else {
+              expect(run, isNotNull, reason: '$reason, $column, $row');
+              if (kind == TileKind.deep) {
+                expect(run!.texel, Tiling.size, reason: reason);
+              }
+            }
+          }
+        }
+      }
     }
   });
 
@@ -823,16 +872,22 @@ void main() {
         expect(atlas.width, lessThanOrEqualTo(AtlasLayout.maxSize));
         expect(atlas.height, lessThanOrEqualTo(AtlasLayout.maxSize));
         final (tableX, tableY) = AtlasLayout.tableOrigin;
+        final (outsideX, outsideY) = AtlasLayout.outsideBlock;
+        final (deepX, deepY) = AtlasLayout.deepBlockOf(0);
+        const block = AtlasLayout.blockSize;
+        const aprons = 2 * AtlasLayout.apron;
         final rects = <(int, int, int, int)>[
-          (0, 0, 18, 18),
-          (18, 0, 18, 18),
+          (outsideX, outsideY, block, block),
+          (deepX, deepY, block, block),
           (tableX, tableY, tiling.columns, tiling.rows),
           for (var i = 0; i < tiling.runs.length; i++)
             (
               atlas.strips[i * 2],
               atlas.strips[i * 2 + 1],
-              tiling.runs[i].length * Tiling.size ~/ tiling.runs[i].texel + 2,
-              tiling.runs[i].tall * Tiling.size ~/ tiling.runs[i].texel + 2,
+              tiling.runs[i].length * Tiling.size ~/ tiling.runs[i].texel +
+                  aprons,
+              tiling.runs[i].tall * Tiling.size ~/ tiling.runs[i].texel +
+                  aprons,
             ),
         ];
         for (final (x, y, w, h) in rects) {
@@ -860,8 +915,8 @@ void main() {
         for (var i = 0; i < tiling.runs.length; i++) {
           final texels = Tiling.size ~/ tiling.runs[i].texel;
           expect(atlas.entryOf(i, 2, 1), (
-            atlas.strips[i * 2] + 1 + 2 * texels,
-            atlas.strips[i * 2 + 1] + 1 + texels,
+            atlas.strips[i * 2] + AtlasLayout.apron + 2 * texels,
+            atlas.strips[i * 2 + 1] + AtlasLayout.apron + texels,
           ));
         }
       }
@@ -957,5 +1012,17 @@ void main() {
     const coarse = GlassReach(inward: 20, outward: 4, coarseTexel: 4);
     expect(wide.covers(coarse), isTrue);
     expect(coarse.covers(const GlassReach(inward: 20, outward: 4)), isFalse);
+  });
+
+  test('depth held past the reach serves glass that reads none, and glass '
+      'that reads it needs it', () {
+    const interior = GlassReach(
+      inward: 20,
+      outward: 4,
+      interiorTexel: Tiling.size,
+    );
+    const constant = GlassReach(inward: 20, outward: 4);
+    expect(interior.covers(constant), isTrue);
+    expect(constant.covers(interior), isFalse);
   });
 }

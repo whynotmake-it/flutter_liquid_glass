@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
 
 const _side = 400;
@@ -39,7 +40,8 @@ void main() {
       for (final size in const [Size(120, 44), Size(200, 112), Size(220, 180)])
         '${brightness.name} ${size.height}': (
           size,
-          ShapeShadow.ios27Regular(brightness: brightness).castAt(size),
+          ShapeShadow.look(Ios27RegularLook(brightness: brightness))
+              .castAt(size),
         ),
     'opaque': (
       const Size(200, 120),
@@ -75,8 +77,10 @@ void main() {
 
   test('a faint shadow reaches less far than a dark one of its blur', () {
     const body = Rect.fromLTWH(0, 0, 120, 44);
-    final faint = const ShapeShadow.ios27Regular(
-      brightness: Brightness.light,
+    final faint = const ShapeShadow.look(
+      Ios27RegularLook(
+        brightness: Brightness.light,
+      ),
     ).castAt(body.size);
     final reach = body.left - glassShadowBounds(body, [faint], 1).left;
     expect(reach, closeTo(faint.blurSigma, 0.05 * faint.blurSigma));

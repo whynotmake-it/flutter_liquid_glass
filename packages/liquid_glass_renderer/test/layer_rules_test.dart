@@ -8,8 +8,10 @@ const _rules = LayerRules(
   libraries: {
     'painting': {},
     'rendering': {'painting'},
-    'widgets': {'painting', 'rendering'},
+    'ios27': {'painting'},
+    'widgets': {'painting', 'rendering', 'ios27'},
   },
+  sourceOnly: {'ios27'},
   umbrella: 'liquid_glass_renderer',
   umbrellaLibraries: {'painting', 'widgets'},
   otherLibrariesThroughSource: true,
@@ -53,7 +55,9 @@ const _rules = LayerRules(
           'detached layer tree that is never part of a frame, the '
           "shader filter's one image is the empty pixel bound "
           'where a draw has no image of its own, the consolidated fake '
-          'glass layer shares one capture among its own reads, bent '
+          'glass layer shares one capture among its own reads, a seeded '
+          'mask reads the backdrop its content fades over, as the planner '
+          'decides where one is installed, bent '
           'content draws a picture of what lies over a shape, which the '
           'caller paints and which holds nothing of the screen, and a '
           "fake field body's node image holds the field's samples.",
@@ -64,6 +68,7 @@ const _rules = LayerRules(
         'lib/src/rendering/consolidated_fake_glass_layer.dart',
         'lib/src/rendering/fake_glass_field_image.dart',
         'lib/src/rendering/opacity_pass_seed.dart',
+        'lib/src/rendering/seeded_mask_layer.dart',
         'lib/src/rendering/shader_filter.dart',
         'lib/src/rendering/warm_up.dart',
       },
@@ -239,11 +244,16 @@ const _rules = LayerRules(
       reason:
           "Which backdrop a glass's filter reads is its rig's to set: its "
           'own key until a read shares the backdrop of a group '
-          '(BackdropRig.shareBackdrop). The warm-up keys the filters of '
-          'its own detached tree.',
+          "(BackdropRig.shareBackdrop). An app's LiquidGlassBackdropFilter "
+          "reads the backdrop its widget names, as Flutter's BackdropFilter "
+          'does, and its layer alone picks that or the one the plan gives. '
+          'The warm-up keys the filters of its own detached tree.',
       allowedIn: {
         'lib/src/rendering/backdrop_rig.dart',
+        'lib/src/rendering/backdrop_filter_layer.dart',
+        'lib/src/rendering/render_backdrop_filter.dart',
         'lib/src/rendering/warm_up.dart',
+        'lib/src/widgets/liquid_glass_backdrop_filter.dart',
       },
     ),
     Ban(
@@ -255,6 +265,27 @@ const _rules = LayerRules(
           '(TransformTrackingRenderObjectMixin.plannerReadsCopies).',
       allowedIn: {
         'lib/src/rendering/transform_tracking_render_object_mixin.dart',
+      },
+    ),
+    Ban(
+      'blur-reach',
+      r'[sS]igma\s*\*\s*[34](?:\.0*)?\b|\b[34](?:\.0*)?\s*\*\s*\w*[sS]igma\b'
+          r'|\b_?blurReach\b',
+      reason:
+          "How far a blur reads past what it covers is Impeller's "
+          '(ImpellerBlur.reach) where Impeller blurs, at the pixel ratio a '
+          'backdrop filter layer finds in its view.',
+      allowedIn: {'lib/src/painting/impeller_blur.dart'},
+    ),
+    Ban(
+      'ios27-law',
+      r'[Ii]os27|GlassRecipe\.of|GlassVariant|GlassLift|recipeSizes',
+      reason:
+          "How iOS 27 glass looks at a size is its law's to say, behind the "
+          'look the glass wears (GlassLook): rendering '
+          'draws what a look answers and names no platform.',
+      bannedIn: {
+        'lib/src/rendering/',
       },
     ),
   ],

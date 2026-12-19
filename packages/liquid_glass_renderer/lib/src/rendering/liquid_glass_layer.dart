@@ -8,8 +8,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/painting/ios27_measures.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_recipe_groups.dart';
+import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/rendering/ancestor_clip.dart';
@@ -25,6 +27,7 @@ import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/geometry_tiling.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_blur.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_glow.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/shading.dart';
 import 'package:liquid_glass_renderer/src/rendering/shape_set.dart';
@@ -45,8 +48,14 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     required super.defaultAppearance,
     required super.link,
     super.defaultShadows,
-  }) : finalShaders = glass.finalShaders(),
+  }) : _glass = glass,
+       finalShaders = glass.finalShaders(),
        _gpuGeometryRenderer = glass.geometryRenderer();
+
+  @override
+  ui.ImageFilter? get filterOverPaint => blurFilter;
+
+  final FullGlassReady _glass;
 
   /// The final shaders, one per [FinalShaderVariant.all]; each draw takes
   /// the cheapest that shades it ([debugBackdropShader]).
@@ -71,31 +80,40 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
 
   void _debugWarnLookLimitExceeded() => _debugWarn(
     'a LiquidGlassLayer draws glass in more than $colorModelSlotCount '
-    'iOS 27 looks; the glass past them draws with the look nearest its '
-    "own. A look is the glass's kind and its size, which changes the look "
-    'between ${ios27SizeRamp.control.round()} and '
-    '${ios27SizeRamp.panel.round()} points. Split the glass across several '
+    'looks; the glass past them draws with the look nearest its own. A '
+    "look is the glass's kind at the size it wears it: glass of one kind "
+    "looks alike up to a control's size and from a panel's, and each size "
+    'between wears a look of its own. Split the glass across several '
     'layers.',
   );
 
   FinalShaderKind _kind({bool groupTints = false}) =>
       groupTints ? FinalShaderKind.tint : _appearances.kind;
 
-  int? _bandVariant(GlassGeometry geometry, {bool groupTints = false}) =>
-      FinalShaderVariant.bandIndexOf(
-        _kind(groupTints: groupTints),
-        _colorModelFamily,
-        shape: geometry is ComputedGeometry,
-        aberrates: _aberrates,
-      );
+  int? _bandVariant(
+    GlassGeometry geometry, {
+    bool groupTints = false,
+    bool under = false,
+  }) => FinalShaderVariant.bandIndexOf(
+    _kind(groupTints: groupTints),
+    _colorModelFamily,
+    shape: geometry is ComputedGeometry,
+    aberrates: _aberrates,
+    under: under,
+  );
 
   int _variant(
     GlassGeometry geometry, {
     bool band = false,
+    bool bandUnder = false,
     bool groupTints = false,
   }) {
     if (band) {
-      final index = _bandVariant(geometry, groupTints: groupTints);
+      final index = _bandVariant(
+        geometry,
+        groupTints: groupTints,
+        under: bandUnder,
+      );
       assert(index != null, 'Glass joined a band it has no shader to draw.');
       if (index != null) return index;
     }
@@ -132,10 +150,8 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
 
   /// The color models the layer shades: the direct model alone, one iOS
   /// 27 model in the first slot, or any.
-  FinalShaderModels get _colorModelFamily {
-    if (!debugGlassShaderVariants) return FinalShaderModels.all;
-    return colorModelFamily(_appearances.shaded);
-  }
+  FinalShaderModels get _colorModelFamily =>
+      colorModelFamily(_appearances.shaded);
 
   final FlutterGpuGeometryRenderer _gpuGeometryRenderer;
 
@@ -155,11 +171,6 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   @visibleForTesting
   bool get debugUsesShapeAppearances => _appearances is! OneAppearance;
 
-  /// Whether only the shapes' tints differ, so the atlas carries the tint
-  /// alone.
-  @visibleForTesting
-  bool get debugUsesTintOnlyAppearance => _appearances is TintedAppearances;
-
   /// The looks beside the atlas, where the shapes' appearances differ.
   @visibleForTesting
   List<ui.Image> get debugLookImages => switch (debugGeometry) {
@@ -167,15 +178,14 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     _ => const [],
   };
 
-  // The material and glow the glass draws with, made again after their
-  // inputs change.
+  // The material the glass draws with, made again after its inputs change.
   GlassFace? _face;
   GlassFace? _fadedFace;
-  GlowUniforms? _glowUniforms;
 
   void _shadingChanged() {
     _face = null;
     _fadedFace = null;
+    _heldGlows = null;
   }
 
   GlassFace get _glassFace {
@@ -191,24 +201,6 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       rim: _rim,
       edges: _recipeEdges,
     );
-  }
-
-  GlowUniforms get _glowNow => _glowUniforms ??= _litGlow();
-
-  GlowUniforms _litGlow() {
-    if (frameShapes.drawnOf(link.lit)
-        case FrameShape(:final glow?) && final lit) {
-      final fencesNeighbors = frameShapes.drawn.length > 1;
-      return glowUniforms(
-        glow,
-        toLayer: lit.toLayer,
-        box: fencesNeighbors
-            ? Offset.zero & lit.shape.renderObject.paintSize
-            : null,
-        devicePixelRatio: devicePixelRatio,
-      );
-    }
-    return noGlowUniforms;
   }
 
   static void _keepsRetainedEffect(PaintingContext _, Offset _) {}
@@ -266,9 +258,81 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
 
   @override
   void glowChanged() {
-    _glowUniforms = null;
-    if (!_refreshRetainedFilter()) markNeedsPaint();
+    _heldGlows = null;
+    if (!_refreshRetainedFilter() || !_refreshGlows()) markNeedsPaint();
   }
+
+  @override
+  void onFrameGeometryCommitted() => _heldGlows = null;
+
+  // The glows of the frame's glowing shapes in paint order: the first the
+  // final shader lights, the rest painted over the glass.
+  ({DrawnGlows inShader, List<FrameShape> painted})? _heldGlows;
+
+  ({DrawnGlows inShader, List<FrameShape> painted}) get _glows =>
+      _heldGlows ??= _splitGlows();
+
+  ({DrawnGlows inShader, List<FrameShape> painted}) _splitGlows() {
+    final lit = [
+      for (final drawn in frameShapes.drawn)
+        if (drawn.glow != null) drawn,
+    ];
+    if (lit.isEmpty) return (inShader: DrawnGlows.none, painted: const []);
+    final slots = min(_glowSlots, lit.length);
+    return (
+      inShader: DrawnGlows.of([
+        for (final drawn in lit.take(slots))
+          (
+            glow: drawn.glow!,
+            toLayer: drawn.toLayer,
+            size: drawn.shape.renderObject.paintSize,
+            outline: drawn.shape.shape,
+            visibility: drawn.shape.appearance.visibility,
+          ),
+      ], devicePixelRatio: devicePixelRatio),
+      painted: lit.sublist(slots),
+    );
+  }
+
+  // How many glowing shapes the final shader lights: as many as every
+  // variant that may draw the glass has slots for, beside a band where it
+  // blurs nothing, and from a shared atlas where it may share a read.
+  int get _glowSlots {
+    if (!debugGlassGlowsInShader) return 0;
+    final geometry = _geometry ?? AtlasGeometry.none;
+    final shared = AtlasGeometry.none;
+    final banded = plannerReadsCopies && !_blurs;
+    final joins = plannerReadsCopies && _maySharePlannedRead;
+    var slots = FinalShaderVariant.all[_variant(geometry)].glowSlots;
+    for (final variant in [
+      if (banded) ...[
+        _bandVariant(geometry),
+        _bandVariant(geometry, under: true),
+      ],
+      if (joins) ...[
+        _variant(shared),
+        _variant(shared, groupTints: true),
+        if (banded) ...[
+          _bandVariant(shared),
+          _bandVariant(shared, under: true),
+        ],
+      ],
+    ]) {
+      if (variant != null) {
+        slots = min(slots, FinalShaderVariant.all[variant].glowSlots);
+      }
+    }
+    return slots;
+  }
+
+  // Whether nothing of the glass's own keeps it out of a read other glass
+  // shares, as the noJoin of its plan site has it.
+  bool get _maySharePlannedRead =>
+      field == null &&
+      _appearances is OneAppearance &&
+      settings.lens.drawnShrink == 0 &&
+      settings.lens.drawnPull == 0 &&
+      !_aberrates;
 
   /// Hands the final pass's current uniforms to the retained filter layer
   /// and schedules a frame to composite it; false when there is no
@@ -280,6 +344,46 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       _bindFilter();
     } else if (!_rig.hasSlot) {
       return false;
+    }
+    SchedulerBinding.instance.ensureVisualUpdate();
+    return true;
+  }
+
+  // The glows past the final shader's slots, painted over the glass and
+  // under its content.
+  final _glowsPicture = LayerHandle<PictureLayer>();
+  Offset _glowsOffset = Offset.zero;
+
+  /// The picture of the glows the final shader does not light, if any.
+  @visibleForTesting
+  PictureLayer? get debugGlowsPicture => _glowsPicture.layer;
+
+  void _paintGlows(PaintingContext context, Offset offset) {
+    _glowsOffset = offset;
+    final layer = _glowsPicture.layer = _recordGlows(null);
+    if (layer != null) context.addLayer(layer);
+  }
+
+  PictureLayer? _recordGlows(PictureLayer? layer) {
+    final painted = _glows.painted;
+    if (painted.isEmpty) return null;
+    final recorder = ui.PictureRecorder();
+    paintShapeGlows(Canvas(recorder), painted, _glowsOffset);
+    return (layer ?? PictureLayer(effectPaintBounds.shift(_glowsOffset)))
+      ..picture = recorder.endRecording();
+  }
+
+  /// Draws the painted glows anew into the picture the layer last painted
+  /// and schedules a frame to composite it; false where the layer has to
+  /// paint, as when a glow the shader has no slot for starts.
+  bool _refreshGlows() {
+    final layer = _glowsPicture.layer;
+    if (layer == null) return _glows.painted.isEmpty;
+    if (!layer.attached || drawableEmpty) return false;
+    final next = _recordGlows(layer);
+    if (next == null) {
+      layer.remove();
+      _glowsPicture.layer = null;
     }
     SchedulerBinding.instance.ensureVisualUpdate();
     return true;
@@ -303,9 +407,6 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   /// Whether the committed shapes exist but none is drawn.
   bool get drawableEmpty =>
       frameShapes.geometries.isNotEmpty && frameShapes.drawn.isEmpty;
-
-  @override
-  void onFrameGeometryCommitted() => _glowUniforms = null;
 
   /// True once geometry has been encoded, so ancestor motion can stay on the
   /// compositor without crossing this layer's repaint boundary.
@@ -338,7 +439,16 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     devicePixelRatio: devicePixelRatio,
     rim: _rim,
     edges: _recipeEdges,
+    interior: _blursByDepth,
   );
+
+  // Whether the shader blurs a copy by how deep each pixel lies: a copy
+  // carries the levels it blurs from, and dispersion reads the copy where
+  // Impeller blurs it instead.
+  bool get _blursByDepth =>
+      plannerReadsCopies &&
+      settings.lens.dispersion == 0 &&
+      blurRecipes.blur.variesWithDepth;
 
   ({double inward, double outward}) get _recipeEdges => recipeEdges(
     drawnRecipes(_appearances.all, defaultWornByNone),
@@ -346,10 +456,12 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   );
   GeometryNeed? _encodedNeed;
 
+  ({Object key, ({BlurRecipe blur, BlurFillRecipe fill}) recipes})?
+  _heldBlurRecipes;
+
   @override
   void onDevicePixelRatioChanged() {
     _shadingChanged();
-    _glowUniforms = null;
     needsGeometryUpdate = true;
   }
 
@@ -470,6 +582,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     if (delta == null) return false;
     _bufferBounds = _bufferBounds.shift(delta);
     _materialCenter += delta;
+    _encodedShift += delta;
     _rememberEncodedGeometry(bounds);
     return true;
   }
@@ -505,6 +618,8 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
         _encodeGeometry(geometryBounds);
       }
     }
+    // The geometry decides the variants and so the glows' slots.
+    _heldGlows = null;
 
     paintRetainedEffect(context, offset, (effectContext, effectOffset) {
       if (debugPaintLiquidGlassGeometry) {
@@ -514,6 +629,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
         if (recordGlassShadows(effectOffset) case final shadows?) {
           effectContext.addLayer(shadows);
         }
+        _paintGlows(effectContext, effectOffset);
       }
     });
   }
@@ -524,14 +640,20 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       for (final drawn in frameShapes.drawn) drawn.shape.appearance,
     ]);
     final now = _appearances;
-    if (now is! OneAppearance &&
+    if ((now is! OneAppearance || _showUnalike(before.all)) &&
         (now.kind != before.kind || !listEquals(now.all, before.all))) {
-      // The atlas pass writes the looks beside the geometry.
+      // The atlas pass writes the looks beside the geometry, and the lens of
+      // a blend group, which follows how much its shapes show
+      // (ShapeSet.lensOf).
       needsGeometryUpdate = true;
     }
     effectPaintBounds = expandEffectBounds(boundingBox);
     return boundingBox.inflate(materialOutset);
   }
+
+  static bool _showUnalike(List<WornAppearance> appearances) => appearances.any(
+    (appearance) => appearance.visibility != appearances.first.visibility,
+  );
 
   GeometryBinding get _ownBinding {
     assert(
@@ -636,6 +758,10 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   // MARK: Native filter
 
   final _rig = BackdropRig();
+
+  @override
+  @protected
+  BackdropRig get backdropRig => _rig;
 
   /// The backdrop filter layer it last drew through.
   @visibleForTesting
@@ -813,6 +939,12 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   @override
   bool get mayRest => frameState == GlassFrameState.idle || !_geometryStale;
 
+  // How far the encoded shapes moved since their encode, uniformly.
+  Offset _encodedShift = Offset.zero;
+
+  // What the glass is, as its geometry was last encoded.
+  ShapeCensus _encodedCensus = ShapeCensus.none;
+
   // Glass over its copy paints its silhouettes opaquely over the slot, so
   // its shadows lie under it in the slot, whole, rather than over it cut
   // outside the silhouettes: the cut is a stencil clip of the shadow
@@ -897,6 +1029,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
 
   @override
   void dispose() {
+    _glowsPicture.layer = null;
     _rig.clear();
     _clearGeometry();
     _gpuGeometryRenderer.dispose();
@@ -910,6 +1043,9 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
 
   /// Whether its geometry changed since it last drew it.
   bool needsGeometryUpdate = true;
+
+  // The shapes of the latest encode.
+  ShapeSet _shapes = ShapeSet.empty;
 
   final _drift = TilingDrift();
 
@@ -932,6 +1068,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       throw StateError('Cannot render empty liquid-glass geometry.');
     }
 
+    _encodedShift = Offset.zero;
     var shapes = ShapeSet.encode(
       drawn,
       devicePixelRatio: dpr,
@@ -946,6 +1083,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       if (dropped > 0) _debugWarnShapeLimitExceeded();
       shapes = drawn;
     }
+    _shapes = shapes;
     final looks = switch (_appearances) {
       OneAppearance() => null,
       final differing => shapeLooks(
@@ -954,7 +1092,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
         tintOnly: differing is TintedAppearances,
       ),
     };
-    final census = ShapeCensus(
+    final census = _encodedCensus = ShapeCensus(
       shapes: shapes.count,
       field: field != null,
       looks: looks != null,
@@ -1019,34 +1157,179 @@ extension RenderLiquidGlassLayerDebug on RenderLiquidGlassLayer {
 /// What the package and its tests read of a [RenderLiquidGlassLayer].
 @internal
 extension ComposedGlassLayer on RenderLiquidGlassLayer {
+  /// How the glass reads its backdrop.
+  BackdropRig get rig => _rig;
+
+  /// The material's bounds the filter was last painted for, in the glass's
+  /// coordinates, or null before the first paint.
+  Rect? get filterMaterialBounds => _filterMaterialBounds;
+
+  /// The clip of the glass's filter in its own coordinates: its material
+  /// bounds kept on stable pixel buckets where the compositor has moved it.
+  Rect? get filterClip => _filterClip;
+
+  /// Where the filter was last painted, from the glass's layer.
+  Offset get filterPaintOffset => _filterPaintOffset;
+
   /// The bounds the backdrop filter samples, in the glass's coordinates.
   Rect? get backdropBounds => _backdropBounds;
 
+  /// How far the encoded shapes moved since their encode.
+  Offset get encodedShift => _encodedShift;
+
+  /// The shapes of the latest encode.
+  ShapeSet get shapes => _shapes;
+
+  /// What the glass's geometry has to hold.
+  GeometryNeed get need => _need;
+
+  /// What the glass is, as its geometry was last encoded.
+  ShapeCensus get census =>
+      _geometry == null ? ShapeCensus.none : _encodedCensus;
+
+  /// Where the shader takes the glass's geometry from.
+  GlassGeometry? get geometry => _geometry;
+
+  /// Places the glass's atlas on its page, if it has one.
+  void placeAtlas() => _placeAtlas();
+
+  /// Equal while the glass paints the same: an atlas stands as the encode
+  /// that placed it, so asking draws none.
+  Object get paints => switch (_geometry) {
+    AtlasGeometry() => (
+      _backdropDrawOver(
+        _bindingOf(AtlasGeometry.none, bounds: _bufferBounds),
+      ),
+      _encodes,
+    ),
+    _ => _backdropDraw,
+  };
+
+  /// The sigma the glass's backdrop read blurs by, in logical pixels.
+  double get blurSigma => _blurSigmaForCurrentShapes();
+
+  /// The color model whose blur the glass takes.
+  WornColorModel get blurModel => _blurModel;
+
+  /// The shorter side of the glass's smallest shape.
+  double get shapeShortSide => frameShapes.wornShortSide;
+
+  /// What the glass blurs a copy it reads by and mixes into it, in iOS's
+  /// units of blur: its recipe's ([BlurRecipe], [BlurFillRecipe]), worn at
+  /// the size of its smallest shape as its fitted blur is. A blur the
+  /// settings give blurs all over, as Impeller's blur asked for it does, and
+  /// mixes nothing in.
+  ({BlurRecipe blur, BlurFillRecipe fill}) get blurRecipes {
+    final look = settings.blur == null ? _blurLook : null;
+    final system = settings.drawnSystem;
+    final key = (settings, look, system);
+    final held = _heldBlurRecipes;
+    if (held != null && held.key == key) return held.recipes;
+    final recipes = switch (look) {
+      null => (
+        blur: BlurRecipe(
+          radius: max(settings.blur ?? 0, 0) * ImpellerBlur.deliveredFraction,
+          unit: 1,
+          stops: _flatBlur,
+        ),
+        fill: BlurFillRecipe.none,
+      ),
+      final look => () {
+        final recipe = recipeOf(look, system);
+        return (blur: recipe.blur, fill: recipe.blurFill);
+      }(),
+    };
+    _heldBlurRecipes = (key: key, recipes: recipes);
+    return recipes;
+  }
+
+  static const _flatBlur = [
+    (depth: 0.0, strength: 1.0),
+    (depth: 0.0, strength: 1.0),
+    (depth: 0.0, strength: 1.0),
+    (depth: 0.0, strength: 1.0),
+  ];
+
+  // The look whose recipe the glass blurs by (WornColorModel.blursAs), at
+  // the size of its smallest shape as it is, not as the look wears it: the
+  // recipe's capture margin follows the side itself.
+  WornLook get _blurLook {
+    final model = _blurModel;
+    return (
+      look: blurLookOf(model.blursAs),
+      side: shapeShortSide,
+      greyTint: switch (model) {
+        WornRecipe(:final look) => look.greyTint,
+        WornDirect() => false,
+      },
+    );
+  }
+
+  /// Whether the glass parts colors at its rim.
+  bool get aberrates => _aberrates;
+
+  /// The appearances of the glass's shapes.
+  ShapeAppearances get appearances => _appearances;
+
+  /// The final shader variant that draws the glass's own geometry beside a
+  /// band, or null where none does.
+  int? get bandVariant => _bandVariant(_geometry ?? AtlasGeometry.none);
+
+  /// The glass's own geometry, bound for the final shader.
+  GeometryBinding get ownBinding => _ownBinding;
+
+  /// [geometry] over [bounds], bound for the final shader.
+  GeometryBinding bindingOf(GlassGeometry geometry, {required Rect bounds}) =>
+      _bindingOf(geometry, bounds: bounds);
+
+  /// The glows of its shapes the final shader lights, in its own matte.
+  DrawnGlows get glows => _glows.inShader;
+
   /// The glass drawn over [binding], its fragments taken into the matte by
   /// [mapping], over what [reading] reads: beside [band] where it joins one,
-  /// in its material faded by its alpha where [faded] (over a copy it blurs
-  /// or fills), and with the tints a shared atlas holds where [groupTints].
+  /// and over it where [bandUnder], in its material faded by its alpha where
+  /// [faded] (over a copy it blurs or fills), with the tints a shared atlas
+  /// holds where [groupTints], and lighting [glows], its own where none are
+  /// given.
   GlassDraw drawOver(
     GeometryBinding binding, {
     required MatteMapping mapping,
     GlassReading reading = const BackdropReading(),
     BandUniforms? band,
+    bool bandUnder = false,
     bool faded = false,
     bool groupTints = false,
+    DrawnGlows? glows,
   }) {
     final variant = _variant(
       binding.source,
       band: band != null,
+      bandUnder: bandUnder,
       groupTints: groupTints,
     );
     return GlassDraw(
       variant: variant,
       face: faded ? (_fadedFace ??= _glassFace.fadedByAlpha) : _glassFace,
-      glow: _glowNow,
       geometry: binding,
       mapping: mapping,
       reading: reading,
       band: FinalShaderVariant.all[variant].band ? band : null,
+      glows: glows ?? _glows.inShader,
     );
   }
+
+  /// The final shaders the glass draws with.
+  GlassShading get shading => _shading;
+
+  /// A new geometry renderer, which its caller owns.
+  FlutterGpuGeometryRenderer newGeometryRenderer() => _glass.geometryRenderer();
+
+  /// Records the shadows whole under the glass, or cut outside it.
+  void placeShadows({required bool under}) => _placeShadows(under: under);
+
+  /// Whether the glass binds a backdrop filter.
+  bool get bindsBackdropFilter => _bindsBackdropFilter;
+
+  /// Hands the glass's filter to its backdrop filter layer.
+  void bindFilter() => _bindFilter();
 }

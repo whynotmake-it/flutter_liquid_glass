@@ -2,7 +2,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -53,9 +52,7 @@ void main() {
   testWidgets(
     'a shape under a follower moves its geometry in the frame its leader moves',
     (tester) async {
-      tester.view.physicalSize = const Size(400, 400);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(400, 400));
       final link = LayerLink();
       final left = ValueNotifier<double>(40);
       addTearDown(left.dispose);
@@ -92,13 +89,8 @@ void main() {
         ),
       );
       await tester.pump();
-      final layer = tester.allRenderObjects
-          .whereType<RenderLiquidGlassLayer>()
-          .last;
-      Offset placed() =>
-          // ignore: invalid_use_of_protected_member
-          layer.encodedGeometryBounds!.topLeft +
-          layer.debugCompositorTranslation;
+      final layer = glassLayerOf(tester);
+      Offset placed() => layer.debugPlacedGeometryOrigin!;
       expect(placed(), const Offset(40, 80));
 
       left.value = 90;

@@ -13,15 +13,17 @@ import 'shared.dart';
 
 void main() {
   testWidgets('reads its own backdrop in its bounds', (tester) async {
-    _useView(tester);
+    useView(tester, _view);
     await tester.pumpWidget(_scene());
-    expect(_layer(tester).clip, _box);
+    final layer = _layer(tester);
+    expect(layer.standIn, isNull);
+    expect(layer.clip, _box);
   }, skip: skipProperGlassTests);
 
   testWidgets('disabled, it paints its child with no filter layer', (
     tester,
   ) async {
-    _useView(tester);
+    useView(tester, _view);
     Widget scene({required bool enabled}) => Directionality(
       textDirection: TextDirection.ltr,
       child: Center(
@@ -49,7 +51,7 @@ void main() {
   testWidgets('a new effect reaches its layer without a layout', (
     tester,
   ) async {
-    _useView(tester);
+    useView(tester, _view);
     await tester.pumpWidget(_scene(sigma: 8));
     final layer = _layer(tester);
     await tester.pumpWidget(_scene(sigma: 12));
@@ -126,11 +128,12 @@ void main() {
       'over the backdrop, takes its rect on the screen and follows it when '
       'a scroll moves it without a paint',
       (tester) async {
-        _useView(tester);
+        useView(tester, _view);
         final controller = ScrollController();
         addTearDown(controller.dispose);
         await tester.pumpWidget(scrolled(controller));
         final layer = _layer(tester);
+        expect(layer.standIn, isNull);
         expect(layer.shaderRect, const Rect.fromLTWH(40, 80, 200, 20));
         controller.jumpTo(50);
         await tester.pump();
@@ -145,13 +148,6 @@ void main() {
 const _view = Size(320, 240);
 
 const _box = Rect.fromLTWH(40, 60, 200, 120);
-
-void _useView(WidgetTester tester) {
-  tester.view
-    ..physicalSize = _view
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
-}
 
 Color _stripe(int row) =>
     row.isEven ? const Color(0xFFD03030) : const Color(0xFF3050E0);

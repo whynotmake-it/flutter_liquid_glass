@@ -217,6 +217,11 @@ abstract final class GlassShift {
 
   /// The fraction of the dispersion the outer colors move apart by.
   static const double dispersionSpread = 0.5;
+
+  /// The shorter side, in logical pixels, past which glass whose shapes
+  /// turn to their center (ShapeSet.centerTurn) leans its optical normals
+  /// toward the center: iOS 27 regular glass past a control's 64 points.
+  static const double leanAbove = 64;
 }
 
 /// The widest frost, in pixels of the copy, eight taps serve
@@ -277,20 +282,21 @@ const double fakeFieldInside = 24;
 @internal
 const double fakeFieldOutside = 8;
 
-/// How strong each light of iOS 27's rim highlight is, its key and fill
+/// How strong each light of a recipe's rim highlight is, its key and fill
 /// amounts, the same on every glass: the line lights in proportion to its
 /// mask (a strength of 1 would light all of it), and the diffuse glow,
 /// `RimHighlightRecipe.diffuseAmount` of this, by the glow's own law.
 @internal
-const double ios27RimLightAmount = 0.5;
+const double rimLightAmount = 0.5;
 
 /// The pairs of pixels along each side of a cell that copy_levels.frag has
-/// room to average.
+/// room to average: a level's tent reaches [levelReach] of its strides
+/// either side of the cell.
 @internal
-const int levelMostPairs = 32;
+const int levelMostPairs = 64;
 
 /// The coarsest blur level a copy carries: its cells average level 2 by
-/// [levelMostPairs] / 2 pairs along each side.
+/// 32 pairs along each side.
 @internal
 const int levelMostDeep = 6;
 
@@ -315,17 +321,54 @@ const int coarseSourceLevel = 2;
 @internal
 const int levelRing = 1;
 
-/// A level's variance past the copy pixel's box, in units of this many to a
-/// copy pixel squared: blur level k up to [coarseSourceLevel] holds 4^k of
-/// them, a tent over two of its cells and a bilinear read of them.
+/// How many of its strides the tent a level averages each cell by reaches
+/// either side of the cell's middle, for the blur levels and the fill
+/// levels alike. A read between cells is a tent of one stride, so a level's
+/// kernel moves with what it averages only as far as the cell tent smooths
+/// it. With a tent of one stride the blur under a sheet over text rows
+/// moving by half points moved off its content by 8 channel levels at the
+/// 99th percentile, in a grid of the level's cells; with two, by 3, and the
+/// glass reads a level one finer for the same blur.
+/// A fill under a scroll edge, 30 pt from a copy at half size, lies up to 6
+/// levels of 128 off where a step crosses a cell with a tent of one stride,
+/// against 1.5 with two.
 @internal
-const double levelSpanScale = 1 / (2 * bilinearTapVariance);
+const int levelReach = 2;
+
+/// How many of its strides the tent of a blur level reaches where no glass
+/// reads it, as level 2 of a strip that holds it only for its fill levels to
+/// average: one. The fill level's tent, reaching [levelReach] of its own
+/// strides, removes what the level aliases; its two strides took a tab bar
+/// drag's first level pass from 0.52 to 0.91 million reads a frame and the
+/// Pixel 6a's frame by about 1.1 ms, for nothing the glass shows.
+@internal
+const int unreadLevelReach = 1;
+
+/// A level's variance past the copy pixel's box and its source's tent, in
+/// units of this many to a copy pixel squared: a stride squared holds this
+/// many of them, its tent reaching [levelReach] strides and a bilinear read
+/// between cells. Blur level k up to [coarseSourceLevel] holds 4^k of them.
+@internal
+const double levelSpanScale =
+    1 / ((levelReach * levelReach + 1) * bilinearTapVariance);
 
 /// The variance of [coarseSourceLevel]'s own tent, in a copy's pixels
 /// squared, which every level averaging it carries too.
 @internal
 const double levelSourceTent =
-    (1 << 2 * coarseSourceLevel) * bilinearTapVariance;
+    (1 << 2 * coarseSourceLevel) *
+    levelReach *
+    levelReach *
+    bilinearTapVariance;
+
+/// [levelSourceTent] for a level 2 no glass reads, whose tent reaches
+/// [unreadLevelReach] of its strides.
+@internal
+const double unreadSourceTent =
+    (1 << 2 * coarseSourceLevel) *
+    unreadLevelReach *
+    unreadLevelReach *
+    bilinearTapVariance;
 
 /// [levelSourceTent] in [levelSpanScale]'s units.
 @internal
@@ -342,6 +385,12 @@ const double levelSpanKnee =
 /// coefficients of t^3, t^4 and t^5.
 @internal
 const frostEase = (10.0, -15.0, 6.0);
+
+/// The mask below which a band that fades out gives way to what lies under
+/// it, all of it where the mask is gone, as iOS 27's soft scroll edge does
+/// (measured on the simulator).
+@internal
+const double bandFadeMask = 0.03;
 
 /// Rec.709's luminance weights, the material's luminance basis: a
 /// color-card fit on the host's Metal shows less blue and cyan transfer error
@@ -786,13 +835,6 @@ enum EffectsLane implements UniformLane {
   /// reads the backdrop.
   solidBackdrop(4),
 
-  /// The touch glow of one lit shape (glass_glow.glsl): its spot (center,
-  /// falloff, gain), in matte device pixels.
-  glowSpot(4),
-
-  /// The lit shape's box: center and half size.
-  glowBox(4),
-
   /// How far outside itself the glass reads the backdrop at its edge and how
   /// deep from the edge that reaches, both in matte device pixels (zero pulls
   /// nothing); half the center line the pull and the aberration point away
@@ -805,16 +847,49 @@ enum EffectsLane implements UniformLane {
   /// matte device pixels; zero parts nothing.
   backdropAberration(2),
 
-  /// The glow's wash over the whole lit shape.
-  glowWash,
-
   /// Above zero when the copy the glass samples has fewer pixels than the
   /// screen, so no glass reads its own texel; at 1 or more, the copy fills
   /// the top-left 1 / reduced of its texture along each side (a layer whose
   /// copy is drawn in its corner).
-  backdropReduced;
+  backdropReduced,
+
+  /// How many of the slots of uGlows the draw lights, in order.
+  glowCount;
 
   const EffectsLane([this.width = 1]);
+
+  @override
+  final int width;
+}
+
+/// How many lit shapes the final shader variants that read an atlas light
+/// in one draw, each in a slot of uGlows; a read that several glass share
+/// lights at most this many.
+@internal
+const int glowSlotCount = 4;
+
+/// The floats of one slot of the final shader's uGlows: the touch glow of
+/// one lit shape (glass_glow.glsl), in the draw's matte device pixels.
+@internal
+enum GlowLane implements UniformLane {
+  /// The spot's center, its falloff `log2(e) / (2 sigma^2)` per squared
+  /// device pixel, and its gain.
+  spot(4),
+
+  /// The box of the shape the glow lights: its center and half size.
+  fence(4),
+
+  /// The wash, faded by the shape's visibility.
+  wash,
+
+  /// The shape's visibility, which fades the spot's dodge.
+  visibility,
+
+  /// The radii of the fence's corners along x and y, which round the box to
+  /// the shape's outline: other glass in the box's corners stays unlit.
+  corners(2);
+
+  const GlowLane([this.width = 1]);
 
   @override
   final int width;
@@ -886,13 +961,15 @@ enum BandLane implements UniformLane {
   /// The band's rect.
   rect(4),
 
-  /// The frost, in device pixels, the band adds to what it reads.
-  frost,
+  /// The sigma, in device pixels, of the band's blur where its mask is
+  /// whole.
+  sigma,
 
-  /// The fragment row where the fade and the frost are whole.
+  /// The fragment row where the fade and the mask are whole.
   fadeWhole,
 
-  /// The fragment row where the fade and the frost are gone.
+  /// The fragment row where the fade and the mask are down to their
+  /// floors.
   fadeGone,
 
   /// How much lighter the color is drawn.
@@ -908,9 +985,84 @@ enum BandLane implements UniformLane {
   /// How much of the band is shown.
   presence,
   saturation,
-  hairlineColor(3);
+  hairlineColor(3),
+
+  /// What the mask, and the fade, fall to past the row where they dissolve:
+  /// a hard band's mask keeps a floor and its fade stays whole.
+  frostFloor,
+  fadeFloor,
+
+  /// The share of [sigma] the blur keeps where the mask is at 0, 0.25, 0.5
+  /// and 0.75.
+  taper(4),
+
+  /// 1 where the band gives way to what lies under it as its mask goes, as
+  /// a soft band does; 0 where it covers it to its edge.
+  fadesOut,
+
+  /// How the band mixes its fill in: how far a channel moves toward the
+  /// fill where it is lighter and where it is darker, how much of the result
+  /// it covers, and 1 where all three fall with the mask, as a soft band's
+  /// do, 0 where they hold.
+  fill(4),
+
+  /// Where the band reads its fill from the levels beside the copy
+  /// (`bandFillLanes`): the inverse of the level's stride, 0 for none, and
+  /// the offset to its cells.
+  fillAt(3);
 
   const BandLane([this.width = 1]);
+
+  @override
+  final int width;
+}
+
+/// The floats of `backdrop_band.frag`'s uBandFrost: a scroll edge's frost
+/// drawn from a copy and the levels beside it, in fragment coordinates.
+@internal
+enum BandFrostLane implements UniformLane {
+  /// The color matrix's 4 x 4 part, a column each: what the red, green,
+  /// blue and alpha it reads add to each channel it draws.
+  fromRed(4),
+  fromGreen(4),
+  fromBlue(4),
+  fromAlpha(4),
+
+  /// The color matrix's offset, as a share of full intensity.
+  offset(4),
+
+  /// The copy in the texture, in its pixels, half a pixel in from its edge.
+  bounds(4),
+
+  /// The fragments the frost covers: each pixel is covered as much as it
+  /// lies inside.
+  shown(4),
+
+  /// The share of [sigma] the blur keeps where the mask is at 0, 0.25, 0.5
+  /// and 0.75.
+  taper(4),
+
+  /// The fragment rows where the mask is whole and where it is down to its
+  /// floor, and the floor.
+  rows(3),
+
+  /// 1 where the frost gives way to what lies under it as its mask goes, as
+  /// a soft band's does; 0 where it covers it to its edge.
+  fadesOut,
+
+  /// The copy's pixels per fragment.
+  scale,
+
+  /// The sigma, in the copy's pixels, of the blur where the mask is whole.
+  sigma,
+
+  /// How the frost mixes its fill in, as [BandLane.fill].
+  fill(4),
+
+  /// Where the frost reads its fill, as [BandLane.fillAt].
+  fillAt(3);
+
+  const BandFrostLane([this.width = 1]);
 
   @override
   final int width;
@@ -950,8 +1102,9 @@ String _laneName(String prefix, UniformLane lane) =>
 String _slotLanes(
   String block,
   List<UniformLane> lanes, {
-  required int slots,
+  required String slots,
   required String prefix,
+  bool highp = false,
 }) {
   final vec4s = laneBlockFloats(lanes) ~/ 4;
   String vec4(int i) => '$block[(slot) * $vec4s${i == 0 ? '' : ' + $i'}]';
@@ -959,7 +1112,7 @@ String _slotLanes(
       '#define ${_laneName(prefix, lane)}(slot) '
       '${_laneValue(vec4, laneOffset(lanes, lane), lane.width)}';
   return [
-    'uniform vec4 $block[${slots * vec4s}];',
+    'uniform ${highp ? 'highp ' : ''}vec4 $block[$slots * $vec4s];',
     for (final lane in lanes) define(lane),
   ].join('\n');
 }
@@ -1042,7 +1195,7 @@ ${[for (final type in RawShapeType.values) '#define ${type._macro} ${_float(type
 ${_rows('SHAPE', ShapeLane.values, ['PRIMITIVE', 'INVERSE_BASIS', 'PLACEMENT'])}
 ${_rows('SQUIRCLE', SquircleLane.values, ['DEGREES_AND_SPANS', 'CIRCLE_CENTERS', 'AXES_AND_RADII'])}
 const float kOpticalCornerRadiusScale = ${_float(opticalCornerRadiusScale)};
-const float kRimLineBias = ${_float(1 / ios27RimLightAmount - 2)};
+const float kRimLineBias = ${_float(1 / rimLightAmount - 2)};
 const float kSmoothUnionDepth = ${_float(smoothUnionDepth)};
 
 const float kGlintBleed = ${_float(GlassGlint.bleed)};
@@ -1069,10 +1222,12 @@ const float kCopyPixelBoxVariance = ${_float(copyPixelBoxVariance)};
 const float kCoarseSourceLevel = ${_float(coarseSourceLevel.toDouble())};
 const float kLevelRing = ${_float(levelRing.toDouble())};
 const float kLevelSpanScale = ${_float(levelSpanScale)};
+const float kLevelReach = ${_float(levelReach.toDouble())};
 const float kLevelSourceTent = ${_float(levelSourceTent)};
 const float kLevelSourceSpan = ${_float(levelSourceSpan)};
 const float kLevelSpanKnee = ${_float(levelSpanKnee)};
 const vec3 kFrostEase = ${_vec3(frostEase)};
+const float kBandFadeMask = ${_float(bandFadeMask)};
 const vec3 LUMA_WEIGHTS = ${_vec3(lumaWeights)};
 const float kFaceChromaLift = ${_float(faceChromaLift)};
 const vec3 kPartingMirror = ${_vec3(partingMirror)};
@@ -1098,6 +1253,14 @@ const float kLeastBevelShadowStrength = ${_float(GlassRim.leastBevelShadowStreng
     'bent_content_lanes.glsl',
     _lanes('uBent', BentContentLane.values),
   ),
+  'copy_lanes.glsl': _guarded(
+    'copy_lanes.glsl',
+    _lanes('uCopy', CopyLane.values, highp: true),
+  ),
+  'band_frost_lanes.glsl': _guarded(
+    'band_frost_lanes.glsl',
+    _lanes('uBandFrost', BandFrostLane.values, highp: true),
+  ),
   'final_lanes.glsl': _guarded('final_lanes.glsl', '''
 ${_lanes('uGeometry', GeometryLane.values, highp: true)}
 
@@ -1105,11 +1268,15 @@ ${_lanes('uFace', FaceLane.values)}
 
 ${_lanes('uMapping', MappingLane.values, highp: true)}
 
-${_slotLanes('uRecipes', RecipeLane.values, slots: colorModelSlotCount, prefix: 'recipe')}
+${_slotLanes('uRecipes', RecipeLane.values, slots: 'COLOR_MODEL_SLOTS', prefix: 'recipe')}
 
 ${_lanes('uEffects', EffectsLane.values, highp: true)}
 
-${_lanes('uCopy', CopyLane.values, highp: true)}
+#if GLOW_SLOTS > 0
+${_slotLanes('uGlows', GlowLane.values, slots: 'GLOW_SLOTS', prefix: 'glow', highp: true)}
+#endif
+
+#include "copy_lanes.glsl"
 
 #if FROST_BAND
 ${_lanes('uBand', BandLane.values, highp: true, prefix: 'uBand')}

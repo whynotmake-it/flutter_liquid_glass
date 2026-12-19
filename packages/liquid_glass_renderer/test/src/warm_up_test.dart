@@ -42,6 +42,10 @@ final _copyPrograms = {
     ShaderProgram.backdropFrostAxis,
     ShaderProgram.copyLevels,
     ShaderProgram.copyLevelsCover,
+    ShaderProgram.copyLevelsRows,
+    ShaderProgram.copyLevelsFillRows,
+    ShaderProgram.copyLevelsFillRowsCover,
+    ShaderProgram.backdropBand,
   ])
     program.key,
 };

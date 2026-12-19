@@ -1,5 +1,5 @@
 name: liquid_glass_renderer_example
-description: "Liquid Glass playground for liquid_glass_renderer."
+description: "Examples of liquid_glass_renderer: a short program and the playground."
 publish_to: 'none'
 version: 0.1.0
 
@@ -16,6 +16,9 @@ dependencies:
     path: ../
   material_ui: ^1.11.0
   motor: ^1.1.0
+  # stupid_simple_sheet 1.0.0-dev.7 reads ScrollDragMode, which 1.0.0-dev.5
+  # removed; its later versions need motor 2.
+  scroll_drag_detector: ">=1.0.0-dev.3 <1.0.0-dev.5"
   stupid_simple_sheet: ^1.0.0-dev.4
 
 dev_dependencies:

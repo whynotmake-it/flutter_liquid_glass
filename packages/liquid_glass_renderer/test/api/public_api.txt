@@ -1,5 +1,5 @@
 # package:liquid_glass_renderer/liquid_glass_renderer.dart
-class LiquidGlass extends StatefulWidget
+class LiquidGlass extends StatelessWidget
   const LiquidGlass.live({
     required ValueListenable<LiquidGlassShapeFrame> frame,
     required Widget child,
@@ -18,7 +18,7 @@ class LiquidGlass extends StatefulWidget
   final ValueListenable<LiquidGlassShapeFrame>? frame
   final LiquidShape? shape
   final Color? tint
-  overrides: createState, debugFillProperties
+  overrides: build, debugFillProperties
 final class LiquidGlassAvailableSupport extends LiquidGlassSupport
   final LiquidGlassDeviceClass deviceClass
   overrides: ==, hashCode, toString
@@ -27,13 +27,22 @@ sealed class LiquidGlassBackdrop
   const factory LiquidGlassBackdrop.solid(Color color)
 sealed class LiquidGlassBackdropEffect
 class LiquidGlassBackdropFilter extends SingleChildRenderObjectWidget
-  const LiquidGlassBackdropFilter({
+  const LiquidGlassBackdropFilter.grouped({
     required LiquidGlassFilterEffect effect,
     BlendMode blendMode = ...,
     bool enabled = ...,
     Widget? child,
     Key? key,
   })
+  const LiquidGlassBackdropFilter({
+    required LiquidGlassFilterEffect effect,
+    BlendMode blendMode = ...,
+    bool enabled = ...,
+    BackdropKey? backdropGroupKey,
+    Widget? child,
+    Key? key,
+  })
+  final BackdropKey? backdropGroupKey
   final BlendMode blendMode
   final LiquidGlassFilterEffect effect
   final bool enabled
@@ -84,6 +93,10 @@ final class LiquidGlassContentBend
   final double amount
   final double depth
   double shownDepth(double at)
+  static double shownDepthThrough(
+    Iterable<LiquidGlassContentBend> bends,
+    double at,
+  )
   overrides: ==, hashCode, toString
 final class LiquidGlassCustomSettings extends LiquidGlassSettings
   final double? blur
@@ -162,21 +175,30 @@ sealed class LiquidGlassFrostBand extends LiquidGlassBackdropEffect
   const factory LiquidGlassFrostBand.hard({
     required double sigma,
     required AxisDirection edge,
-    required Color fade,
-    required Color line,
+    required Color fadeColor,
+    required Color lineColor,
     required double saturation,
     required double lighten,
+    double frostStart,
+    double frostFloor,
+    LiquidGlassFrostTaper taper,
+    LiquidGlassFrostFill fill,
     double presence,
   })
   const factory LiquidGlassFrostBand.soft({
     required double sigma,
     required AxisDirection edge,
-    required Color fade,
+    required Color fadeColor,
     required double fadeStart,
+    double fadeEnd,
+    LiquidGlassFrostTaper taper,
+    LiquidGlassFrostFill fill,
     double presence,
   })
   final AxisDirection edge
-  final Color fade
+  final Color fadeColor
+  abstract Shader fadeShader(Rect rect, Color color)
+  final LiquidGlassFrostFill fill
   abstract void paintOver(
     Canvas canvas,
     Rect rect, {
@@ -184,9 +206,39 @@ sealed class LiquidGlassFrostBand extends LiquidGlassBackdropEffect
   })
   final double presence
   final double sigma
+  final LiquidGlassFrostTaper taper
+final class LiquidGlassFrostFill
+  const LiquidGlassFrostFill({
+    required double sigma,
+    required double lighten,
+    required double darken,
+    required double cover,
+  })
+  final double cover
+  final double darken
+  bool get fills
+  final double lighten
+  static const LiquidGlassFrostFill none
+  final double sigma
+  overrides: ==, hashCode, toString
 final class LiquidGlassFrostFilterEffect extends LiquidGlassFilterEffect
   final List<double>? colorMatrix
   final double sigma
+  overrides: ==, hashCode, toString
+final class LiquidGlassFrostTaper
+  const LiquidGlassFrostTaper({
+    required double atZero,
+    required double atQuarter,
+    required double atHalf,
+    required double atThreeQuarters,
+  })
+  double at(double mask)
+  final double atHalf
+  final double atQuarter
+  final double atThreeQuarters
+  final double atZero
+  static const LiquidGlassFrostTaper followsMask
+  List<double> get stops
   overrides: ==, hashCode, toString
 final class LiquidGlassGlow
   const LiquidGlassGlow({
@@ -201,10 +253,12 @@ final class LiquidGlassGlow
   final double wash
   overrides: ==, hashCode, toString
 final class LiquidGlassHardFrostBand extends LiquidGlassFrostBand
+  final double frostFloor
+  final double frostStart
   final double lighten
-  final Color line
+  final Color lineColor
   final double saturation
-  overrides: ==, hashCode, paintOver, toString
+  overrides: ==, fadeShader, hashCode, paintOver, toString
 final class LiquidGlassImageFilterEffect extends LiquidGlassFilterEffect
   final ImageFilter filter
   final double reach
@@ -219,6 +273,9 @@ final class LiquidGlassIos27LensSettings extends LiquidGlassSettings
   final double lift
   final bool pulls
   final bool small
+  overrides: ==, hashCode, toString
+final class LiquidGlassIos27LoupeSettings extends LiquidGlassSettings
+  final double open
   overrides: ==, hashCode, toString
 final class LiquidGlassIos27Settings extends LiquidGlassSettings
   final bool castsShadow
@@ -250,7 +307,9 @@ final class LiquidGlassLayerFrame
   const LiquidGlassLayerFrame({
     required LiquidGlassSettings settings,
     LiquidGlassField? field,
+    double contentBlurSigma = ...,
   })
+  final double contentBlurSigma
   final LiquidGlassField? field
   final LiquidGlassSettings settings
   overrides: ==, hashCode, toString
@@ -279,11 +338,35 @@ final class LiquidGlassLens
   final double pullDepth
   final double shrink
   overrides: ==, hashCode, toString
+enum LiquidGlassPassKind
+  copy,
+  levels,
+  frost,
+  blur,
+  halving,
+  glass,
+  finished,
+  backdrop,
+final class LiquidGlassPassWork
+  const LiquidGlassPassWork({
+    int passes = ...,
+    int pixels = ...,
+    int reads = ...,
+  })
+  LiquidGlassPassWork +(LiquidGlassPassWork other)
+  final int passes
+  final int pixels
+  final int reads
+  overrides: ==, hashCode, toString
 final class LiquidGlassPathSilhouette extends LiquidGlassSilhouette
   final Path path
   overrides: ==, bounds, hashCode, toString
 final class LiquidGlassPendingSupport extends LiquidGlassSupport
   overrides: ==, hashCode, toString
+final class LiquidGlassPlace
+  static LiquidGlassPlace? maybeOf(BuildContext context)
+  Widget wrap(Widget child)
+  overrides: ==, hashCode
 final class LiquidGlassReadBackdrop extends LiquidGlassBackdrop
   overrides: ==, hashCode, toString
 sealed class LiquidGlassSettings
@@ -297,10 +380,11 @@ sealed class LiquidGlassSettings
     List<LiquidGlassShadow> shadows,
   })
   const factory LiquidGlassSettings.ios27Clear()
-  const factory LiquidGlassSettings.ios27Knob({required double lift})
   const factory LiquidGlassSettings.ios27Lens({required double lift})
+  const factory LiquidGlassSettings.ios27Loupe({required double open})
   const factory LiquidGlassSettings.ios27Regular({bool castsShadow})
-  const factory LiquidGlassSettings.ios27Thumb({required double lift})
+  const factory LiquidGlassSettings.ios27SliderThumb({required double lift})
+  const factory LiquidGlassSettings.ios27SwitchThumb({required double lift})
 final class LiquidGlassShaderFilterEffect extends LiquidGlassFilterEffect
   final List<double> floats
   final List<Image> images
@@ -327,11 +411,13 @@ final class LiquidGlassShapeFrame
     Rect? rect,
     double scaleX = ...,
     double scaleY = ...,
+    Size? restingSize,
     LiquidGlassGlow? glow,
   })
   LiquidGlassBody bodyIn(Size boxSize)
   final LiquidGlassGlow? glow
   final Rect? rect
+  final Size? restingSize
   final double scaleX
   final double scaleY
   final LiquidShape shape
@@ -352,8 +438,9 @@ sealed class LiquidGlassSilhouette
     double visibility = ...,
   })
 final class LiquidGlassSoftFrostBand extends LiquidGlassFrostBand
+  final double fadeEnd
   final double fadeStart
-  overrides: ==, hashCode, paintOver, toString
+  overrides: ==, fadeShader, hashCode, paintOver, toString
 final class LiquidGlassSolidBackdrop extends LiquidGlassBackdrop
   final Color color
   overrides: ==, hashCode, toString
@@ -363,30 +450,35 @@ sealed class LiquidGlassSupport
   })
   const factory LiquidGlassSupport.pending()
   const factory LiquidGlassSupport.unavailable(String reason)
-class LiquidGlassTheme extends StatelessWidget
+class LiquidGlassTheme extends InheritedTheme
   const LiquidGlassTheme({
+    required LiquidGlassThemeData data,
+    required Widget child,
+    Key? key,
+  })
+  final LiquidGlassThemeData data
+  static LiquidGlassThemeData? maybeOf(BuildContext context)
+  static Widget merge({
     required Widget child,
     Brightness? brightness,
     bool? highContrast,
     double? sliderPosition,
     bool? reduceTransparency,
+    bool? reduceMotion,
+    bool? prefersReducedResourceUsage,
     LiquidGlassFallback? fallback,
     Key? key,
   })
-  final Brightness? brightness
-  final Widget child
-  final LiquidGlassFallback? fallback
-  final bool? highContrast
   static LiquidGlassThemeData of(BuildContext context)
-  final bool? reduceTransparency
-  final double? sliderPosition
-  overrides: build, debugFillProperties
-final class LiquidGlassThemeData
+  overrides: debugFillProperties, updateShouldNotify, wrap
+final class LiquidGlassThemeData with Diagnosticable
   const LiquidGlassThemeData({
     Brightness? brightness,
     bool? highContrast,
     double sliderPosition = ...,
     bool reduceTransparency = ...,
+    bool? reduceMotion,
+    bool prefersReducedResourceUsage = ...,
     LiquidGlassFallback fallback = ...,
   })
   final Brightness? brightness
@@ -395,13 +487,23 @@ final class LiquidGlassThemeData
     bool? highContrast,
     double? sliderPosition,
     bool? reduceTransparency,
+    bool? reduceMotion,
+    bool? prefersReducedResourceUsage,
     LiquidGlassFallback? fallback,
   })
+  LiquidGlassFallback get effectiveFallback
   final LiquidGlassFallback fallback
   final bool? highContrast
+  static LiquidGlassThemeData lerp(
+    LiquidGlassThemeData a,
+    LiquidGlassThemeData b,
+    double t,
+  )
+  final bool prefersReducedResourceUsage
+  final bool? reduceMotion
   final bool reduceTransparency
   final double sliderPosition
-  overrides: ==, hashCode, toString
+  overrides: ==, debugFillProperties, hashCode
 final class LiquidGlassUnavailableSupport extends LiquidGlassSupport
   final String reason
   overrides: ==, hashCode, toString
@@ -444,6 +546,10 @@ sealed class LiquidShape extends OutlinedBorder
 @visibleForTesting void debugOverrideLiquidGlassSupport(
   LiquidGlassSupport? support,
 )
+LiquidGlassLens liquidGlassLensOf(
+  LiquidGlassSettings settings, {
+  required double shortSide,
+})
 final ValueListenable<LiquidGlassSupport> liquidGlassSupport
 Future<LiquidGlassSupport> precacheLiquidGlass({bool warmUp = ...})
 
@@ -461,16 +567,21 @@ enum LiquidGlassFallback (see package:liquid_glass_renderer/liquid_glass_rendere
 class LiquidGlassField (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassFilterEffect (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassFrostBand (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+class LiquidGlassFrostFill (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassFrostFilterEffect (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+class LiquidGlassFrostTaper (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassGlow (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassHardFrostBand (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassImageFilterEffect (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassIos27ColorModel (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassIos27LensColorModel (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassIos27LensSettings (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+class LiquidGlassIos27LoupeSettings (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassIos27Settings (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassLayerFrame (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassLens (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+enum LiquidGlassPassKind (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+class LiquidGlassPassWork (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassPathSilhouette (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassPendingSupport (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassReadBackdrop (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
@@ -500,6 +611,8 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer
     required Rect clip,
     BlendMode blendMode = ...,
   })
+  BackdropKey? get backdropKey
+  set backdropKey(BackdropKey? value)
   BlendMode get blendMode
   set blendMode(BlendMode value)
   Rect get clip
@@ -519,15 +632,28 @@ final class LiquidGlassBentContent
     required double devicePixelRatio,
     required void Function(PaintingContext, Offset) content,
     Path? clip,
-    LiquidGlassSettings? partedAs,
+    LiquidGlassLens? parting,
   })
+typedef LiquidGlassMaskFade = ({Rect rect, Shader shader})
+class LiquidGlassSeededMaskLayer extends ContainerLayer
+  LiquidGlassSeededMaskLayer()
+  List<({Rect rect, Shader shader})> get fades
+  set fades(List<({Rect rect, Shader shader})> value)
+  Rect get seedClip
+  set seedClip(Rect value)
+  @internal set seeded(bool value)
+  bool get seeded
+  overrides: addToScene, debugFillProperties, dispose, updateSubtreeNeedsAddToScene
 class RenderLiquidGlassBackdropFilter extends RenderProxyBox with LiquidGlassBackdropFilterHost
   RenderLiquidGlassBackdropFilter({
     required LiquidGlassFilterEffect effect,
     BlendMode blendMode = ...,
     bool enabled = ...,
+    BackdropKey? backdropKey,
     RenderBox? child,
   })
+  BackdropKey? get backdropKey
+  set backdropKey(BackdropKey? value)
   BlendMode get blendMode
   set blendMode(BlendMode value)
   LiquidGlassFilterEffect get effect
@@ -542,8 +668,10 @@ class LiquidGlass (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassBackdropFilter (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassBlendGroup (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassLayer (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+class LiquidGlassPlace (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassTheme (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 class LiquidGlassVisibility (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 function debugOverrideLiquidGlassSupport (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
+function liquidGlassLensOf (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 variable liquidGlassSupport (see package:liquid_glass_renderer/liquid_glass_renderer.dart)
 function precacheLiquidGlass (see package:liquid_glass_renderer/liquid_glass_renderer.dart)

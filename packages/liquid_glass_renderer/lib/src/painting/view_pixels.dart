@@ -22,6 +22,21 @@ extension type const DeviceBox._(Rect rect) {
   /// The bottom edge, in device pixels.
   double get bottom => rect.bottom;
 
+  /// The width, in device pixels.
+  double get width => rect.width;
+
+  /// The height, in device pixels.
+  double get height => rect.height;
+
+  /// The top left corner.
+  Offset get topLeft => rect.topLeft;
+
+  /// The size, in device pixels.
+  Size get size => rect.size;
+
+  /// Whether the box holds no pixel.
+  bool get isEmpty => rect.isEmpty;
+
   /// The pixels both boxes hold.
   DeviceBox intersect(DeviceBox other) =>
       DeviceBox._(rect.intersect(other.rect));
@@ -38,11 +53,34 @@ extension type const DeviceBox._(Rect rect) {
             (bottom / share).ceilToDouble() * share,
           ),
         );
+
+  /// The pixels across the box of a copy whose pixels hold [share] device
+  /// pixels along each side.
+  (int, int) pixelsOn(int share) =>
+      ((width / share).round(), (height / share).round());
+
+  /// The box grown to hold [pixels], a rect whose edges lie on whole device
+  /// pixels.
+  DeviceBox holding(Rect pixels) => DeviceBox._(rect.expandToInclude(pixels));
 }
 
 // Impeller reuses an offscreen target only at exactly the same size, and
 // allocating one stalls the frame (11-36 ms on a Pixel 10).
 const _pixelBucket = 64;
+
+// How far off whole pixels of a copy an edge [ViewPixels.cover] keeps on
+// them lies, in that copy's pixels: a rect laid out from a box and scaled
+// back lands a hair off them.
+const _hair = 1e-6;
+
+// The most device pixels along each side one pixel of a copy holds.
+const _mostShare = 16;
+
+// The least a rect reaches along each side, in device pixels, that holds
+// some of the screen ([ViewPixels.holdsPixels]): twice the four hairs of the
+// coarsest copy's pixels the two covers a read's layer is laid out by round
+// off its edges.
+const _leastHeld = 8 * _mostShare * _hair;
 
 /// The screen's device pixels: the one ratio a frame's glass lays its copies
 /// out at.
@@ -58,13 +96,22 @@ extension type const ViewPixels(double devicePixelRatio) {
     final pixels = devicePixelRatio / share;
     return DeviceBox._(
       Rect.fromLTRB(
-        (rect.left * pixels + 1e-6).floorToDouble() * share,
-        (rect.top * pixels + 1e-6).floorToDouble() * share,
-        (rect.right * pixels - 1e-6).ceilToDouble() * share,
-        (rect.bottom * pixels - 1e-6).ceilToDouble() * share,
+        (rect.left * pixels + _hair).floorToDouble() * share,
+        (rect.top * pixels + _hair).floorToDouble() * share,
+        (rect.right * pixels - _hair).ceilToDouble() * share,
+        (rect.bottom * pixels - _hair).ceilToDouble() * share,
       ),
     );
   }
+
+  /// Whether [rect] (logical pixels) holds some of the screen's pixels at
+  /// every share a copy of it is laid out at: it reaches further along each
+  /// side than [cover] rounds off its edges at sixteen device pixels a side.
+  /// A sliver under that, a 7800th of a device pixel, shows no level of any
+  /// pixel.
+  bool holdsPixels(Rect rect) =>
+      rect.width * devicePixelRatio > _leastHeld &&
+      rect.height * devicePixelRatio > _leastHeld;
 
   /// [box] in logical pixels.
   Rect logical(DeviceBox box) => Rect.fromLTRB(

@@ -70,26 +70,41 @@ def unlock():
 
 
 def thermal():
+    """The thermal status, the skin and SoC (TPU) temperatures, and the CPU and
+    GPU cooling devices that throttle now. A user build reads no CPU zone, so
+    throttling is what tells a hot SoC."""
     out = sh("dumpsys", "thermalservice")
     m = re.search(r"Thermal Status:\s*(\d+)", out)
     status = int(m.group(1)) if m else 9
-    skin = None
     current = out.split("Current temperatures from HAL:", 1)[-1]
-    mm = re.search(r"mValue=([\d.]+), mType=3, mName=VIRTUAL-SKIN,", current)
-    if mm:
-        skin = float(mm.group(1))
-    return status, skin
+
+    def temperature(name):
+        mm = re.search(r"mValue=([\d.]+), mType=\d+, mName=%s," % name, current)
+        return float(mm.group(1)) if mm else None
+
+    cooling = out.split("Current cooling devices from HAL:", 1)[-1]
+    throttled = [
+        name
+        for value, name in re.findall(
+            r"CoolingDevice\{mValue=(\d+), mType=\d+, mName=([\w-]+)\}", cooling)
+        if int(value) > 0 and ("cpufreq" in name or "gpufreq" in name)
+    ]
+    return {"status": status, "skin": temperature("VIRTUAL-SKIN"),
+            "soc": temperature("TPU"), "throttled": throttled}
 
 
 def wait_cool(max_skin, min_wait):
+    """Waits [min_wait] s, then until nothing throttles (and the skin is at most
+    [max_skin] where one is given), at most 900 s."""
     time.sleep(min_wait)
     waited = min_wait
     while True:
-        status, skin = thermal()
-        if status == 0 and (skin is None or max_skin is None or skin <= max_skin):
-            return status, skin, waited, True
+        t = thermal()
+        if (t["status"] == 0 and not t["throttled"] and
+                (max_skin is None or t["skin"] is None or t["skin"] <= max_skin)):
+            return t, waited, True
         if waited > 900:
-            return status, skin, waited, False
+            return t, waited, False
         time.sleep(10)
         waited += 10
 
@@ -195,9 +210,11 @@ def run_once(out, arm, pkg, activity, scenario, rep, warmup, measure, extra, gat
     if done.exists() and json.loads(done.read_text()).get("status") == "ok":
         return json.loads(done.read_text())
     run_dir.mkdir(parents=True, exist_ok=True)
-    status, skin, waited, gate_reached = wait_cool(*gate)
+    t, waited, gate_reached = wait_cool(*gate)
+    skin = t["skin"]
     result = {"arm": arm, "pkg": pkg, "scenario": scenario, "rep": rep,
-              "thermalStatus": status, "skinC": skin, "cooldownS": waited,
+              "thermalStatus": t["status"], "skinC": skin, "socC": t["soc"],
+              "throttled": t["throttled"], "cooldownS": waited,
               "status": "ok", "startEpoch": time.time()}
     if not gate_reached:
         result["status"] = "failed:thermal"
@@ -292,7 +309,9 @@ def main():
     ap.add_argument("--warmup", type=int, default=4)
     ap.add_argument("--measure", type=int, default=12)
     ap.add_argument("--out", required=True)
-    ap.add_argument("--max-skin", type=float, default=None)
+    ap.add_argument("--max-skin", type=float, default=None,
+                    help="also wait until the skin is this cool; by default only "
+                         "until no CPU or GPU cooling device throttles")
     ap.add_argument("--min-cool", type=int, default=15)
     ap.add_argument("--extra", default="")
     ap.add_argument("--start-rep", type=int, default=1)
@@ -309,9 +328,10 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     try:
         unlock()
-        _, skin0 = thermal()
-        max_skin = a.max_skin if a.max_skin is not None else (skin0 + 1.5 if skin0 else None)
-        print(f"start skin={skin0} gate={max_skin}", flush=True)
+        t0 = thermal()
+        max_skin = a.max_skin
+        print(f"start skin={t0['skin']} soc={t0['soc']} throttled={t0['throttled']} "
+              f"skin gate={max_skin}", flush=True)
         (out / "meta.json").write_text(json.dumps({"arms": arms, "scenarios": scenarios,
                                                    "reps": a.reps, "warmup": a.warmup,
                                                    "measure": a.measure, "maxSkin": max_skin,

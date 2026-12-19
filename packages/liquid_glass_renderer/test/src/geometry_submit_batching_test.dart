@@ -85,10 +85,7 @@ void runGeometrySubmitBatchingTests() {
   testWidgets(
     'the atlases of a frame are drawn page by page while its scene is built',
     (tester) async {
-      tester.view
-        ..physicalSize = const Size(900, 900)
-        ..devicePixelRatio = 3;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(900, 900), pixelRatio: 3);
 
       await tester.pumpWidget(_scene(0));
       final postFrameFlushes =
@@ -102,7 +99,11 @@ void runGeometrySubmitBatchingTests() {
         final frameSubmits =
             FlutterGpuGeometryRenderer.debugBatchedSubmitCount - submits;
         if (!kDebugMode) continue;
-        expect(framePasses, 3, reason: 'one atlas per layer');
+        expect(
+          framePasses,
+          3,
+          reason: 'one atlas per layer',
+        );
         expect(
           frameSubmits,
           2,

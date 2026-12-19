@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_support.dart';
 
@@ -36,21 +38,39 @@ enum LiquidGlassFallback {
 
 /// What the system asks of glass, and where it draws fake glass: the one
 /// owner of the appearance, Increase Contrast, the Liquid Glass slider,
-/// Reduce Transparency and the fallback policy. Glass values carry none of
+/// Reduce Transparency, Reduce Motion, the system's wish for less resource
+/// use and the fallback policy. Glass values carry none of
 /// these, so every shape of a layer draws under one system state.
 ///
 /// `LiquidGlassTheme` puts it in the tree; `LiquidGlassTheme.of` resolves it.
 @immutable
-final class LiquidGlassThemeData {
-  /// System state for glass. A null [brightness] or [highContrast] follows
-  /// `MediaQuery` where the theme is read.
+final class LiquidGlassThemeData with Diagnosticable {
+  /// System state for glass. A null [brightness], [highContrast] or
+  /// [reduceMotion] follows `MediaQuery` where the theme is read.
   const LiquidGlassThemeData({
     this.brightness,
     this.highContrast,
     this.sliderPosition = 0,
     this.reduceTransparency = false,
+    this.reduceMotion,
+    this.prefersReducedResourceUsage = false,
     this.fallback = LiquidGlassFallback.whereWeak,
   });
+
+  /// The state [t] of the way from [a] to [b]: the slider position moves
+  /// linearly; the brightness, contrast, Reduce Transparency, Reduce Motion,
+  /// the wish for less resource use and fallback switch halfway, as the
+  /// system switches them.
+  static LiquidGlassThemeData lerp(
+    LiquidGlassThemeData a,
+    LiquidGlassThemeData b,
+    double t,
+  ) {
+    if (identical(a, b)) return a;
+    return (t < 0.5 ? a : b).copyWith(
+      sliderPosition: lerpDouble(a.sliderPosition, b.sliderPosition, t),
+    );
+  }
 
   /// Light or dark glass, or null for the platform's
   /// (`MediaQuery.platformBrightnessOf`).
@@ -80,8 +100,28 @@ final class LiquidGlassThemeData {
   /// Flutter does not report it, so apps pass it.
   final bool reduceTransparency;
 
-  /// Where glass draws fake glass.
+  /// Whether glass draws as iOS 27 draws it under Reduce Motion: the text
+  /// loupe (`LiquidGlassSettings.ios27Loupe`) bends nothing and parts no
+  /// colours; other glass draws as it does without it. Null follows the
+  /// platform's (`MediaQuery.disableAnimationsOf`, which iOS sets from
+  /// Reduce Motion).
+  final bool? reduceMotion;
+
+  /// Whether the system prefers that the app scale back resource-intensive
+  /// work, such as live effects: glass draws fake glass everywhere while it
+  /// is on, whatever [fallback] says ([effectiveFallback]).
+  ///
+  /// UIKit: `UITraitCollection.systemPrefersReducedResourceUsage` (iOS 27).
+  /// Flutter does not report it, so apps pass it.
+  final bool prefersReducedResourceUsage;
+
+  /// Where glass draws fake glass, as the app chose it.
   final LiquidGlassFallback fallback;
+
+  /// Where glass draws fake glass now: everywhere while the system prefers
+  /// reduced resource usage, else [fallback].
+  LiquidGlassFallback get effectiveFallback =>
+      prefersReducedResourceUsage ? LiquidGlassFallback.always : fallback;
 
   /// A copy with the given values replaced.
   LiquidGlassThemeData copyWith({
@@ -89,12 +129,17 @@ final class LiquidGlassThemeData {
     bool? highContrast,
     double? sliderPosition,
     bool? reduceTransparency,
+    bool? reduceMotion,
+    bool? prefersReducedResourceUsage,
     LiquidGlassFallback? fallback,
   }) => LiquidGlassThemeData(
     brightness: brightness ?? this.brightness,
     highContrast: highContrast ?? this.highContrast,
     sliderPosition: sliderPosition ?? this.sliderPosition,
     reduceTransparency: reduceTransparency ?? this.reduceTransparency,
+    reduceMotion: reduceMotion ?? this.reduceMotion,
+    prefersReducedResourceUsage:
+        prefersReducedResourceUsage ?? this.prefersReducedResourceUsage,
     fallback: fallback ?? this.fallback,
   );
 
@@ -105,6 +150,8 @@ final class LiquidGlassThemeData {
       other.highContrast == highContrast &&
       other.sliderPosition == sliderPosition &&
       other.reduceTransparency == reduceTransparency &&
+      other.reduceMotion == reduceMotion &&
+      other.prefersReducedResourceUsage == prefersReducedResourceUsage &&
       other.fallback == fallback;
 
   @override
@@ -113,12 +160,43 @@ final class LiquidGlassThemeData {
     highContrast,
     sliderPosition,
     reduceTransparency,
+    reduceMotion,
+    prefersReducedResourceUsage,
     fallback,
   );
 
   @override
-  String toString() =>
-      'LiquidGlassThemeData(brightness: $brightness, '
-      'highContrast: $highContrast, sliderPosition: $sliderPosition, '
-      'reduceTransparency: $reduceTransparency, fallback: $fallback)';
+  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
+    super.debugFillProperties(properties);
+    properties
+      ..add(EnumProperty('brightness', brightness, defaultValue: null))
+      ..add(
+        DiagnosticsProperty('highContrast', highContrast, defaultValue: null),
+      )
+      ..add(DoubleProperty('sliderPosition', sliderPosition, defaultValue: 0))
+      ..add(
+        FlagProperty(
+          'reduceTransparency',
+          value: reduceTransparency,
+          ifTrue: 'reduce transparency',
+        ),
+      )
+      ..add(
+        DiagnosticsProperty('reduceMotion', reduceMotion, defaultValue: null),
+      )
+      ..add(
+        FlagProperty(
+          'prefersReducedResourceUsage',
+          value: prefersReducedResourceUsage,
+          ifTrue: 'prefers reduced resource usage',
+        ),
+      )
+      ..add(
+        EnumProperty(
+          'fallback',
+          fallback,
+          defaultValue: LiquidGlassFallback.whereWeak,
+        ),
+      );
+  }
 }

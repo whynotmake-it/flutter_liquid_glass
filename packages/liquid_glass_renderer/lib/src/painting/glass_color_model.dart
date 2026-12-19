@@ -1,4 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_recipe.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_recipe_groups.dart';
+import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 
 /// Flutter's 4x5 color matrix that sets [saturation] on the luminance glass
@@ -28,20 +32,11 @@ List<double> saturationMatrix(
 ///
 /// A model is either the direct one ([GlassColorModel.direct]), which
 /// applies saturation, gamma and vibrancy per channel and adds no material
-/// of its own, or iOS 27's: [GlassColorModel.ios27Regular], whose face
-/// follows the size of the shape that wears it,
-/// [GlassColorModel.ios27Clear], and the lenses iOS lifts out of a held
-/// control, [GlassColorModel.ios27Lens] and [GlassColorModel.ios27SmallLens].
-/// The iOS 27 models draw the face iOS 27 gives its glass (`GlassRecipe`).
-///
-/// iOS gives glass a material by the shorter side of its shape. Up to 64
-/// points regular glass is a control's: light glass lifts black to 40 %,
-/// dark glass to 12.5 % and keeps 60 % of the backdrop's luminance. From 160
-/// points it is a panel's: a veil pulls the bright parts of light glass
-/// toward white and the dark parts of dark glass toward a dim grey, and dark
-/// glass keeps 45 % of the luminance. Between the two every part grows
-/// linearly; dark glass reaches its cap on luminance at 104 points. Each
-/// shape resolves this for itself, so shapes that share a layer do not
+/// of its own, or a look ([GlassLook]), whose face, rim and blur follow the
+/// size of the shape that wears it and the platform's settings: iOS 27's
+/// regular and clear glass and the lenses it lifts out of a held control
+/// (`Ios27RegularLook`, `Ios27ClearLook`, `Ios27LensLook`). Each shape
+/// wears its look at its own size, so shapes that share a layer do not
 /// change each other's look.
 @immutable
 sealed class GlassColorModel {
@@ -59,7 +54,7 @@ sealed class GlassColorModel {
   /// shadow cast by the rim. A strength left null is regular glass's in
   /// [brightness]; dark glass's contour is stronger and vanishes where the
   /// normal faces the light axis. The glass blurs and fills what it shows as
-  /// regular glass of [brightness] does.
+  /// [blursAs] does, regular glass of [brightness] where a widget draws it.
   ///
   /// The shapes of one layer light their rims alike, by the first direct
   /// model among them.
@@ -72,70 +67,134 @@ sealed class GlassColorModel {
     double? contourStrength,
     double? contourDirectionality,
     double? bevelShadowStrength,
+    GlassLook? blursAs,
   }) = GlassDirectColorModel._;
 
-  /// The iOS 27 regular material (`Glass.regular`) in [brightness], which
-  /// follows the size of the glass and the Liquid Glass slider.
-  ///
-  /// Along the slider a fill covers more of the face: white on light glass,
-  /// grey on dark glass. A tint runs from a darker tone of itself over a
-  /// black face to itself over a white one on light glass, and between two
-  /// tones close to itself on dark glass; a grey tint follows another law
-  /// than a color.
-  ///
-  /// The face agrees with captures of native iOS 27 glass over plain colors
-  /// within a level out of 255. Approximation: the tones of a color are
-  /// exact for fully saturated colors and up to 0.12 off the darker tone of
-  /// a pale one.
-  ///
-  /// With [highContrast], the face iOS 27 gives glass under the
-  /// Increase Contrast setting: less saturated, light glass lifts black
-  /// further under a more opaque white fill, dark glass caps its brightest
-  /// parts at a dark grey. The setting comes from the platform
-  /// (`MediaQuery.highContrastOf` on iOS); this model never reads it.
-  const factory GlassColorModel.ios27Regular({
-    required Brightness brightness,
-    bool highContrast,
-  }) = GlassIos27RegularColorModel._;
+  /// The look whose blur and fill glass of this model takes, or null for
+  /// direct glass not yet given its platform's
+  /// ([GlassDirectColorModel.blursAs]).
+  GlassLook? get blursAs;
+}
 
-  /// iOS 27 `Glass.clear` in [brightness], identical in light and dark
-  /// appearance and at every size and slider position but under Reduce
-  /// Transparency, whose fill is a quarter of white in light and of black in
-  /// dark (`GlassOptics.reduceTransparency`).
-  ///
-  /// Clear glass lifts black to 12.5 %, takes white to 108 % and passes
-  /// chroma through at 1.06, as on iOS 27. It takes
-  /// the tint tones of light glass in both appearances, and its glint
-  /// brightens its own face rather than pulling toward a fixed bright
-  /// target.
-  ///
-  /// With [highContrast], clear glass darkens its face under a black
-  /// fill and dims its rim highlight, as under iOS 27's Increase Contrast
-  /// setting.
-  const factory GlassColorModel.ios27Clear({
-    required Brightness brightness,
-    bool highContrast,
-  }) = GlassIos27ClearColorModel._;
+/// What glass wears at its size: a `look`, the `side` in points it wears it
+/// at ([GlassLook.wornSide]), and whether its tint is a grey (`greyTint`),
+/// which a look may tint by a law of its own. Glass that wears one look at
+/// one side and tint law draws one recipe, so a worn look keys the final
+/// shader's slots and the recipes' caches.
+@internal
+typedef WornLook = ({GlassLook look, double side, bool greyTint});
 
-  /// The lens iOS 27 lifts out of a held control over its selection, as a
-  /// tab bar's or a segmented control's, in [brightness].
-  ///
-  /// Its face changes no colour, its rim highlight is resting regular glass's
-  /// and its dark specular is its own, darker and reaching a third of a point
-  /// into the glass. It blurs and fills what it shows as regular glass of
-  /// [brightness] does. Its ring and drop shadows are the widget's to draw.
-  /// It is the look of a lens held on iOS 27.2.1, the same from 37 to 70
-  /// points, so glass of every size wears one look.
-  const factory GlassColorModel.ios27Lens({
-    required Brightness brightness,
-  }) = GlassIos27LensColorModel._;
+/// A [GlassColorModel] whose face, rim and blur follow the size of the glass
+/// that wears it and the platform's settings ([GlassSystem]).
+///
+/// Glass draws what its look answers at the side it wears it at
+/// ([recipeAt]) and names no law of its own. Looks are const values: layers
+/// compare appearances every frame, and a worn look keys the recipes'
+/// caches.
+abstract base class GlassLook extends GlassColorModel {
+  /// A look.
+  const GlassLook() : super._();
 
-  /// The lens of a held switch's knob or slider's thumb in [brightness]:
-  /// [GlassColorModel.ios27Lens] whose face lifts black to a tenth of
-  /// white and leaves white where it is.
-  const factory GlassColorModel.ios27SmallLens({
-    required Brightness brightness,
-  }) = GlassIos27LensColorModel._small;
+  @override
+  GlassLook get blursAs;
+
+  /// The shadow glass of this look casts where its shorter side is [side]
+  /// points.
+  DropShadowRecipe dropShadowAt(double side);
+
+  /// The side, in points, at which glass whose shorter side is [shortSide]
+  /// points wears this look: sizes that draw alike share one.
+  double wornSide(double shortSide);
+
+  /// What glass of this look draws worn at [side] points under [system].
+  GlassRecipe recipeAt(double side, GlassSystem system);
+
+  /// The law a tint of glass of this look follows, a grey tint's where
+  /// [greyTint].
+  TintLaw tintLaw({required bool greyTint});
+
+  /// The one blur, in logical pixels, by which glass of this look blurs
+  /// what it shows under [system] where a single blur stands in for its
+  /// recipe's: at the shorter side [side] of its smallest shape (a
+  /// toolbar's where none is known), on a display of [devicePixelRatio]
+  /// device pixels per logical pixel.
+  double blurSigmaAt(double? side, GlassSystem system, double devicePixelRatio);
+
+  /// Whether glass of this look blurs at all under [system]: [blurSigmaAt]
+  /// is above zero, at every size, exactly where this holds.
+  bool blursUnder(GlassSystem system);
+
+  /// How far glass wearing [other] looks from glass wearing [worn], one of
+  /// this look, as entries compared one after another, what shows most
+  /// first: glass past the final shader's slots draws with the slot nearest
+  /// it.
+  List<num> distance(WornLook worn, WornLook other);
+}
+
+/// A look that wears one [recipe] at every size and under every setting,
+/// its tint following [tint].
+@internal
+final class FixedLook extends GlassLook {
+  /// Glass that draws [recipe], its tint following [tint], casting
+  /// [dropShadow].
+  const FixedLook(
+    this.recipe, {
+    required this.tint,
+    this.dropShadow = const DropShadowRecipe(radius: 0, opacity: 0),
+  });
+
+  /// What glass of this look draws.
+  final GlassRecipe recipe;
+
+  /// The law its tint follows, a grey tint's too.
+  final TintLaw tint;
+
+  /// The shadow it casts at every size.
+  final DropShadowRecipe dropShadow;
+
+  @override
+  DropShadowRecipe dropShadowAt(double side) => dropShadow;
+
+  @override
+  GlassLook get blursAs => this;
+
+  @override
+  double wornSide(double shortSide) => 0;
+
+  @override
+  GlassRecipe recipeAt(double side, GlassSystem system) => recipe;
+
+  @override
+  TintLaw tintLaw({required bool greyTint}) => tint;
+
+  @override
+  double blurSigmaAt(
+    double? side,
+    GlassSystem system,
+    double devicePixelRatio,
+  ) =>
+      recipe.blur.radius *
+      recipe.blur.stops.first.strength *
+      recipe.blur.unit /
+      ImpellerBlur.deliveredFraction;
+
+  @override
+  bool blursUnder(GlassSystem system) => blurSigmaAt(null, system, 1) > 0;
+
+  @override
+  List<num> distance(WornLook worn, WornLook other) => [
+    if (other.look == this) 0 else 1,
+  ];
+
+  @override
+  bool operator ==(Object other) =>
+      other is FixedLook &&
+      other.recipe == recipe &&
+      other.tint == tint &&
+      other.dropShadow == dropShadow;
+
+  @override
+  int get hashCode => Object.hash(recipe, tint, dropShadow);
 }
 
 /// The [GlassColorModel] that applies its numbers directly
@@ -150,6 +209,7 @@ final class GlassDirectColorModel extends GlassColorModel {
     double? contourStrength,
     double? contourDirectionality,
     double? bevelShadowStrength,
+    this.blursAs,
   }) : glintStrength = glintStrength ?? _regularGlintStrength,
        contourStrength =
            contourStrength ??
@@ -207,6 +267,24 @@ final class GlassDirectColorModel extends GlassColorModel {
   /// rim on the sides and is absent at the bottom, as on iOS 27.
   final double bevelShadowStrength;
 
+  /// The look of its platform whose blur and fill the glass takes: regular
+  /// glass of its scheme where the widget that draws it gives it one.
+  @override
+  final GlassLook? blursAs;
+
+  /// This model, blurring as [look].
+  GlassDirectColorModel blurringAs(GlassLook look) => GlassDirectColorModel._(
+    brightness: brightness,
+    saturation: saturation,
+    transmissionGamma: transmissionGamma,
+    vibrancy: vibrancy,
+    glintStrength: glintStrength,
+    contourStrength: contourStrength,
+    contourDirectionality: contourDirectionality,
+    bevelShadowStrength: bevelShadowStrength,
+    blursAs: look,
+  );
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -218,7 +296,8 @@ final class GlassDirectColorModel extends GlassColorModel {
           other.glintStrength == glintStrength &&
           other.contourStrength == contourStrength &&
           other.contourDirectionality == contourDirectionality &&
-          other.bevelShadowStrength == bevelShadowStrength;
+          other.bevelShadowStrength == bevelShadowStrength &&
+          other.blursAs == blursAs;
 
   @override
   int get hashCode => Object.hash(
@@ -230,6 +309,7 @@ final class GlassDirectColorModel extends GlassColorModel {
     contourStrength,
     contourDirectionality,
     bevelShadowStrength,
+    blursAs,
   );
 
   @override
@@ -239,98 +319,5 @@ final class GlassDirectColorModel extends GlassColorModel {
       'brightness: $brightness, glintStrength: $glintStrength, '
       'contourStrength: $contourStrength, '
       'contourDirectionality: $contourDirectionality, '
-      'bevelShadowStrength: $bevelShadowStrength)';
-}
-
-/// The [GlassColorModel] of iOS 27 regular glass
-/// ([GlassColorModel.ios27Regular]).
-final class GlassIos27RegularColorModel extends GlassColorModel {
-  const GlassIos27RegularColorModel._({
-    required this.brightness,
-    this.highContrast = false,
-  }) : super._();
-
-  /// The colour scheme of the glass.
-  final Brightness brightness;
-
-  /// Whether the glass takes the face of the Increase Contrast setting.
-  final bool highContrast;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is GlassIos27RegularColorModel &&
-          other.brightness == brightness &&
-          other.highContrast == highContrast;
-
-  @override
-  int get hashCode => Object.hash(brightness, highContrast);
-
-  @override
-  String toString() =>
-      'GlassColorModel.ios27Regular(brightness: $brightness'
-      '${highContrast ? ', highContrast: true' : ''})';
-}
-
-/// The [GlassColorModel] of iOS 27 clear glass
-/// ([GlassColorModel.ios27Clear]).
-final class GlassIos27ClearColorModel extends GlassColorModel {
-  const GlassIos27ClearColorModel._({
-    required this.brightness,
-    this.highContrast = false,
-  }) : super._();
-
-  /// The colour scheme of the glass, which only Reduce Transparency's fill
-  /// reads.
-  final Brightness brightness;
-
-  /// Whether the glass takes the face of the Increase Contrast setting.
-  final bool highContrast;
-
-  @override
-  bool operator ==(Object other) =>
-      other is GlassIos27ClearColorModel &&
-      other.brightness == brightness &&
-      other.highContrast == highContrast;
-
-  @override
-  int get hashCode =>
-      Object.hash(GlassIos27ClearColorModel, brightness, highContrast);
-
-  @override
-  String toString() =>
-      'GlassColorModel.ios27Clear(brightness: $brightness'
-      '${highContrast ? ', highContrast: true' : ''})';
-}
-
-/// The [GlassColorModel] of a lens iOS 27 lifts out of a held control
-/// ([GlassColorModel.ios27Lens], [GlassColorModel.ios27SmallLens]).
-final class GlassIos27LensColorModel extends GlassColorModel {
-  const GlassIos27LensColorModel._({required this.brightness})
-    : small = false,
-      super._();
-
-  const GlassIos27LensColorModel._small({required this.brightness})
-    : small = true,
-      super._();
-
-  /// The colour scheme of the glass, whose blur and fill it takes.
-  final Brightness brightness;
-
-  /// Whether the lens is a knob's or a thumb's, whose face lifts black.
-  final bool small;
-
-  @override
-  bool operator ==(Object other) =>
-      other is GlassIos27LensColorModel &&
-      other.brightness == brightness &&
-      other.small == small;
-
-  @override
-  int get hashCode => Object.hash(GlassIos27LensColorModel, brightness, small);
-
-  @override
-  String toString() =>
-      'GlassColorModel.${small ? 'ios27SmallLens' : 'ios27Lens'}'
-      '(brightness: $brightness)';
+      'bevelShadowStrength: $bevelShadowStrength, blursAs: $blursAs)';
 }

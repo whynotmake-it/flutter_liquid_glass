@@ -57,6 +57,9 @@ final class Scaled extends ScreenPlace {
   final double x;
   final double y;
 
+  /// The one scale of both axes, or null where they differ.
+  double? get uniform => (x - y).abs() <= ScreenPlace.tolerance ? x : null;
+
   @override
   bool operator ==(Object other) =>
       other is Scaled && other.x == x && other.y == y;

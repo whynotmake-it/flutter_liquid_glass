@@ -54,9 +54,8 @@ void main() {
     if (_out.isNotEmpty) await _loadFonts();
   });
 
-  // The scene of the iOS 27 ground-truth capture
-  // `tool/apple_match/references/ios27-iphone17pro-ground-truth-v2/`
-  // `slider-000/tab_bar_holdout`: a three-tab system tab bar, 274 × 62 pt,
+  // The scene of an iOS 27 ground-truth capture on an iPhone 17 Pro
+  // (`slider-000/tab_bar_holdout`): a three-tab system tab bar, 274 × 62 pt,
   // centered 20.5 pt above the bottom, over solid black and white.
   for (final brightness in Brightness.values) {
     for (final (name, color) in [
@@ -83,7 +82,7 @@ void main() {
                 theme: CupertinoThemeData(brightness: brightness),
                 home: ColoredBox(
                   color: color,
-                  child: LiquidGlassTheme(
+                  child: LiquidGlassTheme.merge(
                     brightness: material.brightness,
                     sliderPosition: material.drawnSliderPosition,
                     child: LiquidGlassLayer(

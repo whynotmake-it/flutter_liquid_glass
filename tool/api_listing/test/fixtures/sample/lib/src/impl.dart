@@ -8,6 +8,22 @@ class _Base {
 
 class Engine {}
 
+mixin _$Gadget {
+  int get weight => 1;
+
+  @override
+  bool operator ==(Object other) => other is Gadget;
+
+  @override
+  int get hashCode => 0;
+}
+
+class Gadget with _$Gadget {
+  const Gadget();
+
+  void tune(int _level, {int? step}) {}
+}
+
 enum Mode {
   slow,
   fast;

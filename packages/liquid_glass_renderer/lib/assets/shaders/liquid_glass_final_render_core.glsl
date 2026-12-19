@@ -11,7 +11,6 @@ precision mediump float;
 #include "contour.glsl"
 #include "rim_light.glsl"
 #include "render.glsl"
-#include "glass_glow.glsl"
 #if FROST_BAND
 #include "frost.glsl"
 #endif
@@ -23,11 +22,15 @@ uniform highp vec2 uSize;
 // struct.
 #include "final_lanes.glsl"
 #include "copy_levels.glsl"
+#if FROST_BAND
+#include "band.glsl"
+#endif
 #define uRefractionFitsShape (uRefractionFits > 0.5)
 
 // The scroll edge's fade over what the glass reads, premultiplied: none
-// without a band.
-#if FROST_BAND
+// without a band, and none apart where the glass draws all of the band under
+// itself.
+#if FROST_BAND && !BAND_UNDER
 #define backdropFade uBandFade
 #else
 const vec4 backdropFade = vec4(0.0);
@@ -35,6 +38,9 @@ const vec4 backdropFade = vec4(0.0);
 
 #if COMPUTED_SHAPE
 #include "shape_geometry.glsl"
+#endif
+#if GLOW_SLOTS > 0
+#include "glass_glow.glsl"
 #endif
 
 // The fitted/default CA range is below the pixel response of the backdrop
@@ -72,6 +78,52 @@ bool readsOwnTexel() {
 }
 
 #if FROST_BAND
+// How far the band's mask has eased in at the fragment row [row].
+float bandEased(highp float row) {
+    return frostEase(clamp(
+        (row - uBandFadeGone) / (uBandFadeWhole - uBandFadeGone),
+        0.0,
+        1.0
+    ));
+}
+
+// What the band draws over [color], what lies at [copyUV] blurred by its
+// frost of [sigma] copy pixels where its mask is at [mask], eased in by
+// [eased]: its fill mixed in, its saturation, brightness and presence, then
+// its fade, premultiplied. Its hairline aside ([bandLined]).
+vec4 bandOver(
+    vec4 color,
+    highp vec2 copyUV,
+    float eased,
+    float mask,
+    highp float sigma
+) {
+    if (uBandFillAt.x > 0.0 && color.a > 0.0) {
+        color.rgb = bandFillMix(
+            color.rgb / color.a,
+            levelFillAt(uBackgroundTexture, copyUV, uBandFillAt),
+            mask,
+            uBandFill
+        ) * color.a;
+    }
+    vec3 rgb = color.rgb;
+    float luminance = dot(rgb, LUMA_WEIGHTS);
+    rgb = clamp(mix(vec3(luminance), rgb, uBandSaturation) + uBandLighten * color.a, 0.0, 1.0);
+    vec4 filtered = vec4(rgb, color.a) * uBandPresence *
+        bandCover(mask, sigma, uBandFadesOut);
+    vec4 fade = uBandFade * mix(uBandFadeFloor, 1.0, eased);
+    return fade + filtered * (1.0 - fade.a);
+}
+
+// [over] under the band's hairline where the fragment row [row] crosses it.
+vec4 bandLined(highp float row, vec4 over) {
+    if (row >= uBandHairlineRows.x && row < uBandHairlineRows.y) {
+        vec4 line = vec4(uBandHairlineColor * uBandHairlineAlpha, uBandHairlineAlpha) * uBandPresence;
+        return line + over * (1.0 - line.a);
+    }
+    return over;
+}
+
 vec4 bandColor(highp vec2 fragment) {
     vec2 inside = clamp(
         min(fragment + 0.5, uBandRect.zw) - max(fragment - 0.5, uBandRect.xy),
@@ -83,42 +135,83 @@ vec4 bandColor(highp vec2 fragment) {
     highp vec2 invSize = 1.0 / uSize;
     highp float copyScale = 1.0 / fragmentsPerTexel();
     highp vec2 halfTexel = invSize * 0.5;
-    vec4 color = frostEight(
+    highp vec2 copyUV = fragment * invSize * copyScale;
+    vec4 color = texture(
         uBackgroundTexture,
-        fragment * invSize * copyScale,
-        uBandFrost,
-        invSize * copyScale * frostMirror(fragment),
-        halfTexel * copyScale,
-        (vec2(1.0) - halfTexel) * copyScale
+        clamp(copyUV, halfTexel * copyScale, vec2(1.0) - halfTexel)
     );
-    vec3 rgb = color.rgb;
-    float luminance = dot(rgb, LUMA_WEIGHTS);
-    rgb = clamp(mix(vec3(luminance), rgb, uBandSaturation) + uBandLighten * color.a, 0.0, 1.0);
-    float whole = clamp(
-        (fragment.y - uBandFadeGone) / (uBandFadeWhole - uBandFadeGone),
-        0.0,
-        1.0
-    );
-    // The frost dissolves into what lies under it where the fade does, with
-    // no slope at either end.
-    vec4 filtered = vec4(rgb, color.a) * uBandPresence * frostEase(whole);
-    vec4 fade = uBandFade * whole;
-    if (fragment.y >= uBandHairlineRows.x && fragment.y < uBandHairlineRows.y) {
-        vec4 line = vec4(uBandHairlineColor * uBandHairlineAlpha, uBandHairlineAlpha) * uBandPresence;
-        fade = line + fade * (1.0 - line.a);
+    // The mask and the fade fall on one ease, with no slope at either end,
+    // each down to its floor; the mask narrows the blur by the band's taper
+    // and, for a soft band, its fill too.
+    float eased = bandEased(fragment.y);
+    float mask = mix(uBandFrostFloor, 1.0, eased);
+    highp float sigma = uBandSigma * frostTaper(mask, uBandTaper) / uLevelShare;
+    if (uLevelCoarsest > 0.0) {
+        color = levelBlur(uBackgroundTexture, color, copyUV, sigma);
     }
-    return (fade + filtered * (1.0 - fade.a)) * coverage;
+    return bandLined(
+        fragment.y,
+        bandOver(color, copyUV, eased, mask, sigma)
+    ) * coverage;
 }
 
+#if BAND_UNDER
+// What glass that draws the band under itself shows of what lies at
+// [copyUV], which the copy holds as [sharp]: the band drawn over it, as the
+// band's filter draws over what lies under it, and where [fills] moved
+// toward the glass's fill level with the band drawn over that too.
+//
+// NEAR: the band over the glass's fill level stands for the fill of what
+// the band draws, at the row the glass reads: they part where the band's
+// fill moves a channel one way and the other inside the fill's reach, and
+// where its mask and fade fall across that reach.
+vec4 underBand(vec4 sharp, highp vec2 copyUV, bool fills) {
+    highp vec2 fragment = copyUV * uSize * fragmentsPerTexel();
+    float eased = bandEased(fragment.y);
+    float mask = mix(uBandFrostFloor, 1.0, eased);
+    highp float sigma = uBandSigma * frostTaper(mask, uBandTaper) / uLevelShare;
+    vec4 frosted = sharp;
+    if (uLevelCoarsest > 0.0) {
+        frosted = levelBlur(uBackgroundTexture, sharp, copyUV, sigma);
+    }
+    vec4 band = bandLined(
+        fragment.y,
+        bandOver(frosted, copyUV, eased, mask, sigma)
+    );
+    vec4 under = band + sharp * (1.0 - band.a);
+    if (fills) {
+        vec4 fill = levelFill(uBackgroundTexture, copyUV);
+        vec4 filled = bandOver(fill, copyUV, eased, mask, sigma);
+        under.rgb = fillMix(under.rgb, filled.rgb + fill.rgb * (1.0 - filled.a));
+    }
+    return under;
+}
+#endif
+
+// What the band draws at [fragment] where the glass's edge leaves part of
+// it: the copy faded, or all of the band where the glass draws it under
+// itself.
 vec4 bandRim(highp vec2 fragment) {
     highp vec2 uv = fragment / uSize / fragmentsPerTexel();
     vec4 color = texture(uBackgroundTexture, uv);
+    #if BAND_UNDER
+    return underBand(color, uv, false);
+    #else
     vec4 fade = uBandFade;
     return fade + color * (1.0 - fade.a);
+    #endif
 }
-#define EMPTY_FRAGMENT bandColor(FlutterFragCoord().xy - uBackdropOrigin)
+// A band's color is drawn after the glass, where the glass draws none:
+// drawn at each of the glass's exits, its blur from the levels is inlined
+// twice, and the two take the band variant past 32 work registers on a
+// Mali-G78.
+#define GLASS_MAIN bool drawGlass()
+#define EMPTY_EXIT return false
+#define DRAWN_EXIT return true
 #else
-#define EMPTY_FRAGMENT vec4(0.0)
+#define GLASS_MAIN void main()
+#define EMPTY_EXIT fragColor = vec4(0.0); return
+#define DRAWN_EXIT return
 #endif
 
 // The face under a bleed (see BleedRecipe): pulled toward levels of the
@@ -151,126 +244,7 @@ vec3 applyBleed(
 
 #if COLOR_MODELS != COLOR_MODELS_DIRECT
 #include "recipe_edges.glsl"
-
-// A lane of the glass's recipe: slot 0's, or the slots' blended by the
-// weights of the recipes, which sum to one.
-#if COLOR_MODELS == COLOR_MODELS_IOS27
-#define RECIPE(lane) lane(0)
-#else
-vec3 gRecipeWeights = vec3(1.0, 0.0, 0.0);
-#define RECIPE(lane) ( \
-    gRecipeWeights.x * lane(0) + \
-    gRecipeWeights.y * lane(1) + \
-    gRecipeWeights.z * lane(2))
-#endif
-
-// Levels black..white of the luma and a gain on the chroma, on
-// sRGB-encoded values.
-vec3 levels(vec3 c, vec3 blackWhiteSaturation) {
-    float luma = dot(c, LUMA_WEIGHTS);
-    return vec3(mix(blackWhiteSaturation.x, blackWhiteSaturation.y, luma)) +
-        (c - luma) * blackWhiteSaturation.z;
-}
-
-// The recipe's face over what the glass shows: the luma rolls off toward
-// the brightest the face lets it get, with a lift of chroma where it does,
-// then the face's levels, then its fill.
-vec3 recipeFaceOf(vec3 c) {
-    vec3 face = RECIPE(recipeFace);
-    float luma = dot(c, LUMA_WEIGHTS);
-    float kept = clamp(1.0 - luma * RECIPE(recipeFaceRollOff), 0.0, 1.0);
-    vec3 shown = vec3(mix(face.x, face.y, kept * luma)) +
-        (c - luma) * (kept * (1.0 + kFaceChromaLift * (1.0 - kept)) * face.z);
-    vec4 fill = RECIPE(recipeFaceFill);
-    return shown * (1.0 - fill.a) + fill.rgb;
-}
-
-// The recipe's bleed over [face], from the [backdrop] the face shows.
-vec3 recipeBleedOf(vec3 face, vec3 backdrop, float backdropLuminance) {
-    #if COLOR_MODELS == COLOR_MODELS_IOS27
-    float opacity = recipeBleedOpacity(0);
-    vec4 bleed = vec4(recipeBleed(0), 1.0) * abs(opacity);
-    float onBright = max(-opacity, 0.0);
-    #else
-    vec4 bleed = vec4(0.0);
-    float onBright = 0.0;
-    for (int slot = 0; slot < COLOR_MODEL_SLOTS; slot++) {
-        float opacity = recipeBleedOpacity(slot);
-        bleed += gRecipeWeights[slot] * vec4(recipeBleed(slot), 1.0) *
-            abs(opacity);
-        onBright += gRecipeWeights[slot] * max(-opacity, 0.0);
-    }
-    #endif
-    return applyBleed(face, backdrop, backdropLuminance, bleed, onBright);
-}
-
-// The brightest a recipe lets a channel of its tint or rim highlight get.
-const float kRecipeHeadroom = 1.2;
-
-// [c] scaled so its brightest channel is at most [kRecipeHeadroom].
-vec3 withinRecipeHeadroom(vec3 c) {
-    float most = max(max(c.r, c.g), c.b);
-    return c * (most > kRecipeHeadroom ? kRecipeHeadroom / most : 1.0);
-}
-
-// The recipe's tint over the face [c]: each channel runs between the
-// tint's tones over black and over white as the face's luma (or the
-// channel) does, within the recipe's headroom, over the face by the tint's
-// opacity.
-vec3 recipeTintOf(vec3 c, vec4 tint) {
-    vec4 ramp = RECIPE(recipeTintRamp);
-    vec3 low = max(vec3(RECIPE(recipeTintFloor)), ramp.x * tint.rgb + ramp.y);
-    vec3 high = ramp.z * tint.rgb + ramp.w;
-    vec3 by = mix(c, vec3(dot(c, LUMA_WEIGHTS)), RECIPE(recipeTintLumaWeight));
-    vec3 tinted = low + (high - low) * by;
-    return mix(c, withinRecipeHeadroom(tinted), tint.a);
-}
-
-// The rim highlight over the face [c] at [depth] device pixels inside the
-// edge, whose outward normal is [normal]: a line and a diffuse glow lit
-// from above and below that brighten the face.
-vec3 recipeHighlightOf(vec3 c, float depth, vec2 normal) {
-    float mask = rimHighlight(
-        depth,
-        normal,
-        1.0,
-        RECIPE(recipeHighlightWidth),
-        RECIPE(recipeHighlightDiffuseWidth),
-        RECIPE(recipeHighlightSpread),
-        RECIPE(recipeHighlightDiffuseBias),
-        RECIPE(recipeHighlightCurvature)
-    ) * RECIPE(recipeHighlightOpacity);
-    if (mask <= 0.0) return c;
-    return mix(c, withinRecipeHeadroom(levels(c, RECIPE(recipeBrighten))), mask);
-}
-
-// How dark the ring shadow is at [depth] device pixels inside the edge of
-// glass [halfSide] device pixels from its middle.
-float recipeRingOf(float depth, vec2 normal, float halfSide) {
-    return ringShadowAcross(
-        depth,
-        normal,
-        halfSide,
-        RECIPE(recipeRingOpacity),
-        RECIPE(recipeRingOffset),
-        RECIPE(recipeRingStroke),
-        RECIPE(recipeRingInverseRadius)
-    );
-}
-
-// How strongly the dark specular darkens at [depth] device pixels inside
-// the edge, negative outside.
-float recipeSpecularOf(float depth, vec2 normal) {
-    return darkSpecular(
-        depth - RECIPE(recipeSpecularInset),
-        normal,
-        1.0,
-        RECIPE(recipeSpecularWidth),
-        RECIPE(recipeSpecularSpread),
-        RECIPE(recipeSpecularBias)
-    );
-}
-
+#include "recipe_face.glsl"
 #endif
 
 float contourIntegral(float t) {
@@ -292,12 +266,17 @@ vec2 contourCoverage(float signedEdgeDistance) {
     );
 }
 
+// From the draw's uv to the uv of the texture it samples. A copy in a
+// layer's corner fills only part of that texture; mirrorIntoBackdrop keeps
+// every read on the copy.
 highp vec2 mirrorBackgroundUV(highp vec2 uv, highp vec2 inverseTextureSize) {
     // Image-filter sampler edge behavior differs between Impeller backends.
     // Preserve every coordinate inside the input texture exactly, and mirror
     // only displaced samples that genuinely leave it. This avoids GLES decal
     // black without clamping Metal samples into stretched edge pixels.
-    highp vec2 mirrored = vec2(1.0) - abs(mod(uv, vec2(2.0)) - vec2(1.0));
+    highp vec2 inTexture = uv / fragmentsPerTexel();
+    highp vec2 mirrored =
+        vec2(1.0) - abs(mod(inTexture, vec2(2.0)) - vec2(1.0));
     highp vec2 halfTexel = inverseTextureSize * 0.5;
     return clamp(mirrored, halfTexel, vec2(1.0) - halfTexel);
 }
@@ -446,7 +425,7 @@ vec3 surfaceOf(vec4 geometry) {
 // Whether a pixel [signedEdgeDistance] outside the glass draws: in the
 // direct model's contour or a recipe's dark specular band.
 bool drawsOutside(float signedEdgeDistance) {
-    #if COLOR_MODELS != COLOR_MODELS_IOS27
+    #if COLOR_MODELS != COLOR_MODELS_RECIPE
     if (contourCoverage(signedEdgeDistance).x * uContourStrength >= 0.01) {
         return true;
     }
@@ -481,8 +460,6 @@ float plainInteriorDepth() {
         max(uBlurSigmas.x, uBlurSigmas.y) <= 0.0 &&
         uTint.a < 0.001 &&
         uVisibility >= 1.0 &&
-        uGlowSpot.w <= 0.0 &&
-        uGlowWash <= 0.0 &&
         uSolidBackdrop.a <= 0.5 &&
         backdropFade.a <= 0.0;
     return plain ? uReadDepth : 32000.0;
@@ -564,7 +541,16 @@ float specularDarkening(vec4 under) {
     return 3.0 * under.a - 2.0 * max(max(under.r, under.g), under.b);
 }
 
-void main() {
+#if COLOR_MODELS != COLOR_MODELS_DIRECT
+// How the dark specular darkens the glass's fringe of [color], at
+// [specular]: the mid tones of the glass most.
+vec3 specularShade(vec3 color, float specular) {
+    return 1.0 +
+        RECIPE(recipeSpecularColorBias) * specular * (3.0 - 2.0 * color);
+}
+#endif
+
+GLASS_MAIN {
     highp vec2 fragCoord = FlutterFragCoord().xy - uBackdropOrigin;
     highp vec2 screenUV = fragCoord / uSize;
 
@@ -578,8 +564,7 @@ void main() {
         any(lessThan(geometryUV, vec2(0.0))) ||
         any(greaterThan(geometryUV, vec2(1.0)))
     ) {
-        fragColor = EMPTY_FRAGMENT;
-        return;
+        EMPTY_EXIT;
     }
 
     #if COMPUTED_SHAPE
@@ -604,8 +589,11 @@ void main() {
             highp vec2 halfTexel = 0.5 / uSize;
             backdrop = texture(
                 uBackgroundTexture,
-                clamp(screenUV, halfTexel, vec2(1.0) - halfTexel) /
-                    fragmentsPerTexel()
+                clamp(
+                    screenUV,
+                    halfTexel,
+                    vec2(fragmentsPerTexel()) - halfTexel
+                ) / fragmentsPerTexel()
             ).rgb;
         }
         if (uFillInverseStride > 0.0) {
@@ -617,19 +605,20 @@ void main() {
                 ).rgb
             );
         }
-        fragColor = vec4(
-            clamp(
-                recipeBleedOf(
-                    recipeFaceOf(backdrop),
-                    backdrop,
-                    dot(backdrop, LUMA_WEIGHTS)
-                ),
-                0.0,
-                1.0
+        vec3 plainColor = clamp(
+            recipeBleedOf(
+                recipeFaceOf(backdrop),
+                backdrop,
+                dot(backdrop, LUMA_WEIGHTS)
             ),
+            0.0,
             1.0
         );
-        return;
+        #if GLOW_SLOTS > 0
+        plainColor = glowOf(plainColor);
+        #endif
+        fragColor = vec4(plainColor, 1.0);
+        DRAWN_EXIT;
     }
     #endif
     vec4 materialTint = uTint;
@@ -668,8 +657,7 @@ void main() {
     // glint's first row is not diluted by a wider feather.
     float materialAlpha = clamp(signedEdgeDistance + 0.5, 0.0, 1.0);
     if (materialAlpha < 0.01 && !drawsOutside(signedEdgeDistance)) {
-        fragColor = EMPTY_FRAGMENT;
-        return;
+        EMPTY_EXIT;
     }
     // The surface direction is only computed where something uses it: the
     // bevel, for refraction, and the rim lighting near the edge.
@@ -700,8 +688,6 @@ void main() {
     }
 
     highp vec2 invUSize = 1.0 / uSize;
-    // From the copy's uv to its texture's.
-    highp float copyScale = 1.0 / fragmentsPerTexel();
     highp vec2 backdropScaleOffset = vec2(0.0);
     if (materialAlpha > 0.0 && abs(uBackdropScale - 1.0) > 0.0001) {
         // backdropShrink is one lens over the whole face, uniform up to the
@@ -773,10 +759,10 @@ void main() {
                 mirrorIntoBackdrop(sourceOffset, matteCoord) * invUSize;
             refractColor = texture(
                 uBackgroundTexture,
-                mirrorBackgroundUV(refractedUV, invUSize) * copyScale
+                mirrorBackgroundUV(refractedUV, invUSize)
             );
         }
-        copyUV = mirrorBackgroundUV(refractedUV, invUSize) * copyScale;
+        copyUV = mirrorBackgroundUV(refractedUV, invUSize);
         #if BLUR
         highp float sigma = blurSigma(
             signedEdgeDistance,
@@ -818,13 +804,22 @@ void main() {
             invUSize
         );
         
-        float red = texture(uBackgroundTexture, redUV * copyScale).r;
-        vec4 greenSample = texture(uBackgroundTexture, greenUV * copyScale);
-        float blue = texture(uBackgroundTexture, blueUV * copyScale).b;
+        float red = texture(uBackgroundTexture, redUV).r;
+        vec4 greenSample = texture(uBackgroundTexture, greenUV);
+        float blue = texture(uBackgroundTexture, blueUV).b;
         
         refractColor = vec4(red, greenSample.g, blue, greenSample.a);
-        copyUV = greenUV * copyScale;
+        copyUV = greenUV;
     }
+    #if BAND_UNDER
+    if (uSolidBackdrop.a <= 0.5) {
+        refractColor = underBand(
+            refractColor,
+            copyUV,
+            materialAlpha > 0.0 && uFillInverseStride > 0.0
+        );
+    }
+    #else
     if (
         materialAlpha > 0.0 &&
         uFillInverseStride > 0.0 &&
@@ -835,6 +830,7 @@ void main() {
             levelFill(uBackgroundTexture, copyUV).rgb
         );
     }
+    #endif
     #if ABERRATION
     if (
         materialAlpha > 0.0 &&
@@ -879,7 +875,7 @@ void main() {
                             matteCoord
                         ) * invUSize,
                         invUSize
-                    ) * copyScale
+                    )
                 ).rgb;
             }
             refractColor.rgb = mix(
@@ -906,7 +902,7 @@ void main() {
             refractColor.rgb * (1.0 - backdropFade.a) + backdropFade.rgb;
     }
     
-    #if COLOR_MODELS == COLOR_MODELS_IOS27
+    #if COLOR_MODELS == COLOR_MODELS_RECIPE
     float directWeight = 0.0;
     #elif COLOR_MODELS == COLOR_MODELS_DIRECT
     float directWeight = 1.0;
@@ -919,7 +915,7 @@ void main() {
     }
     vec3 litColor = vec3(0.0);
     float externalContourAlpha = 0.0;
-    #if COLOR_MODELS != COLOR_MODELS_IOS27
+    #if COLOR_MODELS != COLOR_MODELS_RECIPE
     if (directWeight > 0.0) {
         vec3 transmittedColor = pow(
             max(refractColor.rgb, vec3(0.0)),
@@ -1015,37 +1011,34 @@ void main() {
             specularDarkening(refractColor);
     }
     #endif
-#if GLOW
-    // The matte coordinate is derived again, so no register holds it across
-    // the shading.
-    if (uGlowSpot.w > 0.0 || uGlowWash > 0.0) {
-        highp vec2 glowCoord = FlutterFragCoord().xy - uBackdropOrigin;
-        finalColor = applyGlassGlow(
-            finalColor,
-            vec2(
-                dot(uFilterToMatteBasis.xy, glowCoord),
-                dot(uFilterToMatteBasis.zw, glowCoord)
-            ) + uFilterToMatteOffset,
-            uGlowSpot,
-            uGlowBox,
-            uGlowWash
-        );
+    #if GLOW_SLOTS > 0
+    // A glow lights the glass as it is drawn, its dark specular included.
+    #if COLOR_MODELS != COLOR_MODELS_DIRECT
+    if (specular > 0.0) {
+        finalColor *= specularShade(finalColor, specular);
     }
-#endif
+    #endif
+    vec3 premultipliedColor = glowOf(finalColor) * visibleMaterialAlpha;
+    #else
     vec3 premultipliedColor = finalColor * visibleMaterialAlpha;
     #if COLOR_MODELS != COLOR_MODELS_DIRECT
     if (specular > 0.0) {
-        // The dark specular darkens the glass's fringe, the mid tones of the
-        // glass most.
-        premultipliedColor *= 1.0 +
-            RECIPE(recipeSpecularColorBias) *
-                specular *
-                (3.0 - 2.0 * finalColor);
+        premultipliedColor *= specularShade(finalColor, specular);
     }
+    #endif
     #endif
 
     fragColor = vec4(premultipliedColor, alpha);
 #if FROST_BAND
     if (alpha < 0.999) fragColor += bandRim(FlutterFragCoord().xy - uBackdropOrigin) * (1.0 - alpha);
 #endif
+    DRAWN_EXIT;
 }
+
+#if FROST_BAND
+void main() {
+    if (!drawGlass()) {
+        fragColor = bandColor(FlutterFragCoord().xy - uBackdropOrigin);
+    }
+}
+#endif

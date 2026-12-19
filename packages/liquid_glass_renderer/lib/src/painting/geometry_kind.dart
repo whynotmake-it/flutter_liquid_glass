@@ -14,6 +14,9 @@ final class ShapeCensus {
     this.leans = false,
   });
 
+  /// Glass with no geometry yet.
+  static const ShapeCensus none = ShapeCensus(shapes: 0);
+
   /// One plain shape.
   static const ShapeCensus one = ShapeCensus(shapes: 1);
 

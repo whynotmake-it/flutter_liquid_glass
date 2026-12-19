@@ -3,11 +3,9 @@ library;
 
 import 'dart:typed_data';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
-import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 import 'package:material_ui/material_ui.dart';
@@ -50,19 +48,10 @@ Future<Uint8List> _render(
   WidgetTester tester,
   LiquidGlassBackdrop backdrop,
 ) async {
-  tester.view
-    ..physicalSize = _view
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, _view);
   await tester.pumpWidget(_scene(backdrop));
   await tester.pump();
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  image.dispose();
-  return bytes.buffer.asUint8List();
+  return boundaryPixels(tester, find.byKey(_key));
 }
 
 void main() {
@@ -72,10 +61,7 @@ void main() {
     // flutter_tester renders a process's first backdrop filter reliably
     // only: the reference reads the backdrop first.
     final reading = await _render(tester, const LiquidGlassBackdrop.read());
-    final layer = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .single;
+    final layer = glassLayerOf(tester);
     expect(layer.debugBackdropFilterLayer, isNotNull);
 
     final solid = await _render(tester, const LiquidGlassBackdrop.solid(_gray));
@@ -87,11 +73,6 @@ void main() {
       tester,
       const LiquidGlassBackdrop.solid(Color(0xFF203040)),
     );
-    var moved = 0;
-    for (var i = 0; i < reading.length; i++) {
-      final d = (reading[i] - other[i]).abs();
-      if (d > moved) moved = d;
-    }
-    expect(moved, greaterThan(32));
+    expect(largestDifference(reading, other), greaterThan(32));
   }, skip: skipProperGlassTests);
 }

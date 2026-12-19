@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -19,15 +20,12 @@ const _backdrop = 128;
 Future<int Function(int offset)> _endRow(
   WidgetTester tester, {
   required bool fake,
-  GlassColorModel model = const GlassColorModel.ios27Lens(
+  GlassColorModel model = const Ios27LensLook(
     brightness: Brightness.light,
   ),
 }) async {
   const dpr = 3.0;
-  tester.view
-    ..physicalSize = const Size(420, 210)
-    ..devicePixelRatio = dpr;
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(420, 210), pixelRatio: dpr);
   const left = 15 + 0.75 / dpr;
   const size = Size(110, 44);
   await tester.pumpWidget(
@@ -63,14 +61,14 @@ Future<int Function(int offset)> _endRow(
     ),
   );
   await tester.pump();
-  final pixels = await boundaryPixels(
+  final pixels = await boundaryImage(
     tester,
     find.byKey(_key),
     pixelRatio: dpr,
   );
   final y = ((13 + size.height / 2) * dpr).floor();
   final edge = (left * dpr).floor();
-  return (int offset) => pixels[(y * 420 + edge + offset) * 4];
+  return (int offset) => pixels.rgbaAt(edge + offset, y).r;
 }
 
 Future<int> _innerPixel(WidgetTester tester, {required bool fake}) async =>
@@ -98,7 +96,7 @@ void main() {
       final at = await _endRow(
         tester,
         fake: false,
-        model: const GlassColorModel.ios27Regular(
+        model: const Ios27RegularLook(
           brightness: Brightness.light,
         ),
       );

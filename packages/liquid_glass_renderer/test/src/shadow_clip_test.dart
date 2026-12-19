@@ -1,9 +1,8 @@
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
@@ -60,28 +59,19 @@ Widget _scene({required List<Rect> glass, required bool shadows}) =>
       ),
     );
 
-Future<Uint8List> _render(
+Future<RgbaImage> _render(
   WidgetTester tester, {
   required List<Rect> glass,
   required bool shadows,
 }) async {
-  tester.view
-    ..physicalSize = _view
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, _view);
   await tester.pumpWidget(_scene(glass: glass, shadows: shadows));
   await tester.pump();
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(_key),
-  );
-  final image = (await tester.runAsync(boundary.toImage))!;
-  final bytes = (await tester.runAsync(image.toByteData))!;
-  image.dispose();
-  return bytes.buffer.asUint8List();
+  return boundaryImage(tester, find.byKey(_key));
 }
 
-int _red(Uint8List rgba, Offset p) =>
-    rgba[(p.dy.toInt() * _view.width.toInt() + p.dx.toInt()) * 4];
+int _red(RgbaImage pixels, Offset p) =>
+    pixels.rgbaAt(p.dx.toInt(), p.dy.toInt()).r;
 
 void main() {
   for (final (name, glass) in [
@@ -117,10 +107,7 @@ void main() {
   }
 
   testWidgets('the shadow under a fading glass fades with it', (tester) async {
-    tester.view
-      ..physicalSize = _view
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, _view);
     // The shadow's alpha under the glass's center: the shadow draws at the
     // glass's visibility, and the glass cuts it by that visibility again.
     Future<int> under(double visibility) async {
@@ -139,8 +126,10 @@ void main() {
                   height: 80,
                   child: RawGlass(
                     shape: const LiquidRoundedSuperellipse(radius: 20),
-                    appearance: const GlassAppearance.ios27Regular(
-                      brightness: Brightness.light,
+                    appearance: const GlassAppearance(
+                      colorModel: Ios27RegularLook(
+                        brightness: Brightness.light,
+                      ),
                     ).copyWith(visibility: visibility),
                     shadows: const [
                       ShapeShadow(blurRadius: 4, offset: Offset(0, 8)),

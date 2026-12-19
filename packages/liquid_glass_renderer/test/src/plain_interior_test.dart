@@ -1,6 +1,3 @@
-import 'dart:typed_data';
-
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
@@ -53,43 +50,31 @@ Widget _scene(double shrink) => Directionality(
   ),
 );
 
-Future<(Uint8List, int)> _pixels(WidgetTester tester, double shrink) async {
+Future<RgbaImage> _pixels(WidgetTester tester, double shrink) async {
   await tester.pumpWidget(_scene(shrink));
   await tester.pump();
-  return (await tester.runAsync(() async {
-    final boundary = tester.renderObject<RenderRepaintBoundary>(
-      find.byKey(_key),
-    );
-    final image = await boundary.toImage();
-    final bytes = await image.toByteData();
-    final width = image.width;
-    image.dispose();
-    return (bytes!.buffer.asUint8List(), width);
-  }))!;
+  return boundaryImage(tester, find.byKey(_key));
 }
 
 void main() {
   testWidgets('deep glass draws the same pixels with and without the shortcut '
       'past its bevel and rim', (tester) async {
-    tester.view.physicalSize = const Size(260, 200);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(260, 200));
     // A shrink too small to see turns the shortcut off.
-    final (plain, width) = await _pixels(tester, 0);
-    final (full, _) = await _pixels(tester, 0.0005);
+    final plain = await _pixels(tester, 0);
+    final full = await _pixels(tester, 0.0005);
     var worst = 0;
     final inside = _glass.deflate(30);
     for (var y = inside.top.toInt(); y < inside.bottom; y++) {
       for (var x = inside.left.toInt(); x < inside.right; x++) {
-        final at = (y * width + x) * 4;
-        for (var channel = 0; channel < 3; channel++) {
-          final delta = (plain[at + channel] - full[at + channel]).abs();
-          if (delta > worst) worst = delta;
+        final a = plain.rgbaAt(x, y);
+        final b = full.rgbaAt(x, y);
+        for (final delta in [a.r - b.r, a.g - b.g, a.b - b.b]) {
+          if (delta.abs() > worst) worst = delta.abs();
         }
       }
     }
     expect(worst, lessThanOrEqualTo(2));
-    final center = (100 * width + 130) * 4;
-    expect(plain[center + 3], 255);
+    expect(plain.rgbaAt(130, 100).a, 255);
   }, skip: skipProperGlassTests);
 }

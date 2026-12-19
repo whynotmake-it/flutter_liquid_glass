@@ -13,10 +13,7 @@ const _key = ValueKey('fake pair');
 const _background = Color(0xFF808080);
 
 Future<Uint8List> _render(WidgetTester tester) async {
-  tester.view
-    ..physicalSize = const Size(260, 180)
-    ..devicePixelRatio = 1;
-  addTearDown(tester.view.reset);
+  useView(tester, const Size(260, 180));
   await tester.pumpWidget(
     const Directionality(
       textDirection: TextDirection.ltr,

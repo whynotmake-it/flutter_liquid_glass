@@ -25,6 +25,7 @@ final class LiquidGlassShapeFrame {
     this.rect,
     this.scaleX = 1,
     this.scaleY = 1,
+    this.restingSize,
     this.glow,
   });
 
@@ -52,6 +53,16 @@ final class LiquidGlassShapeFrame {
   /// [rect].
   final double scaleY;
 
+  /// The size the shape rests at while [rect], [scaleX] and [scaleY] carry
+  /// it there or away, or null for the size of the box it was laid out in:
+  /// a shape growing out of a neighbour or shrinking into one rests at its
+  /// laid out size throughout.
+  ///
+  /// In a `LiquidGlassBlendGroup` the lens of every other shape is sized by
+  /// it, as iOS 27 sizes a container's recipe by its elements' frames: a
+  /// shape that grows into place or leaves bends only its own glass.
+  final Size? restingSize;
+
   /// The glow a finger raises on the glass, or null for none.
   ///
   /// A new glow changes only what the layer's final pass is given: no
@@ -72,11 +83,20 @@ final class LiquidGlassShapeFrame {
       other.rect == rect &&
       other.scaleX == scaleX &&
       other.scaleY == scaleY &&
+      other.restingSize == restingSize &&
       other.glow == glow;
 
   @override
-  int get hashCode =>
-      Object.hash(shape, tint, visibility, rect, scaleX, scaleY, glow);
+  int get hashCode => Object.hash(
+    shape,
+    tint,
+    visibility,
+    rect,
+    scaleX,
+    scaleY,
+    restingSize,
+    glow,
+  );
 
   @override
   String toString() =>
@@ -85,5 +105,6 @@ final class LiquidGlassShapeFrame {
       '${visibility == 1 ? '' : ', visibility: $visibility'}'
       '${rect == null ? '' : ', rect: $rect'}'
       '${scaleX == 1 && scaleY == 1 ? '' : ', scale: $scaleX x $scaleY'}'
+      '${restingSize == null ? '' : ', resting: $restingSize'}'
       '${glow == null ? '' : ', glow: $glow'})';
 }

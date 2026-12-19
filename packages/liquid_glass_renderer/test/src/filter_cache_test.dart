@@ -14,7 +14,7 @@ import 'shared.dart';
 void main() {
   group('glass reading its backdrop', () {
     RenderLiquidGlassLayer findLayer(WidgetTester tester) {
-      return tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().last;
+      return glassLayerOf(tester);
     }
 
     Widget glass({

@@ -8,11 +8,12 @@ import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
-import 'package:liquid_glass_renderer/src/painting/resolved_glass.dart';
 import 'package:liquid_glass_renderer/src/painting/screen_place.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
 import 'package:liquid_glass_renderer/src/rendering/frame_shapes.dart';
 import 'package:liquid_glass_renderer/src/rendering/geometry_render_link.dart';
+import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_shadow_recorder.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_shape_helpers.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
@@ -118,7 +119,7 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
     if (!painting) markNeedsPaint();
   }
 
-  GlassLensLaw? _lens;
+  GlassOpticsLaw? _lens;
   double? _lensShortSide;
 
   /// The law a lifted lens's [settings] follow at the short side its shapes
@@ -127,8 +128,8 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   /// The optics are worn when a frame's shapes are committed, before the
   /// glass draws them or a planner reads them; until shapes have drawn, at
   /// the short side last drawn, or with none.
-  GlassLensLaw? get lens => _lens;
-  set lens(GlassLensLaw? value) {
+  GlassOpticsLaw? get lens => _lens;
+  set lens(GlassOpticsLaw? value) {
     if (_lens == value) return;
     _lens = value;
     if (value != null) _setSettings(value.opticsAt(_lensShortSide));
@@ -289,6 +290,15 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   @visibleForTesting
   Offset get debugCompositorTranslation => _effectTranslation;
 
+  /// Where the geometry it last encoded stands in its layer as composited:
+  /// the encoded bounds' top left, moved by [debugCompositorTranslation].
+  @visibleForTesting
+  Offset? get debugPlacedGeometryOrigin =>
+      encodedGeometryBounds?.topLeft.translate(
+        _effectTranslation.dx,
+        _effectTranslation.dy,
+      );
+
   /// Moves all layer-owned painting without recording it again.
   @protected
   bool setCompositorTranslation(Offset value) {
@@ -311,7 +321,18 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   @protected
   bool get insideOpacityPass => _opacityPassSeed.insideOpacityPass;
 
+  /// What the view's planner has the glass read this frame, or null until a
+  /// planner that reads copies tells it.
+  @internal
+  SiteReads? get planned => _planned;
   SiteReads? _planned;
+  @internal
+  set planned(SiteReads? value) {
+    final blurred = _blurs;
+    _planned = value;
+    _syncSeed();
+    if (_blurs != blurred) GlassFrames.repaint(this);
+  }
 
   /// Whether all the glass reads of its backdrop it reads in the slot a
   /// planner that reads copies fills, where it paints one: its planner reads
@@ -329,6 +350,43 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
 
   void _syncSeed() => _opacityPassSeed.suppressed = !readsBackdrop;
 
+  /// The rig through which the glass reads its backdrop, whose backdrop
+  /// seeds a fractional-opacity pass around it.
+  @protected
+  BackdropRig get backdropRig;
+
+  /// Whether the last composited frame drew the glass over a copy rather
+  /// than reading the backdrop.
+  @visibleForTesting
+  bool get debugDrewOverCopy => readsInSlot && _planned == SiteReads.copy;
+
+  double _blur = 0;
+
+  /// The sigma, in logical pixels, of a Gaussian blur over the glass and the
+  /// child together, where the glass reads a copy of what lies under it;
+  /// zero for none.
+  double get blur => _blur;
+  set blur(double value) {
+    if (_blur == value) return;
+    _blur = value;
+    markNeedsPaint();
+  }
+
+  /// The filter of [blur], or null for none: drawn while the last plan had
+  /// the glass read a copy, as glass that read its backdrop inside the
+  /// filter would read the filter's empty layer. A glass draws its first
+  /// planned frame sharp.
+  @protected
+  ui.ImageFilter? get blurFilter => _blurs
+      ? ui.ImageFilter.blur(
+          sigmaX: _blur,
+          sigmaY: _blur,
+          tileMode: TileMode.decal,
+        )
+      : null;
+
+  bool get _blurs => _blur > 0 && _planned == SiteReads.copy;
+
   // MARK: Painting
 
   @override
@@ -340,6 +398,7 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
       offset,
       _paintGlass,
       owner: this,
+      rig: backdropRig,
     );
   }
 
@@ -424,8 +483,15 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   // [record] it moves the poll's baseline as the frame's poll does; without,
   // it only answers.
   Offset? _compareShapes({required bool record}) {
-    // A shape going offstage or onstage changes this list, which repaints.
-    final current = paintedGeometries;
+    // A shape going offstage or onstage changes this list, which repaints. A
+    // node that gathered no shapes is not in the committed list either, so it
+    // counts only once a shape of its own moved or starts being painted.
+    final current = [
+      for (final geometry in paintedGeometries)
+        if (!geometry.gatheredNoShapes ||
+            geometry.pollRelativeTransforms(this, record: record).childChanged)
+          geometry,
+    ];
     final committed = _frame.geometries;
     if (_framePoll.polledThisFrame && committed.length == current.length) {
       return Offset.zero;
@@ -620,6 +686,12 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
   /// elsewhere by at most 3 levels, as copies without shadows do.
   @internal
   bool shadowsUnderGlass = false;
+
+  /// [shadowsUnderGlass], for tests.
+
+  /// Whether a drawn shape is partly visible.
+  @internal
+  bool get glassShadowsFade => _shadows.fading;
 
   /// The picture [recordGlassShadows] last recorded, wherever it lies now.
   @internal

@@ -62,21 +62,15 @@ void main() {
       ),
     );
     await tester.pump();
-    final layer = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .single;
-    // ignore: invalid_use_of_protected_member
+    final layer = glassLayerOf(tester);
     expect(layer.frameShapes.geometries, hasLength(1));
 
     toggle.currentState!.toggle();
     await tester.pump();
-    // ignore: invalid_use_of_protected_member
     expect(layer.frameShapes.geometries, hasLength(2));
 
     toggle.currentState!.toggle();
     await tester.pump();
-    // ignore: invalid_use_of_protected_member
     expect(layer.frameShapes.geometries, hasLength(1));
   }, skip: skipProperGlassTests);
 
@@ -118,10 +112,7 @@ void main() {
       ),
     );
     await tester.pump();
-    final layer = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .single;
+    final layer = glassLayerOf(tester);
     expect(_shapes(layer), 1);
 
     toggle.currentState!.toggle();

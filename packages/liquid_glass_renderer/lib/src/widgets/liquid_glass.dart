@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
-import 'package:liquid_glass_renderer/src/painting/raw_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/widgets/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
@@ -14,7 +13,7 @@ import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 /// Its look is its layer's; [tint] is its own. The child is clipped to the
 /// shape as [clipBehavior] says, and fades with the glass
 /// (`LiquidGlassVisibility`).
-class LiquidGlass extends StatefulWidget {
+class LiquidGlass extends StatelessWidget {
   /// A glass [shape] behind [child].
   const LiquidGlass({
     required this.child,
@@ -65,68 +64,20 @@ class LiquidGlass extends StatefulWidget {
   }
 
   @override
-  State<LiquidGlass> createState() => _LiquidGlassState();
-}
-
-class _LiquidGlassState extends State<LiquidGlass> {
-  ValueNotifier<RawShapeFrame>? _raw;
-
-  RawShapeFrame _rawFrame() {
-    final frame = widget.frame!.value;
-    return RawShapeFrame(
-      shape: frame.shape,
-      tint: frame.tint,
-      visibility: frame.visibility,
-      rect: frame.rect,
-      scaleX: frame.scaleX,
-      scaleY: frame.scaleY,
-      glow: frame.glow,
-    );
-  }
-
-  void _onFrame() => _raw!.value = _rawFrame();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.frame?.addListener(_onFrame);
-  }
-
-  @override
-  void didUpdateWidget(covariant LiquidGlass oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.frame, widget.frame)) {
-      oldWidget.frame?.removeListener(_onFrame);
-      widget.frame?.addListener(_onFrame);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.frame?.removeListener(_onFrame);
-    _raw?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     if (!LayerGlass.isAbove(context)) throw noLiquidGlassLayerError(context);
-    if (widget.frame == null) {
-      _raw?.dispose();
-      _raw = null;
-      return RawGlass(
-        shape: widget.shape!,
-        tint: widget.tint,
-        clipBehavior: widget.clipBehavior,
-        child: widget.child,
-      );
-    }
-    final frame = _rawFrame();
-    final raw = (_raw ??= ValueNotifier(frame))..value = frame;
-    return RawGlass.live(
-      frame: raw,
-      clipBehavior: widget.clipBehavior,
-      child: widget.child,
-    );
+    return switch (frame) {
+      final frame? => RawGlass.live(
+        frame: frame,
+        clipBehavior: clipBehavior,
+        child: child,
+      ),
+      null => RawGlass(
+        shape: shape!,
+        tint: tint,
+        clipBehavior: clipBehavior,
+        child: child,
+      ),
+    };
   }
 }

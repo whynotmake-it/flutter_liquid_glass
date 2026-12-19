@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
@@ -9,8 +10,10 @@ const _past = [(2.0, 1.0), (-0.5, 0.0)];
 
 void main() {
   for (final (visibility, drawn) in _past) {
-    final appearance = GlassAppearance.ios27Regular(
-      brightness: Brightness.light,
+    final appearance = GlassAppearance(
+      colorModel: const Ios27RegularLook(
+        brightness: Brightness.light,
+      ),
       visibility: visibility,
     );
 

@@ -295,6 +295,18 @@ float listedBoundsOutsideSquared(vec2 p, vec4 members) {
     return lowerBoundSquared;
 }
 
+#ifdef SHAPE_ALONE
+// Half the shorter side of shape [index] in scene pixels: the placement
+// scale is the one the signed distance takes, so this is its local
+// half-minor extent.
+float aloneHalfMinor(int index) {
+    int baseIndex = index * SHAPE_ROW_VEC4S;
+    vec4 primitive = uShapeData[baseIndex + SHAPE_PRIMITIVE];
+    return 0.5 * min(primitive.y, primitive.z) *
+        uShapeData[baseIndex + SHAPE_PLACEMENT].z;
+}
+#endif
+
 // A single shape is never blended, so it skips the exact-corner gradient.
 SceneSample getShapeSampleFromArray(int index, vec2 p, bool blended) {
     int baseIndex = index * SHAPE_ROW_VEC4S;
@@ -310,11 +322,9 @@ SceneSample getShapeSampleFromArray(int index, vec2 p, bool blended) {
         placement
     );
 #ifdef SHAPE_ALONE
-    // The placement scale is the same scale applied to the signed distance,
-    // so this is the shape's local half-minor extent in scene pixels. Keeping
-    // it beside the SDF avoids a second traversal and lets optical spread be
-    // shape-relative rather than thickness-relative.
-    resultSample.halfMinor = 0.5 * min(primitive.y, primitive.z) * placement.z;
+    // Keeping it beside the SDF lets optical spread be shape-relative
+    // rather than thickness-relative.
+    resultSample.halfMinor = aloneHalfMinor(index);
 #else
     // The same of the smallest shape this one blends with: iOS 27 sizes the
     // lens of every glass in a container by its smallest.

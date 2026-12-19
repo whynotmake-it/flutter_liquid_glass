@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_renderer/painting.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
 import 'package:liquid_glass_renderer/src/painting/raw_layer_frame.dart';
-import 'package:liquid_glass_renderer/src/painting/resolved_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/geometry_render_link.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_place.dart';
@@ -17,6 +17,7 @@ import 'package:liquid_glass_renderer/src/widgets/glass_pixel_ratio.dart';
 import 'package:liquid_glass_renderer/src/widgets/liquid_glass_blend_group.dart';
 import 'package:liquid_glass_renderer/src/widgets/liquid_glass_precache.dart';
 import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/widgets/platform_blur.dart';
 
 const LiquidGlassBackdrop _defaultBackdrop = LiquidGlassBackdrop.read();
 
@@ -99,11 +100,13 @@ class RawGlassLayer extends StatefulWidget {
   /// Every notification writes the new frame straight into the layer's
   /// render object, real or fake, so the glass the layer draws shows it in
   /// the same frame, its shapes that set no appearance or shadows of their
-  /// own included; nothing rebuilds. Widgets below that read the settings or
-  /// the default appearance from the tree ([settingsOf], a nested
-  /// `LiquidGlass` that opens its own layer, the fade of a `LiquidGlass`'s
-  /// child that sets no appearance) see those of the frame the layer last
-  /// built with.
+  /// own included; nothing rebuilds. A frame's content blur
+  /// (`LiquidGlassLayerFrame.contentBlurSigma`) blurs the layer's glass and
+  /// child together where its glass reads a copy of what lies under it. Widgets
+  /// below that read the settings or the default appearance from the tree
+  /// ([settingsOf], a nested `LiquidGlass` that opens its own layer, the
+  /// fade of a `LiquidGlass`'s child that sets no appearance) see those of
+  /// the frame the layer last built with.
   const RawGlassLayer.live({
     required ValueListenable<RawLayerFrame> this.frame,
     required this.child,
@@ -172,7 +175,7 @@ class RawGlassLayer extends StatefulWidget {
 
   /// The law a lifted lens's optics follow at its short side, which then
   /// stand in for [settings]; a live layer takes its frame's.
-  final GlassLensLaw? lens;
+  final GlassOpticsLaw? lens;
 
   /// The settings of the nearest `LiquidGlassLayer` above [context], which
   /// its glass draws with, or null where there is no layer; [context]
@@ -238,17 +241,20 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
 
   LiquidGlassField? get _field => widget.frame?.value.field ?? widget.field;
 
-  GlassLensLaw? get _lens =>
+  GlassOpticsLaw? get _lens =>
       widget.frame == null ? widget.lens : widget.frame!.value.lens;
+
+  double get _blur => widget.frame?.value.blur ?? 0;
 
   late GlassAppearance _platformAppearance;
   Brightness? _platformBrightness;
   bool _platformContrast = false;
 
-  GlassAppearance get _defaultAppearance =>
-      widget.frame?.value.defaultAppearance ??
-      widget.defaultAppearance ??
-      _platformAppearance;
+  GlassAppearance get _defaultAppearance => withPlatformBlur(
+    widget.frame?.value.defaultAppearance ??
+        widget.defaultAppearance ??
+        _platformAppearance,
+  );
 
   List<ShapeShadow> get _shadows => switch (widget.frame) {
     final frame? => frame.value.shadows ?? const [],
@@ -263,7 +269,8 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
         ..settings = _settings
         ..field = _field
         ..defaultAppearance = _defaultAppearance
-        ..defaultShadows = _shadows;
+        ..defaultShadows = _shadows
+        ..blur = _blur;
     }
   }
 
@@ -312,9 +319,11 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
         highContrast != _platformContrast) {
       _platformBrightness = brightness;
       _platformContrast = highContrast;
-      _platformAppearance = GlassAppearance.ios27Regular(
-        brightness: brightness,
-        highContrast: highContrast,
+      _platformAppearance = GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: brightness,
+          highContrast: highContrast,
+        ),
       );
     }
     final defaultAppearance = _defaultAppearance;
@@ -327,15 +336,18 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
       case FullGlassReady() || null:
         break;
     }
-    if (glass is! FullGlassReady) {
-      return _buildFakeLayer(
-        defaultAppearance: defaultAppearance,
-        shadows: _shadows,
-        settings: _settings,
-        child: KeyedSubtree(key: _childKey, child: widget.child),
-      );
-    }
+    final layer = glass is FullGlassReady
+        ? _buildLayer(glass, defaultAppearance)
+        : _buildFakeLayer(
+            defaultAppearance: defaultAppearance,
+            shadows: _shadows,
+            settings: _settings,
+            child: KeyedSubtree(key: _childKey, child: widget.child),
+          );
+    return layer;
+  }
 
+  Widget _buildLayer(FullGlassReady glass, GlassAppearance defaultAppearance) {
     return RepaintBoundary(
       child: LiquidGlassRenderScope(
         settings: _settings,
@@ -353,6 +365,7 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
             },
             settings: _settings,
             lens: _lens,
+            blur: _blur,
             defaultAppearance: defaultAppearance,
             shadows: _shadows,
             link: _link,
@@ -384,6 +397,7 @@ class _LiquidGlassLayerState extends State<RawGlassLayer> {
             link: _link,
             settings: settings,
             lens: _lens,
+            blur: _blur,
             defaultAppearance: defaultAppearance,
             shadows: shadows,
             field: _field,
@@ -402,6 +416,7 @@ class _RawShapes extends SingleChildRenderObjectWidget {
     required this.solidBackdrop,
     required this.settings,
     required this.lens,
+    required this.blur,
     required this.defaultAppearance,
     required this.shadows,
     required Widget super.child,
@@ -414,7 +429,8 @@ class _RawShapes extends SingleChildRenderObjectWidget {
 
   final Color? solidBackdrop;
   final GlassOptics settings;
-  final GlassLensLaw? lens;
+  final GlassOpticsLaw? lens;
+  final double blur;
   final GlassAppearance defaultAppearance;
   final List<ShapeShadow> shadows;
   final GeometryRenderLink link;
@@ -430,6 +446,7 @@ class _RawShapes extends SingleChildRenderObjectWidget {
         link: link,
       )
       ..lens = lens
+      ..blur = blur
       ..field = field
       ..solidBackdrop = solidBackdrop
       ..backdropGroup = BackdropGroup.of(context)?.backdropKey;
@@ -444,6 +461,7 @@ class _RawShapes extends SingleChildRenderObjectWidget {
       ..link = link
       ..devicePixelRatio = glassDevicePixelRatioOf(context)
       ..lens = lens
+      ..blur = blur
       ..settings = settings
       ..defaultAppearance = defaultAppearance
       ..defaultShadows = shadows
