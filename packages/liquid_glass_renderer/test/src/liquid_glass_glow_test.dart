@@ -36,6 +36,7 @@ Widget _scene(
   List<(Rect, ValueListenable<LiquidGlassShapeFrame>)> glass, {
   bool fake = false,
   GlassOptics settings = const GlassOptics.ios27Regular(),
+  LiquidGlassField? field,
 }) => Directionality(
   textDirection: TextDirection.ltr,
   child: Center(
@@ -47,6 +48,7 @@ Widget _scene(
           color: _gray,
           child: RawGlassLayer(
             settings: settings,
+            field: field,
             fake: fake,
             // A paint over a solid color: no backdrop filter, so every
             // render of the process draws.
@@ -75,9 +77,12 @@ Future<Uint8List> _render(
   List<(Rect, ValueListenable<LiquidGlassShapeFrame>)> glass, {
   bool fake = false,
   GlassOptics settings = const GlassOptics.ios27Regular(),
+  LiquidGlassField? field,
 }) async {
   useView(tester, _view);
-  await tester.pumpWidget(_scene(glass, fake: fake, settings: settings));
+  await tester.pumpWidget(
+    _scene(glass, fake: fake, settings: settings, field: field),
+  );
   await tester.pump();
   return boundaryPixels(tester, find.byKey(_key));
 }
@@ -230,6 +235,31 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  testWidgets('a glow painted over a field stays inside its edge', (
+    tester,
+  ) async {
+    debugGlassGlowsInShader = false;
+    addTearDown(() => debugGlassGlowsInShader = true);
+    final field = LiquidGlassField.fromPath(
+      Path()..addOval(Rect.fromCircle(center: _spot, radius: 45)),
+    );
+    final plain = await _render(tester, [
+      (_glass, ValueNotifier(_frame(null))),
+    ], field: field);
+    final lit = await _render(tester, [
+      (_glass, ValueNotifier(_frame(_glow))),
+    ], field: field);
+
+    expect(_at(lit, _spot).$1, greaterThan(_at(plain, _spot).$1));
+    for (final p in [
+      _glass.center + const Offset(60, 0),
+      _spot + const Offset(50, 0),
+      _spot + const Offset(-40, -40),
+    ]) {
+      expect(_at(lit, p), _at(plain, p), reason: '$p is outside the body');
     }
   });
 
