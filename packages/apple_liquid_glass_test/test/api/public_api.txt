@@ -1,0 +1,245 @@
+# package:apple_liquid_glass_test/apple_liquid_glass_test.dart
+final class GlassAccessibilitySetting
+  const GlassAccessibilitySetting({
+    required String name,
+    double textScale = ...,
+    TextDirection direction = ...,
+    GlassTraitsOverrideData traits = ...,
+  })
+  final TextDirection direction
+  final String name
+  final double textScale
+  final GlassTraitsOverrideData traits
+  Widget wrap(Widget child)
+  overrides: ==, hashCode, toString
+abstract final class GlassAccessibilitySettings
+  GlassAccessibilitySettings()
+  static final List<GlassAccessibilitySetting> all
+  static final List<GlassAccessibilitySetting> textSizes
+  static const List<GlassAccessibilitySetting> traits
+final class GlassContainerBody
+  const GlassContainerBody({
+    required GlassContainerBodyKind kind,
+    required GlassFrame frame,
+    required Rect rect,
+    Object? id,
+  })
+  final GlassFrame frame
+  final Object? id
+  bool get isShown
+  final GlassContainerBodyKind kind
+  double get opacity
+  final Rect rect
+  double get scaleX
+  double get scaleY
+  Rect get scaledRect
+  double get swell
+  overrides: ==, hashCode, toString
+enum GlassContainerBodyKind
+  island,
+  union,
+  leaving,
+final class GlassContainerProbe
+  final List<GlassContainerBody> bodies
+  GlassContainerBody? island(Finder finder)
+  List<GlassContainerBody> get islands
+  List<GlassContainerBody> get leaving
+  List<GlassContainerBody> get shownByContainer
+  List<GlassContainerBody> get unions
+extension GlassContainerProbing on WidgetTester
+  GlassContainerProbe probeGlassContainer([Finder? container])
+  List<GlassContainerProbe> probeGlassContainers([Finder? containers])
+extension GlassFinders on CommonFinders
+  Finder glassBarItem(LocalKey key, {bool skipOffstage = ...})
+  Finder glassListRow(Object row, {bool skipOffstage = ...})
+  Finder glassSidebarButton({bool skipOffstage = ...})
+  Finder glassTab(Object tab, {bool skipOffstage = ...})
+final class GlassFrameWork
+  const GlassFrameWork({
+    required int frames,
+    required int mostRebuilt,
+    required Map<String, int> rebuiltFrom,
+    required Map<String, int> repainted,
+  })
+  final int frames
+  final int mostRebuilt
+  final Map<String, int> rebuiltFrom
+  final Map<String, int> repainted
+  overrides: toString
+extension GlassFrameWorkTester on WidgetTester
+  Future<void> expectFramesRest({
+    int framesPerSecond = ...,
+    Duration watch = ...,
+    Duration within = ...,
+  })
+  Future<GlassFrameWork> watchFrameWork(Future<void> Function() action)
+extension GlassKeyboardTester on WidgetTester
+  Future<void> dragGlassKeyboard(
+    GlassTestKeyboard keyboard,
+    List<double> heights,
+  )
+  Future<void> lowerGlassKeyboard(
+    GlassTestKeyboard keyboard, {
+    Duration duration = ...,
+  })
+  Future<void> raiseGlassKeyboard(
+    GlassTestKeyboard keyboard, {
+    required double height,
+    Duration duration = ...,
+  })
+  void setGlassKeyboardInset(double height)
+extension GlassSemanticsFinders on CommonSemanticsFinders
+  FinderBase<SemanticsNode> glassMenuItem(String title, {FlutterView? view})
+class GlassTestApp extends StatelessWidget
+  const GlassTestApp({
+    required Widget home,
+    GlobalKey<NavigatorState>? navigatorKey,
+    GlassThemeData theme = ...,
+    GlassTraitsOverrideData traits = ...,
+    GlassKeyboardReader? keyboardReader,
+    TextDirection textDirection = ...,
+    Widget Function(BuildContext, Widget?)? builder,
+    Key? key,
+  })
+  final Widget Function(BuildContext, Widget?)? builder
+  final Widget home
+  final GlassKeyboardReader? keyboardReader
+  final GlobalKey<NavigatorState>? navigatorKey
+  final TextDirection textDirection
+  final GlassThemeData theme
+  final GlassTraitsOverrideData traits
+  overrides: build
+final class GlassTestKeyboard extends ChangeNotifier implements GlassKeyboardReader
+  GlassTestKeyboard({GlassKeyboard? keyboard, bool tracks = ...})
+  void announce(GlassKeyboard keyboard)
+  List<List<Offset>> get armed
+  GlassKeyboard? get keyboard
+  void move(List<GlassKeyboardReading> frames, {GlassKeyboard? keyboard})
+  List<GlassKeyboardReading> get reads
+  final bool tracks
+  overrides: read, readFrame, setDismissPoints, track
+class GlassTestScope extends GlassScope
+  const GlassTestScope({
+    required Widget child,
+    GlassThemeData theme = ...,
+    GlassTraitsOverrideData traits = ...,
+    Spring themeSpring = ...,
+    GlassBarColumnBehavior? barColumnBehavior,
+    GlassKeyboardReader? keyboardReader,
+    Key? key,
+  })
+final class GlassTestWindow
+  const GlassTestWindow(
+    String name, {
+    required Size size,
+    EdgeInsets padding = ...,
+    Size? display,
+    double devicePixelRatio = ...,
+    List<DisplayFeature> displayFeatures = ...,
+  })
+  void apply(WidgetTester tester)
+  final double devicePixelRatio
+  final Size display
+  final List<DisplayFeature> displayFeatures
+  final String name
+  final EdgeInsets padding
+  final Size size
+  overrides: ==, hashCode, toString
+abstract final class GlassTestWindows
+  GlassTestWindows()
+  static const List<GlassTestWindow> all
+  static const GlassTestWindow duoCover
+  static const GlassTestWindow duoCoverClassic
+  static const GlassTestWindow duoCoverLandscapeCameraLeft
+  static const GlassTestWindow duoInner
+  static const GlassTestWindow duoInnerClassic
+  static const GlassTestWindow duoInnerHalfOpen
+  static const GlassTestWindow duoInnerPortrait
+  static const GlassTestWindow iPadFull
+  static const GlassTestWindow iPadPro11
+  static const GlassTestWindow iPadWindowCompactWidest
+  static const GlassTestWindow iPadWindowShortRegular
+  static const GlassTestWindow iPadWindowSmallest
+  static const GlassTestWindow iPhone
+  static const GlassTestWindow iPhoneLandscape
+  static const GlassTestWindow iPhoneProMaxLandscape
+extension GlassTester on WidgetTester
+  Future<void> clearGlassField(Finder field)
+  Future<void> closeGlassFullScreen()
+  Future<void> closeGlassSearch()
+  Future<void> closeGlassSwipeActions(Finder row)
+  Future<void> deleteGlassRow(Finder row)
+  Future<void> dismissGlassPresentation()
+  Future<void> dismissGlassToast(Finder toast)
+  Future<void> dragGlassSheet(Finder inSheet, double by)
+  Future<void> dragGlassSheetAway(Finder inSheet)
+  Future<void> dragGlassZoomClosed(Finder inPage)
+  Future<void> enterGlassText(Finder field, String text)
+  Future<void> expectGlassGolden(Finder finder, Object key)
+  Future<void> flingGlassSheet(Finder inSheet, double velocity)
+  Future<void> holdAndSlideGlassMenu(
+    Finder anchor,
+    String title, {
+    List<String> submenus = ...,
+  })
+  Future<void> insertGlassRow(Finder row)
+  Future<void> openGlassContextMenu(Finder target)
+  Future<void> openGlassSearch([Finder? search])
+  Future<void> pickGlassAlertAction(String title)
+  Future<void> pickGlassContextMenuItem(
+    Finder target,
+    String title, {
+    List<String> submenus = ...,
+  })
+  Future<void> pickGlassIndexTitle(Finder index, String title)
+  Future<void> pickGlassMenuItem(
+    Finder anchor,
+    String title, {
+    List<String> submenus = ...,
+  })
+  Future<void> pickGlassSwipeAction(
+    Finder row,
+    String title, {
+    GlassSwipeSide side = ...,
+  })
+  Future<void> popGlassPage()
+  Future<void> pullGlassRefresh(Finder scrollView, {Duration timeout = ...})
+  Future<void> pumpMotionFrames(int count, {Duration step = ...})
+  Future<TestGesture> raiseGlassLoupe(Finder field)
+  Future<void> reorderGlassRow(Finder row, double by)
+  Future<void> scrollGlassContent(Finder scrollView, double by)
+  Future<void> selectGlassDate(Finder calendar, DateTime day)
+  Future<void> selectGlassPage(Finder pageControl, int page)
+  Future<void> selectGlassRow(Finder row)
+  Future<void> selectGlassSegment(Finder control, Object? value)
+  Future<void> selectGlassSelectorItem(Finder selector, int index)
+  Future<void> selectGlassSheetDetent(Finder inSheet, GlassSheetDetent detent)
+  Future<void> selectGlassTab(Object tab)
+  Future<void> selectGlassWheelRow(Finder wheel, int row)
+  Future<void> setGlassSlider(Finder slider, double value)
+  Future<int> settleMotion({
+    Duration step = ...,
+    Duration quiet = ...,
+    Duration timeout = ...,
+  })
+  Future<TestGesture> showGlassTooltip(Finder child, {Offset? at})
+  Future<TestGesture> startGlassPageBackSwipe(double progress)
+  Future<void> stepGlassStepper(Finder stepper, {GlassStepperHalf half = ...})
+  Future<void> submitGlassText(Finder field, String text)
+  Future<void> swipeGlassPageBack()
+  Future<void> swipeGlassRow(Finder row, {GlassSwipeSide side = ...})
+  Future<void> tapGlassBarItem(LocalKey key)
+  Future<void> tapGlassRowDetail(Finder row)
+  Future<void> toggleGlassOutlineRow(Finder row)
+  Future<void> toggleGlassSidebar([Finder? shell])
+  Future<void> toggleGlassSwitch(Finder glassSwitch)
+extension MotionClockTester on WidgetTester
+  List<MotionClock> get drawnClocks
+  Future<void> expectOnMotionClock(ManualMotionClock clock, String moment)
+  Future<void> runMotionClock(ManualMotionClock clock, Duration duration)
+const Duration glassPumpStep
+re-exported from package:apple_liquid_glass:
+  ManualMotionClock
+  MotionHapticCall
+  MotionHapticEvent
+  MotionHapticRecorder

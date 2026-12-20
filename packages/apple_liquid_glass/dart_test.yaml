@@ -1,0 +1,5 @@
+tags:
+  macos_pixels:
+    description: "Compare captured glass pixels within tolerances measured on macOS without seeded passes; the macOS CI job runs them"
+  golden:
+    description: "Golden grids of the widgets, compared pixel for pixel with references rendered on macOS 27.2.1; the macOS golden job runs them"

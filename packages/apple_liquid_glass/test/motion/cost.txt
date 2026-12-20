@@ -1,0 +1,31 @@
+# What each motion mechanism costs the UI thread, the worst frame
+# of each phase (at rest, the frame of the change, the frames after
+# it until rest): builds layouts paints layers frames.
+# Rewrite with UPDATE_COST=1 when a change in cost is meant.
+InputRegion pressed 1 0 6 2 1
+InputRegion released 1 0 6 2 1
+InputRegion rest 0 0 0 2 1
+Matched flight change 2 4 6 3 1
+Matched flight moving 0 0 6 3 53
+Matched flight rest 0 0 0 2 1
+MotionContentTransition swap change 4 4 7 5 1
+MotionContentTransition swap moving 2 2 5 5 25
+MotionContentTransition swap rest 0 0 0 2 1
+MotionDriven spring change 0 0 0 2 1
+MotionDriven spring moving 0 3 5 2 25
+MotionDriven spring rest 0 0 0 2 1
+MotionLayout reorder change 24 12 4 21 1
+MotionLayout reorder moving 0 0 0 21 50
+MotionLayout reorder rest 0 0 0 21 1
+MotionNumericText roll change 1 0 1 3 1
+MotionNumericText roll moving 0 0 1 3 27
+MotionNumericText roll rest 0 0 0 3 1
+MotionTransition spring change 0 0 0 2 1
+MotionTransition spring moving 0 0 0 2 36
+MotionTransition spring rest 0 0 0 2 1
+Presentation change 91 23 44 6 1
+Presentation moving 8 0 0 6 45
+Presentation rest 0 0 0 4 1
+SliverMotionList insert change 73 26 27 47 1
+SliverMotionList insert moving 0 0 0 47 43
+SliverMotionList insert rest 0 0 0 45 1

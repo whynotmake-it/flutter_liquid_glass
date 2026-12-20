@@ -1,0 +1,28 @@
+# The names the dartdoc samples of lib assume (see analyzeDocSamples in
+# tool/api_listing). The lines before the first "# lib/..." header are every
+# sample's; the lines under a header only that file's samples'.
+import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+late WidgetTester tester;
+late Widget app;
+
+abstract class _AppPage extends StatelessWidget {
+  const _AppPage();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class AlarmPage extends _AppPage {
+  const AlarmPage();
+}
+
+class CheckoutPage extends _AppPage {
+  const CheckoutPage();
+}
+
+class ComposerPage extends _AppPage {
+  const ComposerPage();
+}

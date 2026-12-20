@@ -1,0 +1,196 @@
+import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:flutter/widgets.dart';
+
+Widget field(Widget child) {
+  return Container(
+    height: GlassTextFieldBorderStyle.roundedRect.height,
+    padding: EdgeInsets.symmetric(horizontal: GlassTextFieldBorderStyle.roundedRect.textInset),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(GlassTextFieldBorderStyle.radius),
+    ),
+    child: child,
+  );
+}
+
+Widget switchTrack(Widget knob) {
+  return SizedBox.fromSize(
+    size: GlassSwitchMetrics.ios.trackSize,
+    child: Padding(
+      padding: EdgeInsets.all(GlassSwitchMetrics.ios.inset),
+      child: knob,
+    ),
+  );
+}
+
+Size switchKnob({required bool lifted}) =>
+    lifted ? GlassSwitchMetrics.ios.liftedThumbSize : GlassSwitchMetrics.ios.thumbSize;
+
+double switchWidth() => GlassSwitchMetrics.ios.trackSize.width;
+
+Widget sliderTrack(double width, int ticks) {
+  return SizedBox(
+    width: width,
+    height: GlassSliderMetrics.ios.height,
+    child: Stack(
+      children: [
+        for (final x in GlassSliderMetrics.ios.tickCenters(width, ticks))
+          Positioned(
+            left: x - GlassSliderMetrics.ios.tickSize / 2,
+            top: GlassSliderMetrics.ios.tickOffset,
+            width: GlassSliderMetrics.ios.tickSize,
+            height: GlassSliderMetrics.ios.tickSize,
+            child: const ColoredBox(color: Color(0xFF8E8E93)),
+          ),
+      ],
+    ),
+  );
+}
+
+double sliderTrackHeight({required bool thumbless}) =>
+    thumbless ? GlassSliderMetrics.ios.thumblessTrackHeight : GlassSliderMetrics.ios.trackHeight;
+
+Size sliderThumb({required bool lifted}) =>
+    lifted ? GlassSliderMetrics.ios.liftedThumbSize : GlassSliderMetrics.ios.thumbSize;
+
+double firstTick() => GlassSliderMetrics.ios.tickInset;
+
+double segmentWidth(double label) => label + 2 * GlassSegmentedMetrics.ios.padding;
+
+EdgeInsets segmentedInsets() => EdgeInsets.all(GlassSegmentedMetrics.ios.inset);
+
+double segmentedHeight() => GlassSegmentedMetrics.ios.height;
+
+double sliderProjection() => Projection.fast.lookahead;
+
+double tabBarHeight({required bool wide}) =>
+    wide ? GlassTabBarMetrics.wide.height : GlassTabBarMetrics.compact.height;
+
+Widget themedApp(Widget app) =>
+    GlassScope(theme: const GlassThemeData(fontFamily: 'Inter'), child: app);
+
+GlassBarItem done(VoidCallback onDone) =>
+    GlassBarButton.prominent(label: const Text('Done'), onPressed: onDone);
+
+Widget plantRow(String name) => GlassListRow(title: Text(name), id: name);
+
+Widget ownCard(Widget control) =>
+    GlassMaterialScope.opaque(color: const Color(0xFF2C2C2E), child: control);
+
+PopoverShape popoverShape(Rect content) => PopoverShape(
+  content: content,
+  arrowDirection: GlassPopoverArrowDirection.up,
+  arrowCenter: content.center.dx,
+  cornerRadius: 34,
+);
+
+bool pointsUp(PopoverShape shape) =>
+    shape.arrowDirection == GlassPopoverArrowDirection.up;
+
+PopoverPlacement placeBelow(Rect source, Size screen) => placePopover(
+  size: const Size(240, 200),
+  source: source,
+  screen: screen,
+  permittedArrowDirections: const {GlassPopoverArrowDirection.up},
+);
+
+String sheetLabel(GlassLocalizations strings) => strings.sheetDragHandleLabel;
+
+void tapSheet(SheetMotion motion) => motion.tapDragHandle(0);
+
+double sheetHitHeight() => SheetMotion.dragHandleHitHeight;
+
+SheetLayout sheetLayout(Rect frame) => SheetLayout(
+  size: Size.zero,
+  detents: [GlassSheetDetent.large],
+  selected: GlassSheetDetent.large,
+  stance: FloatingSheetStance(frame),
+);
+
+SheetStance sheetStance(SheetLayout layout) => layout.stance;
+
+List<SheetStance> sheetStances(Rect frame) => [
+  EdgeAttachedSheetStance(),
+  FullScreenSheetStance(),
+  FormSheetStance(frame),
+  SheetStance.of(
+    window: Size.zero,
+    padding: EdgeInsets.zero,
+    viewPadding: EdgeInsets.zero,
+    regularWidth: true,
+    regularHeight: true,
+    phone: false,
+  ),
+];
+
+Rect formCard(Size window) => SheetStance.formFrame(
+  window,
+  EdgeInsets.zero,
+  SheetStance.formSize(window.longestSide),
+);
+
+SwipeActionsMotion swipeMotion() =>
+    SwipeActionsMotion()..trailingFullSwipe = false;
+
+bool motionSwipesFully(SwipeActionsMotion motion) => motion.trailingFullSwipe;
+
+EdgeInsets overlayInsets(BuildContext context) =>
+    GlassInsets.overlayPaddingOf(context) +
+    GlassInsets.paddingAboveKeyboardOf(context);
+
+Rect? hingeBand(BuildContext context) => GlassInsets.verticalBandOf(context);
+
+Widget switchThumb(GlassSwitchDetails details) =>
+    GlassSwitchThumb(details: details);
+
+Size switchThumbSize({required bool lifted}) =>
+    lifted ? GlassSwitchMetrics.ios.liftedThumbSize : GlassSwitchMetrics.ios.thumbSize;
+
+GlassSwitchMetrics bigSwitch() => GlassSwitchMetrics(
+  trackSize: const Size(126, 56),
+  inset: 4,
+  thumbSize: const Size(74, 48),
+  liftedThumbSize: const Size(116, 76.66),
+);
+
+GlassSwitchMetrics wideThumb(GlassSwitchMetrics metrics) =>
+    metrics.copyWith(thumbSize: const Size(40, 24), liftedThumbSize: const Size(60, 38));
+
+double switchThumbAt(SwitchMotion motion) => motion.thumb;
+
+GlassLens switchLens() => GlassLens.switchThumb();
+
+GlassLens sliderLens() => GlassLens.sliderThumb();
+
+Object? stackHost(BuildContext context) =>
+    GlassPresentationBoundary.maybeStackHostOf(context);
+
+Widget defaultIndicator(ScrollController controller, Widget child) =>
+    GlassScrollIndicator(controller: controller, shade: GlassScrollIndicatorShade.automatic, child: child);
+
+GlassScrollIndicatorShade indicatorShade(GlassScrollIndicator indicator) => indicator.shade;
+
+Color indicatorColor(Brightness brightness) =>
+    ScrollIndicatorMotion.colorForShade(GlassScrollIndicatorShade.automatic, brightness);
+
+void resetIndicator(RenderGlassScrollIndicator render) {
+  if (render.shade != GlassScrollIndicatorShade.automatic) render.shade = GlassScrollIndicatorShade.automatic;
+}
+
+RenderGlassScrollIndicator indicatorRender(ScrollController controller) => RenderGlassScrollIndicator(
+  controller: controller,
+  motion: ScrollIndicatorMotion(),
+  axis: Axis.vertical,
+  insets: EdgeInsets.zero,
+  displayCorners: BorderRadius.zero,
+  shade: GlassScrollIndicatorShade.automatic,
+  brightness: Brightness.light,
+  textDirection: TextDirection.ltr,
+  luma: null,
+  flashTrigger: null,
+  following: true,
+);
+
+Set<GlassPopoverArrowDirection> popoverSides() => GlassPopoverArrowDirection.any;
+
+GlassMenuMetrics menuMetrics() => GlassMenuMetrics.standard;

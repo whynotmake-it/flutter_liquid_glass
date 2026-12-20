@@ -1,0 +1,13 @@
+import 'package:apple_liquid_glass/motion_laws.dart';
+
+const GlassPartnerMotionStyle partner = GlassPartnerMotionStyle.toolbar;
+
+GlassPressMotion? press;
+ContextHoldMotion? hold;
+SmallLensMotion? lens;
+SegmentHighlightMotion? segment;
+ListRowHighlightMotion? row;
+
+GlassPopoverArrowDirection? side;
+GlassMenuMetrics? menuMetrics;
+GlassScrollIndicatorShade? shade;

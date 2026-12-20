@@ -4,18 +4,55 @@ version: 1.0.0-dev.3
 
 homepage: https://whynotmake.it
 repository: https://github.com/whynotmake-it/flutter_liquid_glass/tree/main/packages/apple_liquid_glass
+issue_tracker: https://github.com/whynotmake-it/flutter_liquid_glass/issues
+
+topics:
+  - liquid-glass
+  - ios
+  - widgets
+  - cupertino
+  - animation
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
   flutter: ">=3.47.0"
 
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  web:
+  windows:
+
 dependencies:
+  code_assets: ^2.2.0
+  ffi: ^2.1.0
   flutter:
     sdk: flutter
+  hooks: ^2.2.0
+  jni: ^1.2.1
+  jni_flutter: ^1.1.0
   liquid_glass_renderer: ^1.0.0-dev.3
+  meta: ^1.16.0
+  objective_c: ^9.6.4
 
 dev_dependencies:
+  alchemist: ^0.15.0
+  api_listing:
+    path: ../../tool/api_listing
+  apple_liquid_glass_test: ^1.0.0-dev.1
+  build_runner: ^2.17.1
+  cupertino_ui: ^1.1.6
+  ffigen: ^23.0.0
   flutter_test:
     sdk: flutter
+  glass_style_generator:
+    path: ../../tool/glass_style_generator
+  jnigen: ^1.1.1
+  layer_rules:
+    path: ../../tool/layer_rules
+  leak_tracker_flutter_testing: ^3.0.10
   lintervention: ^0.3.1
-  mocktail: ^1.0.3
+  logging: ^1.3.0
+  material_ui: ^1.11.0

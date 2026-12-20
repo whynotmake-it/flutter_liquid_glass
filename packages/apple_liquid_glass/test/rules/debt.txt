@@ -1,0 +1,11 @@
+# Breaks of the layer rules that the code has today, as rule, file, count.
+# The list only shrinks: a new break fails the test, and so does a line
+# that lists more than the code has. After fixing one, rewrite this file
+# with UPDATE_DEBT=1 (it never grows an entry).
+
+5:empty-style-defaults  lib/src/widgets/controls/page_control.dart  1
+5:empty-style-defaults  lib/src/widgets/controls/stepper.dart       1
+5:empty-style-defaults  lib/src/widgets/presentations/popover.dart  2
+5:hidden-constructor    lib/src/foundation/platform.dart            1
+5:hidden-constructor    lib/src/raw/text_loupe.dart                 1
+5:hidden-constructor    lib/src/surfaces/flat.dart                  1

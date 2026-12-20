@@ -1,0 +1,27 @@
+name: apple_liquid_glass_test
+description: Test helpers for apps built with apple_liquid_glass - actions on its widgets and a wait for its motion to settle.
+version: 1.0.0-dev.1
+
+homepage: https://whynotmake.it
+repository: https://github.com/whynotmake-it/flutter_liquid_glass/tree/main/packages/apple_liquid_glass_test
+issue_tracker: https://github.com/whynotmake-it/flutter_liquid_glass/issues
+
+topics:
+  - liquid-glass
+  - testing
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
+
+dependencies:
+  apple_liquid_glass: ^1.0.0-dev.3
+  flutter:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+
+dev_dependencies:
+  api_listing:
+    path: ../../tool/api_listing
+  lintervention: ^0.3.1

@@ -1,0 +1,360 @@
+# The names the dartdoc, README and skills samples assume (see
+# analyzeDocSamples in tool/api_listing). The lines before the first "# <path>"
+# header are every sample's; the lines under a header only that file's
+# samples'.
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoApp, CupertinoIcons;
+import 'package:flutter/cupertino.dart' hide CupertinoApp, CupertinoIcons;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
+
+abstract class _AppPage extends StatelessWidget {
+  const _AppPage();
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class MyApp extends _AppPage {
+  const MyApp();
+}
+
+class Inbox extends _AppPage {
+  const Inbox();
+}
+
+class InboxList extends _AppPage {
+  const InboxList();
+}
+
+class NoMessageSelected extends _AppPage {
+  const NoMessageSelected();
+}
+
+class MessageComposer extends _AppPage {
+  const MessageComposer();
+}
+
+class MailboxFilters extends _AppPage {
+  const MailboxFilters();
+}
+
+class PlantPage extends _AppPage {
+  const PlantPage();
+}
+
+class Player extends _AppPage {
+  const Player();
+}
+
+class Info extends _AppPage {
+  const Info();
+}
+
+class Filters extends _AppPage {
+  const Filters();
+}
+
+class Mail {
+  String get subject => '';
+}
+
+class MessageView extends _AppPage {
+  const MessageView(this.message);
+
+  final Mail message;
+}
+
+abstract class Mailbox {
+  Future<void> fetch();
+}
+
+const brand = Color(0xFF007AFF);
+const ink = Color(0xFF000000);
+
+
+# lib/apple_liquid_glass.dart
+class HomePage extends _AppPage {
+  const HomePage();
+}
+
+# lib/src/foundation/keyboard.dart
+late double lift;
+late Widget panel;
+
+# lib/src/foundation/theme.dart
+late BuildContext context;
+
+# lib/src/motion/input/port.dart
+void open(double t) {}
+
+# lib/src/motion/animation/loop.dart
+late bool moving;
+
+# lib/src/motion/animation/projection.dart
+late double hidden;
+late double offset;
+late double velocity;
+late List<double> detents;
+void dismissSheet() {}
+void settleAt(double offset) {}
+
+# lib/src/motion/animation/ramp.dart
+late Presence presence;
+
+# lib/src/motion/animation/rubber_band.dart
+late double t;
+late double travel;
+late double grab;
+late double finger;
+late MotionValue<double> knob;
+
+# lib/src/motion/animation/simulation.dart
+class GlideSimulation extends Simulation {
+  GlideSimulation(double from, double to, double velocity, {required double duration});
+
+  @override
+  double x(double time) => 0;
+
+  @override
+  double dx(double time) => 0;
+
+  @override
+  bool isDone(double time) => true;
+}
+
+# lib/src/motion/animation/transaction.dart
+late int page;
+late MotionTransactionKey<bool> pageTurn;
+
+# lib/src/motion/presentation/presentation.dart
+class AlertCard extends _AppPage {
+  const AlertCard({required this.motion});
+
+  final AlertMotion motion;
+}
+
+# lib/src/motion/widgets/haptic_recorder.dart
+import 'package:flutter_test/flutter_test.dart';
+
+late WidgetTester tester;
+
+# lib/src/motion/widgets/input_capture.dart
+late Interaction _earlyTouch;
+
+# lib/src/motion/widgets/input_region.dart
+late Widget icon;
+late Interaction press;
+
+# lib/src/motion/widgets/input_zone.dart
+late int day;
+late int picked;
+late Interaction press;
+
+# lib/src/motion/widgets/input_zones.dart
+late List<({String label})> items;
+late List<List<Interaction>> presses;
+late ItemsMotion motion;
+late InputZonesController<int> zones;
+
+abstract class ItemsMotion implements Listenable {
+  Rect rectOf(int i);
+
+  double alphaOf(int i);
+}
+
+class ItemsPainter extends CustomPainter {
+  ItemsPainter(this.motion, this.zones);
+
+  final ItemsMotion motion;
+  final InputZonesController<int> zones;
+
+  @override
+  void paint(Canvas canvas, Size size) {}
+
+  @override
+  bool shouldRepaint(ItemsPainter oldDelegate) => false;
+}
+
+# lib/src/motion/widgets/matched.dart
+late bool expanded;
+late Widget large;
+late Widget small;
+
+final class CardMotion extends Motion {
+  void place(SourceGeometry? local) {}
+}
+
+# lib/src/motion/widgets/visible_ticker_mode.dart
+class PulsingDot extends _AppPage {
+  const PulsingDot();
+}
+
+# lib/src/motion_laws/island_motion.dart
+late List<Widget> items;
+
+# lib/src/raw/button.dart
+void save() {}
+
+# lib/src/raw/list_row.dart
+void open() {}
+const white = Color(0xFFFFFFFF);
+const gray = Color(0xFFE5E5EA);
+
+# lib/src/raw/refresh_control.dart
+late Mailbox mail;
+
+# lib/src/raw/selector.dart
+late int tab;
+
+# lib/src/raw/slider.dart
+late double volume;
+
+# lib/src/raw/stepper.dart
+late double count;
+const faint = Color(0x4D000000);
+
+# lib/src/raw/switch.dart
+late bool on;
+const grey = Color(0xFFE9E9EA);
+
+# lib/src/raw/wheel.dart
+late int row;
+
+# lib/src/surfaces/island.dart
+late Widget editButton;
+late Widget shareButton;
+late bool selecting;
+late bool open;
+late int page;
+late int next;
+
+# lib/src/widgets/controls/activity_indicator.dart
+late bool loading;
+
+# lib/src/widgets/controls/date_picker.dart
+late DateTime time;
+
+# lib/src/widgets/controls/date_picker_count_down.dart
+late Duration timer;
+
+# lib/src/widgets/controls/date_picker_month_year.dart
+late DateTime month;
+
+# lib/src/widgets/controls/list_field_row.dart
+late TextEditingController name;
+late TextEditingController email;
+
+# lib/src/widgets/controls/list_section_index.dart
+late List<String> letters;
+late Map<String, List<String>> contacts;
+
+# lib/src/widgets/controls/picker.dart
+late int size;
+
+# lib/src/widgets/controls/progress_view.dart
+late double downloaded;
+late double size;
+
+# lib/src/widgets/controls/refresh_control.dart
+late Mailbox mail;
+late List<Widget> rows;
+
+# lib/src/widgets/controls/search_field.dart
+late String filter;
+
+# lib/src/widgets/controls/segmented_control.dart
+late String range;
+
+# lib/src/widgets/controls/slider.dart
+late double volume;
+
+# lib/src/widgets/controls/stepper.dart
+late double copies;
+
+# lib/src/widgets/controls/switch.dart
+late bool wifi;
+
+# lib/src/widgets/controls/text_field.dart
+String? emailError;
+late String email;
+
+# lib/src/widgets/controls/text_view.dart
+late TextEditingController notes;
+
+# lib/src/widgets/controls/wheel_frame.dart
+late List<Widget> wheels;
+
+# lib/src/widgets/navigation/arrangement.dart
+class Message extends _AppPage {
+  const Message();
+}
+
+# lib/src/widgets/navigation/floating_tab_bar.dart
+late List<GlassTabDestination> destinations;
+late List<Widget> pages;
+late int tab;
+
+# lib/src/widgets/navigation/navigation_bar.dart
+late Widget card;
+late Widget compose;
+
+# lib/src/widgets/navigation/page_route.dart
+Mail? open;
+
+# lib/src/widgets/navigation/page_scroll_physics.dart
+late List<Widget> pages;
+
+# lib/src/widgets/navigation/pane.dart
+late Widget list;
+late Widget detail;
+
+# lib/src/widgets/navigation/split_view.dart
+late GlassSplitViewController controller;
+late Map<String, Object?> saved;
+void store(Map<String, Object?> json) {}
+late Widget mailboxes;
+late Widget inbox;
+
+# lib/src/widgets/navigation/tab_bar.dart
+late int tab;
+
+# lib/src/widgets/navigation/tab_scaffold.dart
+class HomePage extends _AppPage {
+  const HomePage();
+}
+
+# lib/src/widgets/navigation/tab_scaffold_stack.dart
+late GlassTabController controller;
+late Map<String, Object?> saved;
+void store(Map<String, Object?> json) {}
+late Mail message;
+
+class MessagePage extends _AppPage {
+  const MessagePage(this.message);
+
+  final Mail message;
+}
+
+# lib/src/widgets/navigation/tab_sidebar.dart
+late int tab;
+
+# lib/src/widgets/presentations/edit_menu.dart
+void define() {}
+
+# lib/src/widgets/presentations/pop_up_button.dart
+late String sort;
+
+# lib/src/widgets/presentations/toast.dart
+void unarchive() {}
+
+class MyNotice extends _AppPage {
+  const MyNotice({required this.undo});
+
+  final GlassToastAction undo;
+}
+
+# lib/src/widgets/presentations/tooltip.dart
+void compose() {}

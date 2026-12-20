@@ -8,7 +8,25 @@ This is a Flutter monorepo for implementing liquid glass/frosted glass effects i
 
 **Packages:**
 - `liquid_glass_renderer`: Core package for rendering liquid glass effects with custom shaders
-- `apple_liquid_glass`: WIP wrapper that currently just re-exports `liquid_glass_renderer`
+- `apple_liquid_glass`: iOS 27-style controls, bars and presentations drawn on the renderer
+  (libraries foundation < motion_laws < surfaces < liquid < raw < widgets on its motion libraries, held by
+  `test/layer_rules_test.dart`); without a `GlassScope` it draws flat glass, and the adaptive
+  renderer draws fake glass where full glass is unavailable. Its `GlassPlatformScope` reads
+  UIKit, AppKit and Win32 through FFI (ffigen bindings from `tool/ffigen.dart`, Objective-C in
+  `src/` compiled by `hook/build.dart`, Windows' system libraries loaded by name): the window on
+  iOS, and the accessibility settings Flutter does not report on iOS, macOS and Windows. Its edit
+  menu is the system's: UIKit's through Flutter's `SystemContextMenu`, Android's floating toolbar
+  through jni (jnigen bindings from `tool/jnigen.dart`, `foundation/edit_menu_android.dart`).
+  The motion libraries the widgets build on (springs, one clock, input regions,
+  presentations) are its bottom namespace, part of the package and of no other:
+  `package:apple_liquid_glass/motion.dart` and `motion/{animation,input,widgets,presentation,testing}.dart`,
+  sources in `lib/src/motion/`, tests in `test/motion/` (their own `flutter_test_config`);
+  the measured laws on them are
+  `motion_laws.dart` (`lib/src/motion_laws/`, tests in `test/motion_laws/`). The layer rules
+  keep the motion libraries on Flutter alone (animation < input < widgets < presentation,
+  their own bans), and the glass libraries reach them only through their public library
+  files, so the widgets build on the API an app's own controls do
+- `apple_liquid_glass_test`: test helpers for apps on `apple_liquid_glass` (`WidgetTester` actions on its widgets, `settleMotion`, `GlassTestScope`); depends on `flutter_test`, which `apple_liquid_glass` itself never imports
 - `liquid_glass_adaptive_brightness`: unpublished, experimental light/dark estimate of the content behind a widget; independent of the renderer
 
 **Platform Support:**
@@ -36,6 +54,9 @@ melos run generate:select
 
 # Analyze all packages (concurrency=1 to avoid crashes on low-end machines)
 melos run analyze
+
+# Check the agent skills the packages ship (packages/*/skills, skills_lint.yaml)
+melos run skills:check
 ```
 
 ### Testing
@@ -51,6 +72,11 @@ melos run test-without-goldens
 
 # Run the renderer's tests with no composer installed
 melos run test-without-composer
+
+# Run what CI runs for this change: the packages changed since the branch's
+# upstream (or CHANGED_BASE) and the packages that depend on them
+melos run test:changed
+melos run analyze:changed
 
 # Update golden test images (on macOS 27.2.1 or 27.0.1, see Testing > Golden Tests)
 melos run update-goldens
@@ -97,8 +123,8 @@ lists only its public API; `plan` and `ios27` have none. The
 composer is opt-in: until an app or a widget library calls `installLiquidGlassComposer`
 (`composer.dart`), each glass and backdrop filter layer reads its own backdrop
 (`DirectReads`), as tests run with `--dart-define=WITHOUT_GLASS_COMPOSER=true
---exclude-tags composer` do; the renderer's tests and its example install it, and
-once installed it stays. Rendering reaches the composer only through
+--exclude-tags composer` do; the renderer's tests, its example and `apple_liquid_glass`
+install it, and once installed it stays. Rendering reaches the composer only through
 `GlassPlanning` (the planner and warm-up `GlassFrames.install` takes), `FrameSite`,
 `PlannerAttachment`, `SceneStandIn` and the `Composed*` extensions on its layers (the seam). `test/layer_rules_test.dart` holds the order; `liquid_glass_renderer.dart`
 exports `painting` and `widgets`. The renderer animates
@@ -172,10 +198,19 @@ One frame of glass:
 - Limit number of blended shapes (each adds computational load)
 - Moving a shape of a LiquidGlassBlendGroup against the others redraws the group's atlas; the group moving as one only moves its mapping
 - `LiquidGlassFrameReport` (`LiquidGlassFrameReports.addListener`, `debugPrintLiquidGlassFrameReports`, both from `composer.dart`) shows what a frame's glass took, by kind of pass the pixels written and texels read included (`work`)
+- `apple_liquid_glass/example/test/bench/glass_work_host_test.dart` runs every step of the app bench on the Pixel 6a stand and holds that work in `glass_work.txt`: a change that costs the phone more shows there as a diff first (a million level reads cost the Pixel about 0.6 to 0.8 ms on average, though one step's rate runs from 0.2 to 2 ms; the steps' content and Flutter's own offscreen passes are not counted); rewrite it with `--dart-define=UPDATE_GLASS_WORK=true` after reading the diff
 
 ## Code Generation
 
-The project uses `build_runner` for code generation. Always run `melos run generate` after modifying files that require codegen (annotated classes, JSON serialization, etc.).
+The project uses `build_runner` for code generation. Always run `melos run generate` after modifying files that require codegen.
+
+`apple_liquid_glass`'s styles (each `GlassStyle`, the nested `GlassBarItemStyle`, and the theme's
+`GlassTextTheme` and `GlassColorScheme`) get their
+`merge`, `copyWith`, `lerp`, `==`, `hashCode` and diagnostics from `tool/glass_style_generator`: a style mixes in `_$` and
+its own name, and its library holds the generated `<library>.style.g.dart` part. Each field merges
+and lerps by its type (the rules are the table in `tool/glass_style_generator/test/emit_test.dart`).
+Regenerate after changing a style's fields (`dart run build_runner build` in the package); CI
+regenerates and fails on a diff.
 
 **Pre-commit hook**: The melos version command automatically runs `melos run generate` before committing.
 
@@ -185,7 +220,9 @@ The project uses `build_runner` for code generation. Always run `melos run gener
 Golden tests verify visual output and are tagged with `golden` in `dart_test.yaml`. They only run:
 - On main branch
 - On PRs labeled with "goldens"
-- On macOS 27 only, against references rendered by `flutter test --update-goldens` on macOS 27.2.1 (26B131, arm64); the golden job's `xcode-27` image is macOS 27.0.1 (26A434), which draws the same pixels (see `.github/workflows/main.yaml`)
+- On macOS 27 only, against references rendered by `flutter test --update-goldens` on macOS 27.2.1 (26B131, arm64); the golden job's `xcode-27` image is macOS 27.0.1 (26A434), which draws the same pixels (see `.github/workflows/goldens.yaml`)
+
+The tests tagged `macos_pixels` (the cost table, `cost_test.dart`, among them) run in the same job.
 
 **Regenerating goldens:** GPU output differs between hosts, so regenerate references only on macOS 27.2.1 or 27.0.1. On such a machine run:
 
@@ -218,6 +255,17 @@ and draws with its window unseen (`RUNS_UNSEEN` in `macos/Runner/Configs/AppInfo
 so `Failed to foreground app` in their log is expected. The benchmark's window stays on the
 screen.
 
+### What CI runs, and what it leaves to this Mac
+
+- Every package's host tests, the accessibility matrix and the motion libraries' tests (with their own
+  `flutter_test_config.dart`) run in tier 2 when their package changed; goldens and
+  `macos_pixels` tests in tier 4; the renderer without the composer in tiers 3 and 4.
+- `shader_registers_test.dart` skips without `malioc` (Arm Performance Studio), which no
+  runner has: the Mali register counts are checked here, after a shader change.
+- The renderer's device tests above (Metal) run nightly in tier 3 on the `xcode-27`
+  runner, and by hand here after a change to how glass reads its backdrop. Pixel and iPhone
+  checks are never CI's.
+
 ### Test Structure
 - Tests are in `packages/*/test/` directories
 - Test config: `dart_test.yaml` at root and package level
@@ -226,7 +274,9 @@ screen.
 
 ## CI/CD Workflows
 
-- **main.yaml**: Runs analysis, tests, and golden tests
+- **main.yaml** (tier 2, every push and PR): analysis on the pinned Flutter and on 3.47, formatting, dart fix data, the agent skills, the tests, generated code and web builds, for the packages a change touches and their dependents (`tool/ci/changed_packages.sh`, through **changes.yaml**). Its header holds the table of tiers
+- **full.yaml** (tier 3; nightly, weekly, by hand, `full-ci` label): every package's tests on 3.47 and latest stable, coverage, the renderer without the composer, the OpenGL ES gallery tour, the renderer's macOS device tests
+- **goldens.yaml** (tier 4; push to main, `goldens` label): goldens and `macos_pixels` tests on the `xcode-27` runner
 - **version.yaml**: Automated versioning with melos
 - **tag-release.yaml**: Creates GitHub releases from tags
 - **benchmark.yaml**: Performance benchmarking

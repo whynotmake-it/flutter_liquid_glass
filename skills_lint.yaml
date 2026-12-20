@@ -1,0 +1,15 @@
+skills_lint:
+  rules:
+    check-absolute-paths: error
+    check-relative-paths:
+      severity: error
+      within-skill: true
+    check-trailing-whitespace: error
+    disallowed-field: error
+    frontmatter-inline-comment: error
+    pub-archive-includes-skill: error
+    published-skill-name: error
+  directories:
+    - path: packages/apple_liquid_glass/skills
+    - path: packages/apple_liquid_glass_test/skills
+    - path: packages/liquid_glass_renderer/skills

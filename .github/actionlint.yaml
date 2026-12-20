@@ -1,0 +1,4 @@
+self-hosted-runner:
+  # GitHub's macOS 27 larger runner, which the golden and benchmark jobs use.
+  labels:
+    - xcode-27

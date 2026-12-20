@@ -1,0 +1,85 @@
+name: Changes
+
+# Picks the packages a run checks (tool/ci/changed_packages.sh): the ones
+# changed since the base, with every package that depends on them. A PR's
+# base is its target; a push's base is the head of the calling workflow's
+# last green push run on the branch, so a run that was cancelled or failed
+# leaves its changes to the next one. With no workflow given, or no green
+# run yet, every package is picked.
+
+on:
+  workflow_call:
+    inputs:
+      workflow:
+        description: The calling workflow's file, whose last green run is the base; empty picks every package.
+        type: string
+        default: ""
+    outputs:
+      packages:
+        description: The picked packages, comma-separated (empty when nothing changed).
+        value: ${{ jobs.pick.outputs.packages }}
+      tests:
+        description: The picked packages that have tests, as a JSON list.
+        value: ${{ jobs.pick.outputs.tests }}
+      pixels:
+        description: The picked packages that have goldens or macOS pixel tests, as a JSON list.
+        value: ${{ jobs.pick.outputs.pixels }}
+      fix_data:
+        description: Whether a picked package has dart fix data to check.
+        value: ${{ jobs.pick.outputs.fix_data }}
+      codegen:
+        description: Whether a picked package generates code.
+        value: ${{ jobs.pick.outputs.codegen }}
+      web:
+        description: The picked examples, as a JSON list of their folders.
+        value: ${{ jobs.pick.outputs.web }}
+
+jobs:
+  pick:
+    name: Pick the packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      packages: ${{ steps.pick.outputs.packages }}
+      tests: ${{ steps.pick.outputs.tests }}
+      pixels: ${{ steps.pick.outputs.pixels }}
+      fix_data: ${{ steps.pick.outputs.fix_data }}
+      codegen: ${{ steps.pick.outputs.codegen }}
+      web: ${{ steps.pick.outputs.web }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          melos-version: 6.3.3
+          run-bootstrap: false
+
+      - name: Pick the packages
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW: ${{ inputs.workflow }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          base=""
+          if [ -n "$WORKFLOW" ] && [ -n "$PR_BASE" ]; then
+            base=$PR_BASE
+          elif [ -n "$WORKFLOW" ]; then
+            base=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$WORKFLOW" \
+              --branch "$GITHUB_REF_NAME" --event push --status success --limit 1 \
+              --json headSha --jq '.[0].headSha // ""')
+          fi
+          tool/ci/changed_packages.sh "$base"

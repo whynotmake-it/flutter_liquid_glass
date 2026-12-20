@@ -1,0 +1,3 @@
+tags:
+  golden:
+    description: "Goldens of screens taken through expectGlassGolden, compared pixel for pixel with references rendered on macOS 27.2.1; the macOS golden job runs them"
