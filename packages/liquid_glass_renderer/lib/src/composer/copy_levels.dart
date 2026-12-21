@@ -187,12 +187,16 @@ final class CopyLevelPasses extends PinnedPasses {
   /// Whether the levels' programs are loaded; where they are not, starts
   /// loading them.
   static bool get ready {
+    if (_ready) return true;
     var ready = true;
     for (final program in levelPrograms) {
       if (GlassShaderPrograms.load(program.key) == null) ready = false;
     }
-    return ready;
+    return _ready = ready;
   }
+
+  // A loaded program stays loaded.
+  static bool _ready = false;
 
   /// What draws [strip] under a copy whose top left lies at [at] of the
   /// layers, its fill levels' cells [fills] alone, or null where the program
