@@ -1,8 +1,14 @@
 import 'package:flutter/rendering.dart';
 import 'package:meta/meta.dart';
 
+/// The clips painted above a render object: their intersection in its
+/// coordinates, or null for none, and whether it leaves any out because the
+/// object lies turned under it.
+@internal
+typedef ClipAbove = ({Rect? bounds, bool turned});
+
 /// What every glass of a frame asks about the same ancestors: their
-/// transforms to the screen and whether any clip lies above them, kept at
+/// transforms to the screen, the clips and the opacities above them, kept at
 /// repaint boundaries, where the paths of glass nearby join.
 ///
 /// Holds while the view's glass is planned, between paint and the scene,
@@ -13,14 +19,13 @@ final class FrameAncestors {
   static FrameAncestors? current;
 
   final _transforms = <RenderObject, (Matrix4, bool)>{};
-  final Set<RenderObject> _clearAbove = Set.identity();
+  final _clips = Map<RenderObject, ClipAbove>.identity();
 
-  /// Whether no clip is painted strictly above [boundary]. Its own clip
-  /// depends on the child asking, what lies above it does not.
-  bool clearAbove(RenderObject boundary) => _clearAbove.contains(boundary);
-
-  /// Remembers that no clip is painted strictly above [boundary].
-  void noteClearAbove(RenderObject boundary) => _clearAbove.add(boundary);
+  /// What clips strictly above [boundary], worked out by [find] the first time
+  /// a frame asks. Its own clip depends on the child asking, what lies above
+  /// it does not.
+  ClipAbove clipAbove(RenderObject boundary, ClipAbove Function() find) =>
+      _clips[boundary] ??= find();
 
   final Set<RenderObject> _opaqueAbove = Set.identity();
 
