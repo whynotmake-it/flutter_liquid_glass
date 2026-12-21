@@ -129,49 +129,70 @@ bool _overflows(RenderViewportBase viewport) {
 /// Intersection of the paint clips above [node], in [node]'s coordinates, or
 /// `null` when nothing above it clips.
 ///
-/// Walks once to the root. The root view is skipped: its bounds are the
-/// screen, which is the texture edge. Clips under a rotation or skew are
-/// skipped too, as their bounding box would overstate what they keep.
-Rect? localPaintClipAbove(RenderObject node) {
-  Rect? result;
+/// The root view is skipped: its bounds are the screen, which is the texture
+/// edge. Clips under a rotation or skew are skipped too, as their bounding
+/// box would overstate what they keep.
+Rect? localPaintClipAbove(RenderObject node) =>
+    _clipAbove(node, FrameAncestors.current).bounds;
+
+// With [memo] the walk ends at the first repaint boundary, and what clips
+// above that is worked out once for all the glass inside it.
+ClipAbove _clipAbove(RenderObject node, FrameAncestors? memo) {
+  Rect? bounds;
+  var turned = false;
   // Chrome asks every frame through a tree with few clips: only a clip pays
   // for the transforms below it.
-  var toAncestor = Matrix4.identity();
+  Matrix4? toMapped;
   var mapped = node;
+  Matrix4 climbTo(RenderObject ancestor) {
+    final below = toMapped;
+    if (below != null && identical(mapped, ancestor)) return below;
+    final step = transformToNow(mapped, ancestor);
+    if (below != null) step.multiply(below);
+    mapped = ancestor;
+    return toMapped = step;
+  }
+
+  void narrow(Rect clip, Matrix4 toAncestor) {
+    final toNode = Matrix4.tryInvert(toAncestor);
+    if (toNode == null) return;
+    final local = MatrixUtils.transformRect(toNode, clip);
+    bounds = bounds?.intersect(local) ?? local;
+  }
+
   var child = node;
-  final memo = FrameAncestors.current;
-  // The boundaries passed since the last clip.
-  List<RenderObject>? clear;
   for (
     var ancestor = child.parent;
     ancestor != null && ancestor.parent != null;
     child = ancestor, ancestor = ancestor.parent
   ) {
-    final clip = paintClipOfAncestor(ancestor, child);
-    if (clip != null) {
-      clear?.clear();
-      for (var at = mapped; !identical(at, ancestor); at = at.parent!) {
-        final step = Matrix4.identity();
-        applyPaintTransformNow(at.parent!, at, step);
-        step.multiply(toAncestor);
-        toAncestor = step;
-      }
-      mapped = ancestor;
+    if (paintClipOfAncestor(ancestor, child) case final clip?) {
+      final toAncestor = climbTo(ancestor);
       if (isRectilinearTransform(toAncestor)) {
-        final toNode = Matrix4.tryInvert(toAncestor);
-        if (toNode != null) {
-          final local = MatrixUtils.transformRect(toNode, clip);
-          result = result?.intersect(local) ?? local;
-        }
+        narrow(clip, toAncestor);
+      } else {
+        turned = true;
       }
     }
     if (memo != null && ancestor.isRepaintBoundary) {
-      if (memo.clearAbove(ancestor)) break;
-      (clear ??= []).add(ancestor);
+      final boundary = ancestor;
+      final above = memo.clipAbove(boundary, () => _clipAbove(boundary, memo));
+      final clip = above.bounds;
+      if (clip == null && !above.turned) break;
+      final toBoundary = climbTo(boundary);
+      final straight = isRectilinearTransform(toBoundary);
+      // A turn below the boundary may undo one above it.
+      if (!straight && above.turned) return _clipAbove(node, null);
+      turned = turned || above.turned || !straight;
+      if (straight && clip != null) {
+        // Clips that miss each other show nothing, and leave a rect inside
+        // out, which mapping would turn back.
+        clip.isEmpty ? bounds = Rect.zero : narrow(clip, toBoundary);
+      }
+      break;
     }
   }
-  if (memo != null && clear != null) clear.forEach(memo.noteClearAbove);
-  return result;
+  return (bounds: bounds, turned: turned);
 }
 
 /// Whether [transform] only scales and translates, so it maps rects to rects.
