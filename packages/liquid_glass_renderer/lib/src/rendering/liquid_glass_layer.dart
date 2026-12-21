@@ -368,7 +368,12 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     final painted = _glows.painted;
     if (painted.isEmpty) return null;
     final recorder = ui.PictureRecorder();
-    paintShapeGlows(Canvas(recorder), painted, _glowsOffset);
+    paintShapeGlows(
+      Canvas(recorder),
+      painted,
+      _glowsOffset,
+      body: field?.edge,
+    );
     return (layer ?? PictureLayer(effectPaintBounds.shift(_glowsOffset)))
       ..picture = recorder.endRecording();
   }

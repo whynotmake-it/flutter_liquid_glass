@@ -51,24 +51,29 @@ void paintGlassGlow(
 }
 
 /// Paints the glow of each of [shapes] that glows, cut to its own
-/// silhouette, with the layer's origin at [offset].
+/// silhouette, or to [body], the edge of the one body the shapes form, with
+/// the layer's origin at [offset].
 @internal
 void paintShapeGlows(
   Canvas canvas,
   Iterable<FrameShape> shapes,
-  Offset offset,
-) {
+  Offset offset, {
+  Path? body,
+}) {
   for (final drawn in shapes) {
     final glow = drawn.glow;
     if (glow == null) continue;
     final shape = drawn.shape;
     canvas
       ..save()
-      ..translate(offset.dx, offset.dy)
-      ..transform(drawn.toLayer.storage)
-      ..clipPath(
+      ..translate(offset.dx, offset.dy);
+    if (body != null) canvas.clipPath(body);
+    canvas.transform(drawn.toLayer.storage);
+    if (body == null) {
+      canvas.clipPath(
         shape.shape.getOuterPath(Offset.zero & shape.renderObject.paintSize),
       );
+    }
     paintGlassGlow(canvas, glow, visibility: shape.appearance.visibility);
     canvas.restore();
   }
