@@ -92,13 +92,51 @@ final class ImagePart {
   }
 }
 
-// The lanes of the levels a place's copy carries, as backdrop_band.frag
-// reads them: chrome over a scroll keeps its place.
-final _bandLanesOf = Expando<List<double>>();
+typedef _LaneInputs = ({
+  LevelStrip? strip,
+  GlassBlur blur,
+  double frost,
+  Offset at,
+  double texels,
+  int share,
+  bool bandFill,
+});
 
-// The lanes a place's copy was last read with: chrome over a scroll keeps
-// its place and its blur.
-final _lanesOf = Expando<(GlassBlur, bool, List<double>)>();
+// The lanes the last copies were read with, by what they were worked out
+// from. A scroll lays its chrome's copies out anew each frame with the same
+// levels and blur, so they read the lanes the frame before read.
+final class _HeldLanes {
+  static const _most = 16;
+
+  final _inputs = <_LaneInputs>[];
+  final _lanes = <List<double>>[];
+  int _oldest = 0;
+
+  List<double> of(_LaneInputs inputs) {
+    final held = _inputs.indexOf(inputs);
+    if (held >= 0) return _lanes[held];
+    final lanes = copyLanes(
+      strip: inputs.strip,
+      blur: inputs.blur,
+      frost: inputs.frost,
+      at: inputs.at,
+      texels: inputs.texels,
+      share: inputs.share,
+      bandFill: inputs.bandFill,
+    );
+    if (_inputs.length < _most) {
+      _inputs.add(inputs);
+      _lanes.add(lanes);
+    } else {
+      _inputs[_oldest] = inputs;
+      _lanes[_oldest] = lanes;
+      _oldest = (_oldest + 1) % _most;
+    }
+    return lanes;
+  }
+}
+
+final _heldLanes = _HeldLanes();
 
 /// A read's copy where glass reads it: laid out over a layer of the frame's
 /// scene ([CornerRead]) or held in an image ([ImageCopy]).
@@ -115,24 +153,23 @@ sealed class PlacedCopy {
 
   /// The levels the copy carries beside it, as `backdrop_band.frag` reads
   /// them over the texture the copy lies in.
-  List<double> get bandLanes => _bandLanesOf[place] ??= copyLanes(
+  List<double> get bandLanes => _heldLanes.of((
     strip: place.levels,
     blur: GlassBlur.none,
+    frost: 0,
     at: place.levelAt,
+    texels: 1,
     share: place.share,
-  );
+    bandFill: false,
+  ));
 
   /// The texels of the texture the copy lies in to a pixel of the final
   /// shader's size.
   double get _texels;
 
   List<double> _copyLanes(GlassBlur blur, {bool bandFill = false}) {
-    if (_lanesOf[place] case (final held, final heldFill, final lanes)
-        when held == blur && heldFill == bandFill) {
-      return lanes;
-    }
     final layout = place.layout;
-    final lanes = copyLanes(
+    return _heldLanes.of((
       strip: place.levels,
       blur: blur,
       frost: layout.frostLeftOut * layout.view.devicePixelRatio,
@@ -140,9 +177,7 @@ sealed class PlacedCopy {
       texels: _texels,
       share: place.share,
       bandFill: bandFill,
-    );
-    _lanesOf[place] = (blur, bandFill, lanes);
-    return lanes;
+    ));
   }
 
   // The lanes of glass blurring by [blur], or of glass that draws a band
