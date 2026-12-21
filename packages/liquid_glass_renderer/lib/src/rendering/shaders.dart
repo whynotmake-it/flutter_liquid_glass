@@ -5,7 +5,9 @@ import 'package:meta/meta.dart';
 @visibleForTesting
 bool isLocalTest = false;
 
-String get _shadersRoot => isLocalTest ? '' : 'packages/liquid_glass_renderer/';
+const String _appShadersRoot = 'packages/liquid_glass_renderer/';
+
+String get _shadersRoot => isLocalTest ? '' : _appShadersRoot;
 
 /// The folder of the package the shader programs' sources lie in, each a
 /// `.frag` at its top.
@@ -30,9 +32,11 @@ enum ShaderCompiler {
   hook;
 
   /// The asset key of the program of [stem] this compiler builds.
-  String keyOf(String stem) => switch (this) {
-    flutterTool => '$_shadersRoot$shaderSources$stem.frag',
-    hook => '$_shadersRoot$shaderBundles$stem.iplr',
+  String keyOf(String stem) => _keyIn(_shadersRoot, stem);
+
+  String _keyIn(String root, String stem) => switch (this) {
+    flutterTool => '$root$shaderSources$stem.frag',
+    hook => '$root$shaderBundles$stem.iplr',
   };
 }
 
@@ -92,7 +96,14 @@ enum ShaderProgram {
   final ShaderCompiler compiler;
 
   /// Its asset key.
-  String get key => compiler.keyOf(stem);
+  String get key => (isLocalTest ? _testKeys : _appKeys)[index];
+
+  static final List<String> _appKeys = _keysIn(_appShadersRoot);
+  static final List<String> _testKeys = _keysIn('');
+
+  static List<String> _keysIn(String root) => [
+    for (final program in values) program.compiler._keyIn(root, program.stem),
+  ];
 }
 
 /// The name of the Flutter GPU shader bundle of the geometry renderer,
