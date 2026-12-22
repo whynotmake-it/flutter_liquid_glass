@@ -483,8 +483,7 @@ void main() {
   });
 
   testWidgets('the child semantics move with the values in the frame they '
-      'come to rest', (tester) async {
-    final translateX = MotionValue<double>(0);
+      'come to rest, the last value reached before it too', (tester) async {
     final semantics = tester.ensureSemantics();
     double left() {
       final node = tester.getSemantics(find.bySemanticsLabel('moved'));
@@ -497,30 +496,35 @@ void main() {
       return rect.left / tester.view.devicePixelRatio;
     }
 
-    await tester.pumpWidget(
-      _app(
-        Align(
-          alignment: Alignment.topLeft,
-          child: SizedBox.square(
-            dimension: 50,
-            child: MotionTransition(
-              translateX: translateX,
-              child: Semantics(
-                label: 'moved',
-                child: const SizedBox.expand(),
+    for (final (name, onPixels) in [('raw', false), ('on pixels', true)]) {
+      final x = MotionValue<double>(0);
+      await tester.pumpWidget(
+        _app(
+          Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox.square(
+              dimension: 50,
+              child: MotionTransition(
+                translateX: onPixels
+                    ? MotionSelection(() => x.value.roundToDouble())
+                    : x,
+                child: Semantics(
+                  label: 'moved',
+                  child: const SizedBox.expand(),
+                ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    expect(left(), 0);
-    withSpring(const Spring.response(0.3), () => translateX.target = 80);
-    for (var frame = 0; translateX.value != 80; frame++) {
-      expect(frame, lessThan(240));
-      await tester.pump(const Duration(milliseconds: 8));
+      );
+      expect(left(), 0, reason: name);
+      withSpring(const Spring.response(0.3), () => x.target = 80);
+      for (var frame = 0; x.value != 80; frame++) {
+        expect(frame, lessThan(240), reason: name);
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      expect(left(), 80, reason: name);
     }
-    expect(left(), 80);
     semantics.dispose();
   });
 

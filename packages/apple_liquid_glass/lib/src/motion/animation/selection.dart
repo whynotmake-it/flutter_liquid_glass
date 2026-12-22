@@ -54,6 +54,8 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
   final bool Function()? _settled;
   final List<VoidCallback> _listeners = [];
   final List<VoidCallback> _renderListeners = [];
+  final _RestListenable _rest = _RestListenable();
+  bool _rested = true;
   final Set<Listenable> _inputs = {};
   bool _dirty = true;
   bool _hasValue = false;
@@ -122,6 +124,9 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
     if (_dirty) _evaluate();
     _publish(_toRender, _renderListeners);
     if (widgets) _publish(_toWidgets, _listeners);
+    final rests = isSettled;
+    if (rests && !_rested) _rest.tell();
+    _rested = rests;
   }
 
   void _publish(_Published<T> published, List<VoidCallback> listeners) {
@@ -134,6 +139,7 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
     _evaluate();
     _toRender.set(_value);
     _toWidgets.set(_value);
+    _rested = isSettled;
   }
 
   void _stopIfAlone() {
@@ -204,6 +210,32 @@ MotionSelection<T> createMotionSelectionOf<T>(
   settled: settled,
   equals: equals,
 );
+
+class _RestListenable() implements Listenable {
+  final List<VoidCallback> _listeners = [];
+
+  void tell() =>
+      notifyGuarded(_listeners, 'while telling that a MotionSelection rests');
+
+  @override
+  void addListener(VoidCallback listener) => _listeners.add(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _listeners.remove(listener);
+}
+
+/// What tells that [input] came to rest, or null where a listener of [input]
+/// hears that anyway.
+///
+/// A motion publishes the step that brings it to rest. A selection of it
+/// publishes only a value that differs, and it may have reached its last one
+/// before, as a distance rounded to pixels does. It tells while something
+/// listens to the selection.
+@internal
+Listenable? restOf(Listenable input) => switch (input) {
+  MotionSelection<Object?>(:final _rest) => _rest,
+  _ => null,
+};
 
 class _Published<T>() {
   bool has = false;

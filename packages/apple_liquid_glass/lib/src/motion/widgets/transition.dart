@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/motion/animation.dart';
 import 'package:apple_liquid_glass/src/motion/animation/selection.dart'
-    show settledNow;
+    show restOf, settledNow;
 import 'package:apple_liquid_glass/src/motion/widgets/drawn.dart';
 import 'package:apple_liquid_glass/src/motion/widgets/follow.dart';
 import 'package:flutter/foundation.dart';
@@ -311,6 +311,8 @@ class RenderMotionTransition({
     motionFollow.hear([
       for (final listenable in _look) (listenable, _lookChanged),
       for (final listenable in _size) (listenable, _sizeChanged),
+      for (final listenable in _look.followedBy(_size))
+        if (restOf(listenable) case final rest?) (rest, _cameToRest),
     ]);
   }
 
@@ -349,6 +351,10 @@ class RenderMotionTransition({
   void _lookChanged() => drawnChanged();
 
   void _sizeChanged() => markNeedsLayout();
+
+  void _cameToRest() {
+    if (!moving) markNeedsSemanticsUpdate();
+  }
 
   @override
   bool get isRepaintBoundary => true;
