@@ -143,6 +143,29 @@ final class CommittedGeometry {
       MatrixUtils.matrixEquals(toLayer, other.toLayer);
 }
 
+/// What [shapes] of one group cover: a rect for each shape, or for each set of
+/// shapes near enough to fuse at [blend], grown by what fusing adds. A shape
+/// with none that near covers its own bounds.
+@internal
+List<Rect> fusedParts(Iterable<Rect> shapes, double blend) {
+  final parts = <(Rect, bool fuses)>[];
+  for (final shape in shapes) {
+    var part = shape;
+    var fuses = false;
+    for (var i = parts.length - 1; i >= 0; i--) {
+      if (!meets(parts[i].$1.inflate(blend), part)) continue;
+      part = part.expandToInclude(parts.removeAt(i).$1);
+      fuses = true;
+      i = parts.length;
+    }
+    parts.add((part, fuses));
+  }
+  return [
+    for (final (part, fuses) in parts)
+      part.inflate(fuses ? blend * smoothUnionDepth : 0),
+  ];
+}
+
 /// The shapes a glass layer's frame committed, and the ones it draws: those
 /// that show ([DrawnAppearance.shows]) through a transform that keeps them a
 /// shape.
@@ -162,36 +185,23 @@ final class FrameShapes {
   /// The committed shapes the layer draws, in paint order.
   late final List<FrameShape> drawn = UnmodifiableListView(_drawn);
 
-  /// What the layer's shapes cover, in its coordinates: a rect for each shape,
-  /// or for each set of a blend group's shapes near enough to fuse, grown by
-  /// what fusing adds, as the group's own bounds are.
+  /// What the layer's shapes cover, in its coordinates: the [fusedParts] of
+  /// each of its geometries, as the group's own bounds are.
   List<Rect> get parts => _parts ??= _partsOf(_drawn);
 
   static List<Rect> _partsOf(List<FrameShape> drawn) {
     final parts = <Rect>[];
-    final open = <Rect>[];
+    final group = <Rect>[];
     for (final (i, FrameShape(:committed, :shape)) in drawn.indexed) {
-      final blend = committed.cache.blend;
-      var part = shape.shapeBounds;
-      for (var j = open.length - 1; j >= 0; j--) {
-        if (!meets(open[j].inflate(blend), part)) continue;
-        part = part.expandToInclude(open.removeAt(j));
-        j = open.length;
-      }
-      open.add(part);
+      group.add(shape.shapeBounds);
       if (i + 1 < drawn.length &&
           identical(drawn[i + 1].committed, committed)) {
         continue;
       }
-      for (final part in open) {
-        parts.add(
-          MatrixUtils.transformRect(
-            committed.toLayer,
-            part.inflate(blend * smoothUnionDepth),
-          ),
-        );
+      for (final part in fusedParts(group, committed.cache.blend)) {
+        parts.add(MatrixUtils.transformRect(committed.toLayer, part));
       }
-      open.clear();
+      group.clear();
     }
     return parts;
   }

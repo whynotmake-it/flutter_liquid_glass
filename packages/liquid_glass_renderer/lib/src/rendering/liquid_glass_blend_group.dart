@@ -1,8 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
+import 'package:liquid_glass_renderer/src/rendering/frame_shapes.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_shape_helpers.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
 
@@ -144,21 +144,13 @@ class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry {
     final shapes = <ShapeGeometry>[];
     final cachedShapes = geometry?.shapes ?? [];
     var outlineChanged = false;
-    Rect? layerBounds;
-    Rect? everyBounds;
+    final shown = <Rect>[];
     for (final renderObject in link.shapes) {
       if (!_gathers(renderObject)) continue;
       final index = shapes.length;
       final shapeData = _computeShapeInfo(renderObject, defaults);
       shapes.add(shapeData);
-      everyBounds =
-          everyBounds?.expandToInclude(shapeData.shapeBounds) ??
-          shapeData.shapeBounds;
-      if (shapeData.appearance.shows) {
-        layerBounds =
-            layerBounds?.expandToInclude(shapeData.shapeBounds) ??
-            shapeData.shapeBounds;
-      }
+      if (shapeData.appearance.shows) shown.add(shapeData.shapeBounds);
       final existingShape = cachedShapes.length > index
           ? cachedShapes[index]
           : null;
@@ -167,10 +159,14 @@ class RenderLiquidGlassBlendGroup extends RenderLiquidGlassGeometry {
       }
     }
     if (cachedShapes.length != shapes.length) outlineChanged = true;
+    final parts = fusedParts(
+      shown.isEmpty ? shapes.map((shape) => shape.shapeBounds) : shown,
+      blend,
+    );
     return (
-      (layerBounds ?? everyBounds ?? Rect.zero).inflate(
-        blend * smoothUnionDepth,
-      ),
+      parts.isEmpty
+          ? Rect.zero
+          : parts.reduce((all, part) => all.expandToInclude(part)),
       shapes,
       outlineChanged,
     );
