@@ -157,6 +157,11 @@ float angularBlendRadius(float k, vec2 na, vec2 nb) {
     return k * clamp(0.5 * (1.0 - cosine), 0.0, 1.0);
 }
 
+// How much of a texel at [distance] its silhouette covers.
+float coverageOf(float distance) {
+    return clamp(0.5 - distance, 0.0, 1.0);
+}
+
 // Weight of the first operand in a polynomial smooth minimum of radius k. It
 // is also that operand's share of the result's gradient.
 float smoothMinWeight(float a, float b, float k) {
@@ -424,6 +429,76 @@ SceneSample emptySceneSample() {
     return empty;
 }
 
+// The scene of [a] and [b], groups that fuse with nothing of each other: the
+// deeper of the two.
+//
+// Where the deeper one shows less than the other, it counts by the share it
+// shows of what the other does, and the rest is the other alone: glass that
+// fades over other glass takes nothing from it once it is gone. Past the
+// other's edge, out to [reach], lies the line that glass draws around itself,
+// which no texel holds beside a face: it goes as the first tenth of the deeper
+// one comes, and the face there comes after it.
+SceneSample meetGroups(SceneSample a, SceneSample b, float reach) {
+#if SCENE_LOOKS > 1
+    // x: of the deeper, y: of the other.
+    bool nearer = a.distance < b.distance;
+    vec2 distances = nearer
+        ? vec2(a.distance, b.distance)
+        : vec2(b.distance, a.distance);
+    vec2 shows = nearer
+        ? vec2(a.look.response.w, b.look.response.w)
+        : vec2(b.look.response.w, a.look.response.w);
+    if (distances.y < reach && shows.x < shows.y) {
+        float share = shows.x / shows.y;
+        float edge = coverageOf(distances.y);
+        float distance;
+        float visibility;
+        // How much of the deeper one its body and its look take.
+        float body;
+        float look;
+        if (edge <= 0.0) {
+            float past = share * 10.0 - 1.0;
+            bool face = past >= 0.0;
+            body = look = face ? 1.0 : 0.0;
+            distance = face ? distances.x : distances.y;
+            visibility = (face ? shows.x : shows.y) * min(abs(past), 1.0);
+        } else {
+            // Squared, as a depth far past the other's edge outweighs the
+            // thin rim drawn along it.
+            body = share * share;
+            look = share / mix(edge, 1.0, share);
+            distance = mix(distances.y, distances.x, body);
+            // The silhouette covers the texel by the mixed distance.
+            visibility = shows.y * min(
+                mix(edge, coverageOf(distances.x), share) /
+                    max(coverageOf(distance), 1e-3),
+                1.0
+            );
+        }
+        if (!nearer) {
+            body = 1.0 - body;
+            look = 1.0 - look;
+        }
+        a.distance = distance;
+        a.halfMinor = mix(b.halfMinor, a.halfMinor, body);
+        a.opticalNormal = mix(b.opticalNormal, a.opticalNormal, body);
+        a.look = mixLooks(a.look, b.look, look);
+        a.look.response.w = visibility;
+        return a;
+    }
+#endif
+    return a.distance < b.distance ? a : b;
+}
+
+// How far around its edge the glass of shape row [i] draws.
+float reachAround(int i) {
+#if SCENE_LOOKS > 1
+    return uShapeLens[i].z;
+#else
+    return 0.0;
+#endif
+}
+
 // The group marker of shape row [i]: -(blend + 1) where the shape starts a
 // group, its blend with the group where it joins one (shape_set.dart).
 float groupMarkerOf(int i) {
@@ -457,7 +532,7 @@ void foldShape(
     }
     SceneSample shapeValue = getShapeSampleFromArray(i, p, true);
     if (startsGroup) {
-        result = result.distance < groupResult.distance ? result : groupResult;
+        result = meetGroups(result, groupResult, reachAround(i));
         groupResult = shapeValue;
     } else {
         groupResult = smoothUnionSample(groupResult, shapeValue, groupBlend);
@@ -482,7 +557,11 @@ SceneSample sceneSample(vec2 p, int first, int count) {
         int i = (first + n) & SHAPE_INDEX_MASK;
         foldShape(result, groupResult, i, groupMarkerOf(i) < 0.0, p);
     }
-    return result.distance <= groupResult.distance ? result : groupResult;
+    return meetGroups(
+        result,
+        groupResult,
+        reachAround(first & SHAPE_INDEX_MASK)
+    );
 }
 
 // The scene of the up to four shapes a strip lists, in chain order: each
@@ -511,5 +590,9 @@ SceneSample listedSceneSample(vec2 p, vec4 members) {
             p
         );
     }
-    return result.distance <= groupResult.distance ? result : groupResult;
+    return meetGroups(
+        result,
+        groupResult,
+        reachAround(int(members.x) & SHAPE_INDEX_MASK)
+    );
 }

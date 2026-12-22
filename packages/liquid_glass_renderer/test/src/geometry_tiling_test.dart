@@ -693,7 +693,8 @@ void main() {
       final looks = ShapeLooks([
         for (final _ in shapes) ...[random.nextInt(3) / 2, 0, 0, 1, 1, 1, 0, 1],
       ], tintOnly: true);
-      // 1.25 times the blends of each shape's group, and a pixel.
+      // 1.25 times the blends of each shape's group and a pixel, or as far as
+      // a glass draws around its edge.
       final lookReach = List<double>.filled(shapes.length, 0);
       for (var i = 0, start = 0; i <= shapes.length; i++) {
         if (i < shapes.length && !shapes[i].startsGroup) continue;
@@ -701,7 +702,7 @@ void main() {
         for (var j = start + 1; j < i; j++) {
           blends += shapes[j].blend;
         }
-        lookReach.fillRange(start, i, blends * 1.25 + 1);
+        lookReach.fillRange(start, i, max(blends * 1.25 + 1, reach.outward));
         start = i;
       }
       final plain = Tiling.shapes(

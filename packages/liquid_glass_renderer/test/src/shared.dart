@@ -99,18 +99,14 @@ Future<RgbaImage> boundaryImage(
   return pixels;
 }
 
-/// Pumps [scene] and one frame more, then reads the pixels of the whole view
-/// at its device pixel ratio.
+/// Pumps [scene] and one frame more, then reads the physical pixels of the
+/// whole view, which its root layer already draws in.
 Future<RgbaImage> pumpViewImage(WidgetTester tester, Widget scene) async {
   await tester.pumpWidget(scene);
   await tester.pump();
-  final view = tester.view;
   final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
   final image = (await tester.runAsync(
-    () => layer.toImage(
-      Offset.zero & view.physicalSize / view.devicePixelRatio,
-      pixelRatio: view.devicePixelRatio,
-    ),
+    () => layer.toImage(Offset.zero & tester.view.physicalSize),
   ))!;
   final pixels = await rgbaImageOf(tester, image);
   image.dispose();
