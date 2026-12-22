@@ -109,8 +109,8 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
 
   bool get _serves => _scene != null || _imagePicture != null;
 
-  // The scale of both axes of the layer's coordinates on the screen, 1
-  // where the axes are scaled apart and only a color filter reads a copy.
+  // The scale the layer's blur follows on the screen, 1 where there is none
+  // and only a color filter reads a copy.
   double get _scale => _at.scale ?? 1;
 
   Rect get _shown => _at.shown(_layer.clip);

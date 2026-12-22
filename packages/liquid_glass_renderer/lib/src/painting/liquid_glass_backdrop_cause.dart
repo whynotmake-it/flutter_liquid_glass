@@ -6,8 +6,9 @@ enum LiquidGlassBackdropCause {
   turned,
 
   /// Its layer is scaled in a way its effect does not follow from a copy:
-  /// along its two axes apart, or at all for an image filter that is neither
-  /// a frost nor a color filter, and for an app's shader.
+  /// more than a quarter further along one axis than along the other, or at
+  /// all for an image filter that is neither a frost nor a color filter, and
+  /// for an app's shader.
   scaled,
 
   /// It is an app's shader composited otherwise than over what lies under

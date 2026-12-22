@@ -127,6 +127,23 @@ final class GlassRead {
   /// this read, so nesting doubles a read's passes.
   final List<GlassRead> nested = [];
 
+  /// Whether its copy holds a filter that counts the screen's pixels
+  /// ([SiteAsk.countsScreen]), however deep, so the copy lies at them. Any
+  /// other glass or filter it holds draws a fragment for each of the copy's
+  /// own pixels.
+  ///
+  /// NEAR, judged by eye on the iPhone 16 Pro over the gallery's controls and
+  /// cards under the tab bar: the held glass's bevel squeezes what it refracts
+  /// past what one fragment per copy pixel resolves, and the copy's blur
+  /// hides it. Against the glass nested at the screen's pixels under
+  /// Impeller's blur (host, dpr 2 and 3, clear glass nested): 5 to 13 levels
+  /// off under a blur of 12 and 20 logical pixels, 40 to 51 under 6; drawn at
+  /// the screen's pixels and as a picture, 4 to 35. It saves 12 % of the
+  /// fragment work of a scroll with glass under the tab bar on the Pixel 6a.
+  /// Glass that blurs its own copy is drawn at its own grid and halved into
+  /// the coarser one (`CornerPlace.nestedIn`).
+  bool holdsScreenPixels = false;
+
   /// How deep it nests reads: zero over pictures alone, else one more than
   /// the deepest read it nests.
   int nesting = 0;

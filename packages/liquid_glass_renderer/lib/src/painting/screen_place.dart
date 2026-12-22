@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui';
 
 import 'package:meta/meta.dart';
@@ -57,8 +58,23 @@ final class Scaled extends ScreenPlace {
   final double x;
   final double y;
 
-  /// The one scale of both axes, or null where they differ.
-  double? get uniform => (x - y).abs() <= ScreenPlace.tolerance ? x : null;
+  /// How many times one axis may be scaled as much as the other for a blur
+  /// to follow both by one scale ([blurScale]).
+  static const double mostApart = 1.25;
+
+  /// The one scale a blur follows: the axes' own where they are alike, the
+  /// mean between them (geometric) where they lie up to [mostApart] times
+  /// apart, as on a sheet a finger stretches, or null past that.
+  ///
+  /// NEAR: over cells of 22 x 14 points at dpr 3 a frost by 4 points and a
+  /// scroll edge lie 1.8 and 0.7 levels off the backdrop read on average
+  /// where the axes are 1.1 times apart, and 2.3 both at 1.25, where they
+  /// lie 1.5 and 0.6 under a scale of both alike (host).
+  double? get blurScale => (x - y).abs() <= ScreenPlace.tolerance
+      ? x
+      : max(x, y) <= mostApart * min(x, y)
+      ? sqrt(x * y)
+      : null;
 
   @override
   bool operator ==(Object other) =>

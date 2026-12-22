@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -81,8 +82,9 @@ void main() {
   });
 
   testWidgets('a frost or a band the shader draws asks for a copy under a '
-      'scale of both axes alike, as wide as the scale makes it, and for the '
-      'backdrop alone under axes scaled apart', (tester) async {
+      'scale of both axes alike, as wide as the scale makes it, or nearly '
+      'alike, by the mean of the two, and for the backdrop alone under axes '
+      'scaled further apart', (tester) async {
     await tester.runAsync(precacheLiquidGlass);
     final filter = (
       filter: ui.ImageFilter.blur(sigmaX: 4, sigmaY: 4),
@@ -136,6 +138,25 @@ void main() {
         Matrix4.diagonal3Values(2, 1, 1),
         asBand: true,
       ).backdropOnly,
+      LiquidGlassBackdropCause.scaled,
+    );
+    final stretched = Matrix4.diagonal3Values(1.25, 1, 1);
+    final mean = sqrt(1.25);
+    final stretchedFrost = ask(stretched);
+    expect(stretchedFrost.backdropOnly, isNull);
+    expect(stretchedFrost.drawn, const Rect.fromLTWH(0, 0, 125, 40));
+    expect(
+      stretchedFrost.look.need,
+      frostNeed(4 * mean, devicePixelRatio: 3),
+    );
+    final stretchedBand = ask(stretched, asBand: true);
+    expect(stretchedBand.backdropOnly, isNull);
+    expect(
+      (stretchedBand.role! as BandSiteRole).look.band.sigma,
+      closeTo(4 * mean, 1e-9),
+    );
+    expect(
+      ask(Matrix4.diagonal3Values(1.27, 1, 1)).backdropOnly,
       LiquidGlassBackdropCause.scaled,
     );
   }, skip: skipProperGlassTests);

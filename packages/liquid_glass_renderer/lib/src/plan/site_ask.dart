@@ -171,6 +171,10 @@ final class SiteAsk {
   /// Impeller draws a backdrop through it.
   final bool pointwise;
 
+  /// Whether it draws through a filter of its own that counts the screen's
+  /// pixels, as an app's shader does its `uRect`.
+  bool get countsScreen => look == FilterLook.none && !pointwise;
+
   /// Equal while what it paints is the same in place: what a read over it
   /// holds of it.
   final Object? paints;

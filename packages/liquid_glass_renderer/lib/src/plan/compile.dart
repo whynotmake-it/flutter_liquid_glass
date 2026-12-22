@@ -441,6 +441,9 @@ void _resolveLayouts(PlanBasis basis, List<GlassRead> reads) {
         continue;
       }
       read.nested.add(below);
+      read.holdsScreenPixels |=
+          below.holdsScreenPixels ||
+          below.members.any((m) => m.ask.countsScreen);
       read.nesting = math.max(read.nesting, below.nesting + 1);
     }
     final lead = read.lead.ask.look;
@@ -448,7 +451,7 @@ void _resolveLayouts(PlanBasis basis, List<GlassRead> reads) {
     read.layout = ReadLayout.resolve(
       devicePixelRatio: basis.devicePixelRatio,
       askedShare: read.askedShare,
-      atScreen: !_nestsAtOwnGrid(read),
+      atScreen: read.holdsScreenPixels,
       reads: read.footprint,
       screen: basis.screen,
       clip: read.lead.clip,
@@ -1015,27 +1018,6 @@ bool _under(GlassRead below, GlassRead read) {
   }
   return false;
 }
-
-/// Whether [read]'s copy holds the glass under it at the copy's own pixels,
-/// the glass's shader drawing a fragment for each of them, rather than at
-/// the screen's: glass holding more glass in turn takes its fragments for
-/// device pixels.
-///
-/// NEAR, judged by eye on the iPhone 16 Pro over the gallery's controls and
-/// cards under the tab bar: the held glass's bevel squeezes what it refracts
-/// past what one fragment per copy pixel resolves, and the copy's blur
-/// hides it. Against the glass nested at the screen's pixels under
-/// Impeller's blur (host, dpr 2 and 3, clear glass nested): 5 to 13 levels
-/// off under a blur of 12 and 20 logical pixels, 40 to 51 under 6; drawn at
-/// the screen's pixels and as a picture, 4 to 35. It saves 12 % of the
-/// fragment work of a scroll with glass under the tab bar on the Pixel 6a.
-/// Glass that blurs its own copy is drawn at its own grid and halved into
-/// the coarser one (`CornerPlace.nestedIn`).
-bool _nestsAtOwnGrid(GlassRead read) => read.nested.every(
-  (inner) =>
-      inner.nested.isEmpty &&
-      inner.members.every((m) => m.ask.look.glass != null),
-);
 
 // An image draws each read it holds as that read shows in the frame it is
 // drawn ([ReadMemo.nested]): one held over a read that reads otherwise now,

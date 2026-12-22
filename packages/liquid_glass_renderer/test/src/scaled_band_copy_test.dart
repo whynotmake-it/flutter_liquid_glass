@@ -189,4 +189,62 @@ void main() {
       skip: skipProperGlassTests,
     );
   }
+
+  // A finger stretches a sheet along one axis and squeezes it along the
+  // other. A band that left its copy for that read the whole screen's
+  // backdrop in every frame of the drag.
+  testWidgets(
+    'a band on a sheet stretched a little is drawn from a copy, near what it '
+    'draws of the backdrop',
+    (tester) async {
+      final copies = debugLiquidGlassReadsCopies;
+      addTearDown(() => debugLiquidGlassReadsCopies = copies);
+      useView(tester, _view * _dpr, pixelRatio: _dpr);
+      await tester.runAsync(precacheLiquidGlass);
+      Widget scene(double shift) => RepaintBoundary(
+        key: _key,
+        child: Transform.scale(
+          scaleX: 0.99,
+          scaleY: 1.03,
+          alignment: Alignment.topLeft,
+          child: Stack(
+            textDirection: TextDirection.ltr,
+            children: [
+              Positioned.fill(child: CustomPaint(painter: _Rows(shift))),
+              Positioned(
+                left: 0,
+                top: 0,
+                right: 0,
+                height: _bandHeight,
+                child: HostedBand(_band(1), paintsOverAt: _dpr),
+              ),
+            ],
+          ),
+        ),
+      );
+      Future<List<int>> capture({required bool fromCopy}) async {
+        debugLiquidGlassReadsCopies = fromCopy;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(scene(0));
+        await tester.pumpWidget(scene(-10));
+        expect(_bandLayer(tester).serves, fromCopy);
+        return boundaryPixels(tester, find.byKey(_key), pixelRatio: _dpr);
+      }
+
+      final copy = await capture(fromCopy: true);
+      final backdrop = await capture(fromCopy: false);
+      var sum = 0;
+      for (var i = 0; i < copy.length; i++) {
+        sum += (copy[i] - backdrop[i]).abs();
+      }
+      final mean = sum / copy.length;
+      final most = largestDifference(copy, backdrop);
+      debugPrint(
+        'stretched band: copy against the backdrop, mean '
+        '${mean.toStringAsFixed(2)}, most $most levels',
+      );
+      expect(mean, lessThan(1));
+    },
+    skip: skipProperGlassTests,
+  );
 }

@@ -972,8 +972,8 @@ final class ReadLayout {
   /// pixels a pixel at [devicePixelRatio], led under [clip], on [screen]
   /// (logical pixels).
   ///
-  /// A copy that holds glass drawn at the screen's pixels lands on the
-  /// screen's own pixels ([atScreen]). [shaderFrost] is the frost, in logical
+  /// A copy that holds a filter that counts the screen's pixels lies at them
+  /// ([atScreen]). [shaderFrost] is the frost, in logical
   /// pixels, of the frost filter or fake glass that leads the read, where no
   /// glass reads its copy. An image of a copy that Impeller blurs
   /// by [imageBlur] logical pixels, null for none, lies on the grid its blur

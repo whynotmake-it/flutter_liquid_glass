@@ -18,10 +18,11 @@ final class const SitePlacement._(
   factory SitePlacement(Matrix4 toScreen) =>
       SitePlacement._(toScreen, ScreenPlace.of(toScreen));
 
-  /// The one scale of both axes, or null where they have none.
+  /// The one scale a blur follows there ([Scaled.blurScale]), or null where
+  /// there is none.
   double? get scale => switch (place) {
     Shifted() => 1,
-    Scaled(:final uniform) => uniform,
+    Scaled(:final blurScale) => blurScale,
     Turned() => null,
   };
 

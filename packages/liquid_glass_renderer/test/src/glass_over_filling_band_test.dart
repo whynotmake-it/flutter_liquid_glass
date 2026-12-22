@@ -382,10 +382,10 @@ void main() {
       expect(nested.report.reads, hasLength(2));
       expect(
         nested.report.passes,
-        12,
+        11,
         reason:
             'glass of its own read draws the band again inside its copy, '
-            'each fill read as rows',
+            "the band's fill read as rows",
       );
     },
     skip: !ui.ImageFilter.isShaderFilterSupported,

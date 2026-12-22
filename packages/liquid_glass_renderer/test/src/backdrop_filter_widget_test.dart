@@ -9,6 +9,7 @@ import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/composer/composer_install.dart';
 import 'package:liquid_glass_renderer/src/composer/filter_plan_site.dart';
+import 'package:liquid_glass_renderer/src/composer/glass_composer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
@@ -378,6 +379,63 @@ void main() {
         final fate = FilterPlanSite.of(_layer(tester)).fate;
         expect(fate, isA<LeadFate>());
         expect((fate as LeadFate).read.layout.share, 1);
+      },
+      skip: skipProperGlassTests,
+      tags: 'composer',
+    );
+
+    testWidgets(
+      "holds the copy of glass over it at the screen's pixels, and of glass "
+      'over that glass',
+      (tester) async {
+        debugLiquidGlassReadsCopies = true;
+        GlassPlan? plan;
+        GlassComposer.debugOnPlan = (_, next) => plan = next;
+        addTearDown(() => GlassComposer.debugOnPlan = null);
+        useView(tester, _view * 3, pixelRatio: 3);
+        Widget glass(Rect rect) => Positioned.fromRect(
+          rect: rect,
+          child: const RawGlassLayer(
+            settings: GlassOptics(blur: 12),
+            child: RawGlass(
+              shape: LiquidRoundedSuperellipse(radius: 20),
+              child: SizedBox.expand(),
+            ),
+          ),
+        );
+        Future<List<int>> shares({required bool shader}) async {
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: ColoredBox(color: _stripe(0))),
+                  if (shader)
+                    Positioned.fromRect(
+                      rect: _box,
+                      child: LiquidGlassBackdropFilter(
+                        effect: LiquidGlassFilterEffect.shader(
+                          program(),
+                          reach: 6,
+                        ),
+                        child: const SizedBox.expand(),
+                      ),
+                    ),
+                  glass(_box.deflate(10)),
+                  glass(_box.deflate(20)),
+                ],
+              ),
+            ),
+          );
+          return [
+            for (final read in plan!.reads)
+              if (read.lead.ask.look.glass != null) read.layout.share,
+          ];
+        }
+
+        expect(await shares(shader: false), [greaterThan(1), greaterThan(1)]);
+        expect(await shares(shader: true), [1, 1]);
       },
       skip: skipProperGlassTests,
       tags: 'composer',

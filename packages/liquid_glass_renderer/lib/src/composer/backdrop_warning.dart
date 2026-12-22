@@ -84,8 +84,8 @@ final class _Streak {
   ),
   LiquidGlassBackdropCause.scaled => (
     'its layer is scaled in a way a copy does not follow',
-    'a scale alike along both axes, or a frost or a color filter in place of '
-        'another image filter, reads a copy instead',
+    'a scale about alike along both axes, or a frost or a color filter in '
+        'place of another image filter, reads a copy instead',
   ),
   LiquidGlassBackdropCause.blendMode => (
     'it is a shader composited otherwise than over what lies under it',

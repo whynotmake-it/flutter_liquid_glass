@@ -140,6 +140,15 @@ void runNestedDeepTests(SubmittedSceneCapture binding) {
         plan!.reads.map((read) => read.source),
         everyElement(isA<SceneRead>()),
       );
+      for (final read in plan!.reads) {
+        expect(
+          read.layout.share,
+          read.askedShare,
+          reason:
+              'the copy of the glass ${read.nesting} deep is as coarse as '
+              'the glass asks, whatever it holds',
+        );
+      }
       expect(largestDifference(inFrame, image), lessThanOrEqualTo(4));
       expect(largestDifference(inFrame, backdrop), lessThanOrEqualTo(6));
     }, skip: skipProperGlassTests);
