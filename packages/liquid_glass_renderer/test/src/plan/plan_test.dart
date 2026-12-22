@@ -230,6 +230,7 @@ Object _remembered(PlanLedger ledger) => {
       memo.nested,
       memo.lastFootprint,
       memo.layout?.room,
+      memo.fresh,
     ],
 };
 
@@ -799,6 +800,72 @@ void main() {
       final scene = _Scene([_site(0, const Rect.fromLTWH(20, 200, 300, 400))]);
       final read = _plan(scene, frame: 500).reads.single;
       expect(read.source, isA<ImageRead>());
+    });
+
+    group('an image with room for glass that moved', () {
+      late WritableSiteFacts site;
+      late _Scene scene;
+      late PlanLedger ledger;
+      var frame = 0;
+
+      GlassRead plan(double left) {
+        final drawn = Rect.fromLTWH(left, 200, 120, 60);
+        site.takeAsk(
+          SiteAsk(drawn: drawn, reads: drawn.inflate(8), look: _look(0)),
+        );
+        return _plan(
+          scene,
+          basis: _basis(policy: const PlanPolicy(maxPasses: 0)),
+          ledger: ledger,
+          frame: ++frame,
+        ).reads.single;
+      }
+
+      setUp(() {
+        site = _site(5, Rect.zero);
+        scene = _Scene([site]);
+        ledger = PlanLedger();
+        frame = 0;
+        plan(140);
+        final room = plan(144).layout.room!;
+        expect(room.left, lessThan(130));
+        expect(room.right, greaterThan(280));
+      });
+
+      test('is held as a change ends at what the glass reads', () {
+        scene.dirty.add(0, const Rect.fromLTRB(0, 0, 136, 400));
+        final read = plan(144);
+        expect(read.source, const ImageRead(held: true));
+        expect(read.changed, isFalse);
+      });
+
+      test('is held where the glass moves away from the change', () {
+        scene.dirty.add(0, const Rect.fromLTRB(0, 0, 136, 400));
+        plan(144);
+        scene.dirty.clear();
+        expect(plan(146).source, const ImageRead(held: true));
+      });
+
+      test('is drawn again once the glass reads where it changed', () {
+        scene.dirty.add(0, const Rect.fromLTRB(0, 0, 136, 400));
+        plan(144);
+        scene.dirty.clear();
+        plan(144);
+        expect(plan(143).source, const ImageRead(held: false));
+      });
+
+      test('has all its room again once it is drawn again', () {
+        scene.dirty.add(0, const Rect.fromLTRB(0, 0, 136, 400));
+        plan(144);
+        scene.dirty.clear();
+        plan(143);
+        expect(plan(142).source, const ImageRead(held: true));
+      });
+
+      test('is drawn again as what the glass reads changes', () {
+        scene.dirty.add(0, const Rect.fromLTRB(0, 0, 137, 400));
+        expect(plan(144).source, const ImageRead(held: false));
+      });
     });
 
     test('what changed in the same frame is never served from an image', () {

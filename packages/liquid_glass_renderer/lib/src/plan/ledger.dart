@@ -29,6 +29,16 @@ final class ReadMemo {
   /// Where its copy's pixels lay: its image's, if it has one.
   ReadLayout? layout;
 
+  /// The part of its image's room nothing changed in since the image was
+  /// drawn, which the image still serves. A copy holds more than its glass
+  /// reads so that glass on the move finds it; a change out there costs the
+  /// image that part and nothing else.
+  ///
+  /// NEAR: the levels of an image mix the cells at the edge of what the glass
+  /// reads with what lay past it as the image was drawn, as they do for an
+  /// image nothing changed around.
+  Rect? fresh;
+
   /// The frame this memo was last used, to forget leads that left.
   int seenAt = 0;
 
@@ -41,9 +51,14 @@ final class ReadMemo {
   Rect? lastFootprint;
 
   /// This memo seen again at [frame], which kept its plan, its footprint
-  /// last changed at [changedAt].
-  ReadMemo seen(int frame, {required int changedAt}) => ReadMemo()
+  /// last changed at [changedAt] and its image [fresh].
+  ReadMemo seen(
+    int frame, {
+    required int changedAt,
+    required Rect? fresh,
+  }) => ReadMemo()
     ..changedAt = changedAt
+    ..fresh = fresh
     ..misses = misses
     ..boughtAt = boughtAt
     ..boughtEarly = boughtEarly

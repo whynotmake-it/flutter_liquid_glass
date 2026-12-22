@@ -302,14 +302,18 @@ void _showAgain(GlassRead read, {required bool changed}) {
             read.passesUnder) {
       return null;
     }
-    final changed = _changedUnder(scene, read, memo, nestedChanged);
+    final changed = _changedUnder(scene, read, nestedChanged);
     if (changed && read.source is ImageRead) return null;
     changes[read] = changed;
     final changedAt = changed ? frame : memo.changedAt;
     if (read.source case SceneRead(:final wait?)) {
       dueAt = math.min(dueAt, changedAt + wait);
     }
-    edits.writes[read.lead.id] = memo.seen(frame, changedAt: changedAt);
+    edits.writes[read.lead.id] = memo.seen(
+      frame,
+      changedAt: changedAt,
+      fresh: _freshOf(scene, memo, read.stop, read.footprint),
+    );
   }
   if (frame >= dueAt) return null;
   for (final MapEntry(key: read, value: changed) in changes.entries) {
@@ -329,17 +333,29 @@ void _showAgain(GlassRead read, {required bool changed}) {
 }
 
 // Whether what [read] shows changed this frame: something its copy replays
-// changed over the room its image holds ([memo]) or else its footprint, its
-// copy stops elsewhere, or a read it holds changed ([nestedChanged]).
+// changed over its footprint, its copy stops elsewhere, or a read it holds
+// changed ([nestedChanged]).
 bool _changedUnder(
   PlanScenery scene,
   GlassRead read,
-  ReadMemo? memo,
   bool Function(GlassRead inner) nestedChanged,
 ) =>
-    scene.dirty.meets(read.stop, memo?.layout?.room ?? read.footprint) ||
+    scene.dirty.meets(read.stop, read.footprint) ||
     read.lead.copyFloorMoved ||
     read.nested.any(nestedChanged);
+
+// What the image of [memo], if it has one, still serves of its room
+// ([ReadMemo.fresh]) after this frame's changes before [stop], which leave
+// all it [shows] as it was.
+Rect? _freshOf(
+  PlanScenery scene,
+  ReadMemo? memo,
+  int stop,
+  Rect shows,
+) => switch (memo?.fresh ?? memo?.layout?.room) {
+  final fresh? => scene.dirty.cut(stop, fresh, keep: shows),
+  null => null,
+};
 
 // Decides each site's fate in paint order: hidden, follower or lead.
 void _decideFates(
@@ -542,7 +558,7 @@ int _chooseSources(
     final force = basis.policy.forceSource?.call(read, frame);
     var room = last?.room;
     final changed =
-        _changedUnder(scene, read, memo, (inner) => inner.changed) ||
+        _changedUnder(scene, read, (inner) => inner.changed) ||
         (last != null && !last.drawsLike(layout));
     read.changed = changed;
     next
@@ -563,9 +579,13 @@ int _chooseSources(
       passes: read.sparedPasses,
     );
     var boughtAt = memo?.boughtAt;
+    var fresh = changed
+        ? null
+        : _freshOf(scene, memo, read.stop, read.footprint);
     if (room != null &&
         (force == ReadForce.scene ||
             changed ||
+            !encloses(fresh!, layout.reads) ||
             !last!.servesAsImage(
               layout,
               screen,
@@ -585,6 +605,7 @@ int _chooseSources(
       }
       next.boughtEarly = false;
       room = null;
+      fresh = null;
       boughtAt = null;
     }
     final need = rent << next.misses;
@@ -615,6 +636,7 @@ int _chooseSources(
     }
     next
       ..layout = read.layout
+      ..fresh = fresh
       ..boughtAt = boughtAt;
     edits.writes[id] = next;
   }
@@ -762,7 +784,7 @@ int _chooseShared(
   final lastRoom = last?.layout?.room;
   final nestedChanged = first.nested.any((inner) => inner.changed);
   final changed =
-      scene.dirty.meets(stop, lastRoom?.expandToInclude(shown) ?? shown) ||
+      scene.dirty.meets(stop, shown) ||
       (holder?.lead.copyFloorMoved ??
           group.any(
             (read) =>
@@ -776,8 +798,10 @@ int _chooseShared(
     passes: spared,
   );
   final blursInPlace = first.imageBlursInPlace;
+  final fresh = changed ? null : _freshOf(scene, last, stop, shown);
   final serves =
-      !changed &&
+      fresh != null &&
+      encloses(fresh, shown) &&
       (last?.layout?.servesAsImage(
             first.layout,
             screen,
@@ -851,7 +875,9 @@ int _chooseShared(
           held: null,
           blursInPlace: blursInPlace,
         );
-      next.boughtAt = serves ? last!.boughtAt : frame;
+      next
+        ..boughtAt = serves ? last!.boughtAt : frame
+        ..fresh = serves ? fresh : null;
     } else {
       read.source = SceneRead(wait: need);
     }
@@ -1046,7 +1072,9 @@ void _settleNested(
         _holdsOtherwise(ledger, carrier)) {
       for (final drawn in drawnFrom[carrier] ?? [carrier]) {
         drawn.source = const ImageRead(held: false);
-        edits.writes[drawn.lead.id]!.boughtAt = frame;
+        edits.writes[drawn.lead.id]!
+          ..boughtAt = frame
+          ..fresh = null;
       }
     }
     edits.writes[read.lead.id]?.nested = _nestedOf(read);
