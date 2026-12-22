@@ -94,7 +94,16 @@ final class Tiling {
     final (:kinds, :density, :lists, :wholes) = classifier.finish();
     final deepLooks = looks == null
         ? null
-        : _lookKinds(bounds, groups, looks, columns, rows, kinds, density);
+        : _lookKinds(
+            bounds,
+            groups,
+            looks,
+            reach,
+            columns,
+            rows,
+            kinds,
+            density,
+          );
     // A deep tile of two looks turns ring, so with looks a deep block is
     // read tile by tile.
     if (looks != null) {
@@ -178,6 +187,7 @@ final class Tiling {
             [for (var i = 0; i < shapes.count; i++) _ShapeBounds.of(shapes, i)],
             _ShapeGroups.of(shapes),
             looks,
+            reach,
             columns,
             rows,
             kinds,
@@ -605,13 +615,15 @@ final class Tiling {
   // a shape's weight in a smooth union is gone once its distance exceeds the
   // deepest member's by the blend, and a group's own fold lowers it by at
   // most its smoothing, so a shape weighs in only within its group's blends
-  // and their smoothing (lookReach). Other deep tiles turn ring and are
+  // and their smoothing (lookReach), and on the glass of another group as far
+  // as it draws around its edge. Other deep tiles turn ring and are
   // evaluated; so does a deep tile of a field no shape reaches. Returns each
   // deep tile's look.
   static Uint8List _lookKinds(
     List<_ShapeBounds> bounds,
     _ShapeGroups groups,
     ShapeLooks looks,
+    GlassReach reach,
     int columns,
     int rows,
     Uint8List kinds,
@@ -622,9 +634,9 @@ final class Tiling {
     final owners = Int8List(columns * rows)..fillRange(0, columns * rows, none);
     for (var i = 0; i < bounds.length; i++) {
       final shape = bounds[i];
-      final reach = groups.lookReach(i);
+      final weighs = max(groups.lookReach(i), reach.outward);
       final look = looks.lookOf[i];
-      final (c0, r0, c1, r1) = shape.tileSpan(reach, columns, rows);
+      final (c0, r0, c1, r1) = shape.tileSpan(weighs, columns, rows);
       for (var row = r0; row <= r1; row++) {
         for (var column = c0; column <= c1; column++) {
           final tile = row * columns + column;
@@ -634,7 +646,7 @@ final class Tiling {
               owner == look) {
             continue;
           }
-          if (shape.lowerOverTile(column, row) < reach) {
+          if (shape.lowerOverTile(column, row) < weighs) {
             owners[tile] = owner == none ? look : mixed;
           }
         }
