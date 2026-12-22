@@ -543,7 +543,7 @@ extension WearColorModel on GlassColorModel {
             (tint.g - tint.b).abs() < 1 / 510;
         final worn = (
           look: look,
-          side: look.wornSide(shortSide),
+          side: look.wornSide(steadySide(shortSide)),
           greyTint: grey,
         );
         if (_worn.length >= 64) _worn.clear();
