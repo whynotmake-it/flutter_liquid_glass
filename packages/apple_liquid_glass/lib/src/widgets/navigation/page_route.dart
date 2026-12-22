@@ -13,6 +13,7 @@ import 'package:apple_liquid_glass/src/motion_laws/sheet_motion.dart'
 import 'package:apple_liquid_glass/src/raw/scroll_handoff.dart';
 import 'package:apple_liquid_glass/src/raw/source.dart'
     show contentUnder, describedUnder;
+import 'package:apple_liquid_glass/src/surfaces/container_slot.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar.dart';
 import 'package:apple_liquid_glass/surfaces.dart' show GlassSurface;
 import 'package:flutter/foundation.dart';

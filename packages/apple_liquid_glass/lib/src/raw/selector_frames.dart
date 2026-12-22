@@ -74,11 +74,22 @@ final class _SelectorFrames(
     final rect = motion.movingBounds ?? (fills ? null : bar);
     return GlassFrame(
       rect: rect,
+      restingSize: _resting(motion),
       glow: motion.tabBar
           ? motion.glow.glow?.shift(-(rect?.topLeft ?? Offset.zero))
           : null,
     );
   });
+
+  // The press scales the whole bar from outside its glass, whose lens and
+  // blur stay those of the bar at rest, as a press scales no other glass of
+  // the container.
+  static Size? _resting(SelectorMotion motion) {
+    if (!motion.tabBar) return null;
+    final SelectorMotion(:size, :chrome) = motion;
+    if (chrome.scaleX == 1 && chrome.scaleY == 1) return null;
+    return Size(size.width / chrome.scaleX, size.height / chrome.scaleY);
+  }
 
   /// How many items the motion places, ghosts included.
   late final MotionSelection<int> placed = _motion.select(

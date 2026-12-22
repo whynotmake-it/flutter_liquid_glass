@@ -339,17 +339,19 @@ class _MinimizingBarState() extends State<_MinimizingBar> {
               child: Stack(
                 children: [
                   Positioned.fill(
-                    child: _Accessory(
-                      body: _body,
-                      places: _accessoryPlaces(
-                        size,
-                        metrics,
-                        rtl: rtl,
-                        hasCircle: hasCircle,
+                    child: _BesideIslands(
+                      child: _Accessory(
+                        body: _body,
+                        places: _accessoryPlaces(
+                          size,
+                          metrics,
+                          rtl: rtl,
+                          hasCircle: hasCircle,
+                        ),
+                        look: widget.look,
+                        builder: widget.accessoryBuilder,
+                        child: accessory,
                       ),
-                      look: widget.look,
-                      builder: widget.accessoryBuilder,
-                      child: accessory,
                     ),
                   ),
                   Positioned(left: 0, right: 0, bottom: 0, child: bar),

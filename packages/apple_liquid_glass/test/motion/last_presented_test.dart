@@ -10,7 +10,14 @@ class const _Spot({super.child}) extends SingleChildRenderObjectWidget {
 
 class _RenderSpot() extends RenderProxyBox with RenderLastPresented {
   Rect? leftAt;
+  Rect? cameFrom;
   int paints = 0;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    if (hasSize) cameFrom = lastPresented();
+  }
 
   @override
   void paint(PaintingContext context, Offset offset) {
@@ -103,6 +110,40 @@ void main() {
       _spot(tester).lastPresented(),
       tester.getRect(find.byType(_Spot)),
     );
+  });
+
+  testWidgets('a box whose boundary the build moves under parents not laid '
+      'out yet answers where it stood in the last frame', (tester) async {
+    final boundary = GlobalKey();
+    Widget at(Offset place, {required bool deeper}) {
+      final child = RepaintBoundary(
+        key: boundary,
+        child: _Spot(child: _box(const Size(50, 20))),
+      );
+      return _ltr(
+        Stack(
+          children: [
+            Positioned(
+              left: place.dx,
+              top: place.dy,
+              child: deeper
+                  ? Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: Center(child: child),
+                    )
+                  : child,
+            ),
+          ],
+        ),
+      );
+    }
+
+    await tester.pumpWidget(at(const Offset(30, 40), deeper: false));
+    final spot = _spot(tester)..cameFrom = null;
+    await tester.pumpWidget(at(const Offset(200, 300), deeper: true));
+    expect(_spot(tester), same(spot));
+    expect(spot.cameFrom, const Rect.fromLTWH(30, 40, 50, 20));
+    expect(spot.lastPresented(), tester.getRect(find.byType(_Spot)));
   });
 
   testWidgets('a box moved and resized by layout answers where and how '

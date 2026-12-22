@@ -195,6 +195,62 @@ void main() {
     );
   });
 
+  testWidgets("the controller's frame is the glass the island draws, frame by "
+      'frame: content over the island follows it, and none shows without an '
+      'island', (tester) async {
+    final controller = GlassIslandController();
+    final heard = <GlassFrame>[];
+    void hear() => heard.add(controller.frame.value);
+    controller.frame.addListener(hear);
+    addTearDown(() => controller.frame.removeListener(hear));
+    final foot = MotionSelection(
+      () => controller.frame.value.rect?.bottom ?? 0,
+    );
+    var feet = 0;
+    void hearFoot() => feet++;
+    foot.addListener(hearFoot);
+    addTearDown(() => foot.removeListener(hearFoot));
+    expect(controller.frame.value.opacity, 0);
+
+    Widget app({required double height, bool island = true}) => _app(
+      GlassContainer(
+        child: SizedBox(
+          width: 200,
+          height: height,
+          child: island
+              ? GlassIsland(
+                  id: 'field',
+                  controller: controller,
+                  child: const SizedBox.expand(),
+                )
+              : null,
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(height: 40));
+    await tester.pump();
+    expect(controller.frame.value.opacity, 1);
+
+    await tester.pumpWidget(app(height: 120));
+    heard.clear();
+    final heights = <double>[];
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(glassPumpStep);
+      expect(controller.frame.value, _islandBody(tester), reason: 'frame $i');
+      heights.add(controller.bodyRect()!.height);
+    }
+    expect(heights.first, lessThan(120));
+    expect(heights.last, greaterThan(heights.first));
+    expect(heard, isNotEmpty);
+    expect(feet, greaterThan(6), reason: 'a value derived from it follows');
+
+    await tester.pumpWidget(app(height: 120, island: false));
+    expect(controller.frame.value.opacity, 0);
+    await tester.pump();
+    expect(heard.last.opacity, 0);
+    await tester.pumpAndSettle(glassPumpStep);
+  });
+
   testWidgets("a press on a union lifts each member's controller: its map "
       "carries the member's box as the member's content rides the pressed "
       'body, null at rest and for an island in no union; the listeners move '

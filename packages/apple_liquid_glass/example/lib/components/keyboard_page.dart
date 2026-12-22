@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass_example/components/bench.dart';
+import 'package:apple_liquid_glass_example/components/message_bubble.dart';
 import 'package:apple_liquid_glass_example/greenhouse/leaf_gauge.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/services.dart';
@@ -184,47 +185,8 @@ class _ConversationState() extends State<_Conversation> {
           itemCount: _messages.length,
           itemBuilder: (context, index) {
             final (text, mine) = _messages[_messages.length - 1 - index];
-            return _Bubble(text: text, mine: mine);
+            return MessageBubble(text: text, mine: mine);
           },
-        ),
-      ),
-    ),
-  );
-}
-
-class const _Bubble({
-  required final String text,
-  required final bool mine,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) => Align(
-    alignment: mine
-        ? AlignmentDirectional.centerEnd
-        : AlignmentDirectional.centerStart,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 280),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: GlassDynamicColor.resolve(
-              mine ? GlassColors.systemBlue : GlassColors.systemGray5,
-              context,
-            ),
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 17,
-                color: mine
-                    ? const Color(0xFFFFFFFF)
-                    : GlassDynamicColor.resolve(GlassColors.label, context),
-              ),
-            ),
-          ),
         ),
       ),
     ),

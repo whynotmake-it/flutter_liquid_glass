@@ -4,6 +4,7 @@ import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
 import 'package:apple_liquid_glass/src/raw/sheet.dart';
+import 'package:apple_liquid_glass/src/surfaces/container_slot.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_navigators.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_room.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome.dart';
@@ -145,6 +146,10 @@ class const GlassPageScaffold({
   /// shows, as UIKit's `hidesBottomBarWhenPushed` and
   /// `setTabBarHidden(_:animated:)` hide it; false by default.
   ///
+  /// A `GlassContainer` of the page takes the bar's place with
+  /// `GlassTabBar.maybeSlotOf`: the bar then turns into its islands instead,
+  /// as a chat's message field and send button.
+  ///
   /// A page shows while it is the top page of its stack in the selected
   /// tab. A page above it, another tab, or the flag going false brings the
   /// bar back. The bar draws over the page's own [toolbar], as UIKit's tab
@@ -231,23 +236,42 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
     }
   }
 
+  // The page's route, and whether the page asks for the bar to hide while it
+  // stays.
+  ModalRoute<Object?>? _route;
+  bool _hidesTabBar = false;
+
   void _askTabBar() {
     final tabBar = GlassChrome.maybeOf(context)?.nearestTabBar;
     if (!identical(tabBar, _tabBar)) {
       _tabBar?.ask(this, hidden: false);
       _tabBar = tabBar;
     }
-    tabBar?.ask(
-      this,
-      hidden:
-          widget.hidesTabBar &&
-          GlassTabShown.of(context) &&
-          (ModalRoute.of(context)?.isCurrent ?? true),
-    );
+    final route = ModalRoute.of(context);
+    if (!identical(route, _route)) {
+      _route?.animation?.removeStatusListener(_routeMoved);
+      _route = route;
+      route?.animation?.addStatusListener(_routeMoved);
+    }
+    _hidesTabBar =
+        widget.hidesTabBar &&
+        GlassTabShown.of(context) &&
+        (route?.isCurrent ?? true);
+    _tellTabBar();
   }
+
+  // A pop leaves the popped page's build alone: its route's animation tells
+  // of it before the frame it starts in.
+  void _routeMoved(AnimationStatus _) => _tellTabBar();
+
+  void _tellTabBar() => _tabBar?.ask(
+    this,
+    hidden: _hidesTabBar && !routeLeaves(_route),
+  );
 
   @override
   void dispose() {
+    _route?.animation?.removeStatusListener(_routeMoved);
     _tabBar?.ask(this, hidden: false);
     _barRoom.removeListener(_barRoomMoved);
     _lift.dispose();

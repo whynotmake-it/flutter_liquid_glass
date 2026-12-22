@@ -65,4 +65,24 @@ void main() {
     expect(heard, [12]);
     expect(derived, [24]);
   });
+
+  test('given the next clock it notifies on that one alone', () {
+    final left = ManualMotionClock();
+    final next = ManualMotionClock();
+    final signal = MotionSignal<double>(0, clock: left);
+    final heard = <double>[];
+    signal.addListener(() => heard.add(signal.value));
+
+    signal.write(left.now, 1);
+    left.advanceTo(left.frameTime + 1 / 60);
+    expect(heard, [1]);
+
+    signal
+      ..clock = next
+      ..write(next.now, 2);
+    left.advanceTo(left.frameTime + 1 / 60);
+    expect(heard, [1]);
+    next.advanceTo(next.frameTime + 1 / 60);
+    expect(heard, [1, 2]);
+  });
 }

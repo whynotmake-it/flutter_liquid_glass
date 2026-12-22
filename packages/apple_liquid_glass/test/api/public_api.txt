@@ -1166,11 +1166,13 @@ class GlassContainer extends StatefulWidget
     double? spacing,
     GlassContainerVariant variant = ...,
     GlassContainerController? controller,
+    GlassContainerSlot? slot,
     Key? key,
   })
   final Widget child
   final GlassContainerController? controller
   static GlassContainerDrawing debugDrawn(BuildContext context)
+  final GlassContainerSlot? slot
   final double? spacing
   final GlassContainerVariant variant
   overrides: createState
@@ -1198,14 +1200,17 @@ final class GlassContainerController
   Set<Object> leavesAtOnce
 final class GlassContainerDrawing
   const GlassContainerDrawing({
+    required RenderBox? box,
     required Map<BuildContext, GlassFrame> islands,
     required List<GlassFrame> unions,
     required List<GlassFrame> leaving,
   })
+  final RenderBox? box
   final Map<BuildContext, GlassFrame> islands
   final List<GlassFrame> leaving
   static const GlassContainerDrawing none
   final List<GlassFrame> unions
+final class GlassContainerSlot
 final class GlassContainerVariant
   const GlassContainerVariant({
     required Spring spring,
@@ -1844,6 +1849,18 @@ enum GlassInterfaceLevel
   base,
   elevated,
 class GlassIsland extends StatefulWidget
+  const GlassIsland.live({
+    required MotionSelection<GlassFrame> frame,
+    required Widget child,
+    Object? id,
+    MotionNamespace? namespace,
+    GlassRole role = ...,
+    Glass glass = ...,
+    ValueListenable<Set<WidgetState>>? states,
+    bool carriesChild = ...,
+    GlassIslandTransition transition = ...,
+    Key? key,
+  })
   const GlassIsland({
     required Widget child,
     Object? id,
@@ -1853,22 +1870,28 @@ class GlassIsland extends StatefulWidget
     Glass glass = ...,
     GlassIslandTransition transition = ...,
     bool interactive = ...,
+    bool carriesChild = ...,
     GlassIslandController? controller,
     Key? key,
   })
+  final bool carriesChild
   final Widget child
   final GlassIslandController? controller
+  final MotionSelection<GlassFrame>? frame
   final Glass glass
   final Object? id
   final bool interactive
   final MotionNamespace? namespace
+  final GlassRole role
   final LiquidShape shape
+  final ValueListenable<Set<WidgetState>>? states
   final GlassIslandTransition transition
   final Object? union
   overrides: createState
 final class GlassIslandController
   GlassIslandController()
   Rect? bodyRect()
+  ValueListenable<GlassFrame> get frame
   ValueListenable<Matrix4?> get lift
   PointerFollower get press
 enum GlassIslandTransition
@@ -5213,6 +5236,7 @@ class GlassTabBar extends StatelessWidget
     GlassTabBarMetrics metrics, {
     required bool accessory,
   })
+  static GlassContainerSlot? maybeSlotOf(BuildContext context)
   static GlassTabBarMetrics metricsOf(
     BuildContext context, {
     GlassTabBarStyle? style,
@@ -8990,6 +9014,8 @@ class Matched extends SingleChildRenderObjectWidget
   overrides: createRenderObject, debugFillProperties, updateRenderObject
 base class MatchedParticipant extends MatchParticipant
   MatchedParticipant()
+  bool get away
+  set away(bool value)
   bool get drawsFlight
   MatchMembership? get membership
   void presentedChanged(SourceGeometry? local)
@@ -9330,6 +9356,7 @@ enum MotionSemanticsPolicy
   everyFrame,
 final class MotionSignal<T> extends MotionPart implements ValueListenable<T>, RenderListenable
   MotionSignal(T value, {MotionClock? clock})
+  set clock(MotionClock value)
   T valueAt(double t)
   void write(double t, T value)
   overrides: addListener, addRenderListener, clock, dueAfter, removeListener, removeRenderListener, restFrom, restTime, restsAt, toString, value
@@ -10631,10 +10658,13 @@ final class GlassIslandLeaveMotion extends Motion
     required GlassIslandAppearance appearance,
     Color? tint,
     GlassIslandMomentum? momentum,
+    Size? resting,
     double delay = ...,
   })
   GlassIslandMomentum? momentumAt(double t)
   Rect rectAt(double t)
+  GlassFrame standingContentIn(Rect stood)
+  Rect stoodAt(double t, Rect stood)
   void stop()
 final class GlassIslandMatches extends GlassIslandPlan
   const GlassIslandMatches(Rect partnerEnd, {Rect? partner, double delay = ...})
@@ -10725,6 +10755,7 @@ final class GlassIslandMotion extends Motion
     double t, {
     required Size box,
     required Offset anchor,
+    Rect? body,
     Offset kick = ...,
     GlassContainerVariant variant = ...,
     double delay = ...,
@@ -12409,6 +12440,7 @@ class GlassContainer (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContainerChange (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContainerController (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContainerDrawing (see package:apple_liquid_glass/apple_liquid_glass.dart)
+class GlassContainerSlot (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContainerVariant (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassFrame (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassGroup (see package:apple_liquid_glass/apple_liquid_glass.dart)
@@ -12518,6 +12550,7 @@ class GlassCloseIcon (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassColumnDivider (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassColumnDividerStyle (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassCompactDatePicker (see package:apple_liquid_glass/apple_liquid_glass.dart)
+class GlassContainerSlot (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContentScroll (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class GlassContextMenu (see package:apple_liquid_glass/apple_liquid_glass.dart)
 enum GlassControlSize (see package:apple_liquid_glass/apple_liquid_glass.dart)

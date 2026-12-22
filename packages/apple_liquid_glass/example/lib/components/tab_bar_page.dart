@@ -3,9 +3,11 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass_example/components/bench.dart';
+import 'package:apple_liquid_glass_example/components/message_bubble.dart';
 import 'package:apple_liquid_glass_example/looks/season_bar.dart';
 import 'package:apple_liquid_glass_example/widgets.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 /// A tab bar on the bench, and an app under it.
@@ -125,7 +127,8 @@ class _TabBarPageState() extends State<TabBarPage> {
           badges: _badges,
           minimizes: _minimizes,
           accessory: _accessory,
-          search: _search && !_prominent,
+          search: _search && !_prominent && _end != _End.add,
+          adds: _end == _End.add && !_prominent,
           prominent: _prominent,
         ),
       ),
@@ -252,8 +255,8 @@ class _TabBarPageState() extends State<TabBarPage> {
       BenchUse(
         'An app under it',
         'In a GlassTabScaffold the bar tucks away as the page scrolls, '
-            'carries its accessory along and opens into a search. The search '
-            'tab and the tucking show here.',
+            'carries its accessory along and opens into a search. Open a '
+            'plant, and the bar turns into the line you write to it on.',
         child: Align(
           alignment: Alignment.centerLeft,
           child: Builder(
@@ -276,6 +279,7 @@ class const _Greenhouse({
   required final bool minimizes,
   required final bool accessory,
   required final bool search,
+  required final bool adds,
   required final bool prominent,
 }) extends StatefulWidget {
   @override
@@ -302,6 +306,7 @@ class _GreenhouseState() extends State<_Greenhouse> {
     'Begonia',
   ];
 
+  var _seedlings = 0;
   final _search = GlassSearchController();
   final _searchFocus = FocusNode(debugLabel: 'Plant search');
 
@@ -312,7 +317,19 @@ class _GreenhouseState() extends State<_Greenhouse> {
     super.dispose();
   }
 
-  Widget _page(String title, Iterable<String> rows) => GlassPageScaffold(
+  void _ask(BuildContext context, String plant) =>
+      GlassTabStack.of(context).push(
+        GlassPage<void>(
+          key: ValueKey(plant),
+          child: _Questions(plant: plant),
+        ),
+      );
+
+  Widget _page(
+    BuildContext context,
+    String title,
+    Iterable<String> rows,
+  ) => GlassPageScaffold(
     backgroundColor: GlassColors.systemGroupedBackground,
     navigationBar: GlassNavigationBar(
       largeTitle: Text(title),
@@ -331,7 +348,7 @@ class _GreenhouseState() extends State<_Greenhouse> {
                   ),
                   title: Text(row),
                   subtitle: Text(title),
-                  onPressed: () {},
+                  onPressed: () => _ask(context, row),
                 ),
             ],
           ),
@@ -358,6 +375,13 @@ class _GreenhouseState() extends State<_Greenhouse> {
             ),
           )
         : null,
+    action: widget.adds
+        ? GlassTabBarAction(
+            icon: const Icon(CupertinoIcons.plus),
+            semanticLabel: 'Add a plant',
+            onPressed: () => setState(() => _seedlings++),
+          )
+        : null,
     tabs: [
       for (final (index, (name, icon, selected)) in _tabs.indexed.take(
         widget.tabs,
@@ -369,7 +393,10 @@ class _GreenhouseState() extends State<_Greenhouse> {
           label: Text(name),
           prominent: widget.prominent && index == widget.tabs - 1,
           badge: widget.badges ? _badgeOf(index) : null,
-          builder: (context) => _page(name, _rows),
+          builder: (context) => _page(context, name, [
+            for (var i = _seedlings; i > 0; i--) 'Seedling $i',
+            ..._rows,
+          ]),
         ),
     ],
     searchBuilder: widget.search
@@ -377,13 +404,122 @@ class _GreenhouseState() extends State<_Greenhouse> {
             listenable: _search,
             builder: (context, _) {
               final query = _search.text.trim().toLowerCase();
-              return _page('Search', [
+              return _page(context, 'Search', [
                 for (final row in _rows)
                   if (row.toLowerCase().contains(query)) row,
               ]);
             },
           )
         : null,
+  );
+}
+
+/// A conversation about a plant, whose line of islands takes the tab bar's
+/// place: the tabs turn into the message field, and the circle beside them
+/// into the button that sends it.
+class const _Questions({
+  required final String plant,
+}) extends StatefulWidget {
+  @override
+  State<_Questions> createState() => _QuestionsState();
+}
+
+class _QuestionsState() extends State<_Questions> {
+  final _draft = TextEditingController();
+  late final _messages = <(String, bool)>[
+    ('How is the ${widget.plant.toLowerCase()} doing?', false),
+    ('Two new leaves this week.', true),
+    ('Water it on Friday, then let it dry out.', false),
+  ];
+
+  @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _draft.text.trim();
+    if (text.isEmpty) return;
+    setState(() => _messages.add((text, true)));
+    _draft.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassPageScaffold(
+    hidesTabBar: true,
+    resizeToAvoidBottomInset: false,
+    navigationBar: GlassNavigationBar(title: Text(widget.plant)),
+    child: GlassKeyboardBar(
+      bar: _line(context),
+      child: GlassContentScroll(
+        keyboardDismissBehavior: GlassKeyboardDismissBehavior.interactive,
+        child: ListView.builder(
+          reverse: true,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          itemCount: _messages.length,
+          itemBuilder: (context, index) {
+            final (text, mine) = _messages[_messages.length - 1 - index];
+            return MessageBubble(text: text, mine: mine);
+          },
+        ),
+      ),
+    ),
+  );
+
+  Widget _line(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    child: GlassContainer(
+      slot: GlassTabBar.maybeSlotOf(context),
+      spacing: 8,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: GlassIsland(
+              id: 'field',
+              shape: const LiquidRoundedSuperellipse(radius: 25),
+              carriesChild: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 14,
+                ),
+                child: GlassTextField(
+                  controller: _draft,
+                  placeholder: 'Message',
+                  style: const GlassTextFieldStyle(
+                    borderStyle: GlassTextFieldBorderStyle.none,
+                    placeholderColor: WidgetStatePropertyAll(
+                      GlassColors.secondaryLabel,
+                    ),
+                  ),
+                  maxLines: 5,
+                  minLines: 1,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          RawGlassButton(
+            semanticLabel: 'Send',
+            onPressed: _send,
+            builder: (context, details) => GlassIsland.live(
+              id: 'send',
+              frame: details.body,
+              states: details.statesListenable,
+              child: details.label,
+            ),
+            child: const SizedBox.square(
+              dimension: 50,
+              child: Icon(CupertinoIcons.arrow_up, size: 22),
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 }
 

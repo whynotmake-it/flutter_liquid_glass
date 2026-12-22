@@ -83,7 +83,7 @@ class _SlideState() extends State<_Slide> {
         top: true,
         child: _Covered(
           cover: route._cover,
-          child: RepaintBoundary(child: widget.child),
+          child: SlotPage(child: widget.child),
         ),
       ),
     );

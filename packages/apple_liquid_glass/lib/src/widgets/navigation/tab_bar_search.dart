@@ -192,6 +192,8 @@ class _SearchTabBarState() extends State<_SearchTabBar> with SearchLaw {
     widget.search.controller.closeView();
   });
 
+  final _islands = GlassContainerController()..ownChanges();
+
   double get _now => _motion.clock.now;
 
   @override
@@ -278,6 +280,21 @@ class _SearchTabBarState() extends State<_SearchTabBar> with SearchLaw {
     final bottomInset = BarRoom.bottomOf(context, inset: metrics.bottomInset);
     final minimize = widget.minimize;
     final accessory = widget.accessory;
+    CustomMultiChildLayout over(
+      ValueListenable<double> keyboard,
+      List<Widget> children,
+    ) => CustomMultiChildLayout(
+      delegate: _SearchOverlayLayout(
+        q: _q,
+        p: _p,
+        minimized: minimize.searchCircleMorph,
+        keyboard: keyboard,
+        rtl: rtl,
+        metrics: metrics,
+        bottomInset: bottomInset,
+      ),
+      children: children,
+    );
     return MotionScope(
       motion: _motion,
       child: SearchHost(
@@ -305,107 +322,113 @@ class _SearchTabBarState() extends State<_SearchTabBar> with SearchLaw {
                           metrics: metrics,
                           bottomInset: bottomInset,
                         );
-                        return _Accessory(
-                          body: minimize,
-                          places: (
-                            expanded: g.accessory,
-                            inline: g.inlineAccessory,
-                            searching: g.searchingAccessory,
+                        return _BesideIslands(
+                          child: _Accessory(
+                            body: minimize,
+                            places: (
+                              expanded: g.accessory,
+                              inline: g.inlineAccessory,
+                              searching: g.searchingAccessory,
+                            ),
+                            search: (morph: _q, open: _open),
+                            look: widget.look,
+                            builder: widget.accessoryBuilder,
+                            child: accessory,
                           ),
-                          search: (morph: _q, open: _open),
-                          look: widget.look,
-                          builder: widget.accessoryBuilder,
-                          child: accessory,
                         );
                       },
                     ),
                   ),
                 Positioned.fill(
-                  child: CustomMultiChildLayout(
-                    delegate: _SearchBarStaticLayout(
-                      rtl: rtl,
-                      metrics: metrics,
-                      bottomInset: bottomInset,
-                      onGroup: (width) => minimize.motion.extent = width,
-                    ),
-                    children: [
-                      LayoutId(
-                        id: _SearchSlot.bar,
-                        child: MotionTransition(
-                          opacity: _tabFade,
-                          child: MotionVisibility(
-                            visible: _barTakesInput,
-                            maintainPaint: true,
-                            child: widget.bar(
-                              _collapse,
-                              host: TabBarHost.circle,
+                  child: GlassContainer(
+                    controller: _islands,
+                    slot: open ? null : TabBarPlace.maybeOf(context)?.own,
+                    spacing: TabBarLayout.circleGap,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CustomMultiChildLayout(
+                            delegate: _SearchBarStaticLayout(
+                              rtl: rtl,
+                              metrics: metrics,
+                              bottomInset: bottomInset,
+                              onGroup: (width) =>
+                                  minimize.motion.extent = width,
                             ),
+                            children: [
+                              LayoutId(
+                                id: _SearchSlot.bar,
+                                child: MotionTransition(
+                                  opacity: _tabFade,
+                                  child: MotionVisibility(
+                                    visible: _barTakesInput,
+                                    maintainPaint: true,
+                                    child: widget.bar(
+                                      _collapse,
+                                      host: TabBarHost.circle,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned.fill(
-                  child: CustomMultiChildLayout(
-                    delegate: _SearchOverlayLayout(
-                      q: _q,
-                      p: _p,
-                      minimized: minimize.searchCircleMorph,
-                      keyboard: parts.keyboard,
-                      rtl: rtl,
-                      metrics: metrics,
-                      bottomInset: bottomInset,
-                    ),
-                    children: [
-                      LayoutId(
-                        id: _SearchSlot.circle,
-                        child: MotionVisibility(
-                          visible: _travelling,
-                          child: MotionVisibility(
-                            visible: _resting,
-                            maintainPaint: true,
-                            maintainSemantics: true,
-                            child: ExcludeFocus(
-                              excluding: open,
-                              child: _SearchCircle(
-                                q: _q,
-                                placeholder: _placeholder,
-                                glyph: glyph,
-                                rtl: rtl,
-                                onTap: widget.search.controller.openView,
-                                statesController:
-                                    widget.search.statesController,
-                                focusNode: widget.search.focusNode,
+                        Positioned.fill(
+                          child: over(parts.keyboard, [
+                            LayoutId(
+                              id: _SearchSlot.circle,
+                              child: MotionVisibility(
+                                visible: _travelling,
+                                child: MotionVisibility(
+                                  visible: _resting,
+                                  maintainPaint: true,
+                                  maintainSemantics: true,
+                                  child: ExcludeFocus(
+                                    excluding: open,
+                                    child: _SearchCircle(
+                                      q: _q,
+                                      placeholder: _placeholder,
+                                      glyph: glyph,
+                                      rtl: rtl,
+                                      onTap: widget.search.controller.openView,
+                                      statesController:
+                                          widget.search.statesController,
+                                      focusNode: widget.search.focusNode,
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
+                          ]),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (open)
+                  Positioned.fill(
+                    child: over(parts.keyboard, [
+                      LayoutId(
+                        id: _SearchSlot.field,
+                        child: MotionVisibility(
+                          visible: _settled,
+                          maintainSemantics: true,
+                          child: parts.field,
+                        ),
+                      ),
+                      LayoutId(
+                        id: _SearchSlot.close,
+                        child: MotionVisibility(
+                          visible: _closeShown,
+                          child: MotionTransition(
+                            opacity: _p,
+                            scale: _closeScale,
+                            child: parts.close,
                           ),
                         ),
                       ),
-                      if (open)
-                        LayoutId(
-                          id: _SearchSlot.field,
-                          child: MotionVisibility(
-                            visible: _settled,
-                            maintainSemantics: true,
-                            child: parts.field,
-                          ),
-                        ),
-                      if (open)
-                        LayoutId(
-                          id: _SearchSlot.close,
-                          child: MotionVisibility(
-                            visible: _closeShown,
-                            child: MotionTransition(
-                              opacity: _p,
-                              scale: _closeScale,
-                              child: parts.close,
-                            ),
-                          ),
-                        ),
-                    ],
+                    ]),
                   ),
-                ),
               ],
             ),
           ),

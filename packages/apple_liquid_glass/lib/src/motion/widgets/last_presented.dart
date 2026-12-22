@@ -25,7 +25,8 @@ import 'package:meta/meta.dart' show protected;
 /// between its last two paints, as a row of a list does and a header the
 /// scroll view pins does not. A box whose boundary left the tree answers
 /// from that boundary's layer, which holds the last frame until the
-/// boundary is disposed.
+/// boundary is disposed, and so does one whose boundary this frame's build
+/// moved under parents that are not laid out yet.
 ///
 /// A box that a parent can move without painting it, or whose [paint] does
 /// not call super, calls [capturePresented] itself.
@@ -74,14 +75,15 @@ mixin RenderLastPresented on RenderBox {
     final boundary = _boundary;
     final toBoundary = _toBoundary;
     if (boundary == null || toBoundary == null) return null;
-    final global = boundary.attached
+    final stands = boundary.attached && _laidOut(boundary);
+    final global = stands
         ? boundary.getTransformTo(null)
         : _layerTransform(boundary);
     if (global == null) return null;
     global.multiply(toBoundary);
     // The boundary's transform is current for the scroll views above it,
     // but the transform to it holds its own scroll as the box last painted.
-    final scrolled = boundary.attached && _followsBoundary
+    final scrolled = stands && _followsBoundary
         ? _ownScroll(boundary) - _boundaryScrolled
         : Offset.zero;
     return MatrixUtils.transformRect(
@@ -144,6 +146,14 @@ mixin RenderLastPresented on RenderBox {
       boundary is RenderViewportBase
       ? scrollOffsetOf(boundary, ancestor: boundary.parent)
       : Offset.zero;
+
+  static bool _laidOut(RenderObject boundary) {
+    for (RenderObject? at = boundary; at != null; at = at.parent) {
+      if (at is RenderBox && !at.hasSize) return false;
+      if (at is RenderSliver && at.geometry == null) return false;
+    }
+    return true;
+  }
 
   static Matrix4? _layerTransform(RenderObject boundary) {
     final layer = boundary.layer;

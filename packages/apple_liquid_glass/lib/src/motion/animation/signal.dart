@@ -16,20 +16,23 @@ import 'package:flutter/foundation.dart';
 ///  * `MotionValue`, which moves to its target.
 ///  * `MotionSelection`, which derives from signals and values.
 ///  * `MotionScroll`, which writes a scroll view into signals.
-final class MotionSignal<T>(T value, {MotionClock? clock})
+final class MotionSignal<T>(T value, {var MotionClock? _clock})
     extends MotionPart
     implements ValueListenable<T>, RenderListenable {
   /// Creates a signal holding [value] from the start, published on [clock]
   /// (the owning motion's clock, or [MotionClock.instance], when null).
-  this : _givenClock = clock, _writes = [(double.negativeInfinity, value)];
+  this : _writes = [(double.negativeInfinity, value)];
 
-  final MotionClock? _givenClock;
   final List<(double, T)> _writes;
   _SignalPublisher? _publisher;
 
   /// The clock that publishes writes to listeners of this signal.
+  ///
+  /// What outlives the clock it publishes on, as a controller that goes from
+  /// one widget to another does, sets the next one before it writes.
   @override
-  MotionClock get clock => _givenClock ?? ownerClock;
+  MotionClock get clock => _clock ?? ownerClock;
+  set clock(MotionClock value) => _clock = value;
 
   /// The latest value written.
   @override

@@ -5,6 +5,7 @@ import 'package:apple_liquid_glass/motion.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
 import 'package:apple_liquid_glass/raw.dart';
 import 'package:apple_liquid_glass/src/foundation/direction.dart';
+import 'package:apple_liquid_glass/src/surfaces/island.dart';
 import 'package:apple_liquid_glass/src/widgets/controls/badge.dart';
 import 'package:apple_liquid_glass/src/widgets/controls/search_field.dart';
 import 'package:apple_liquid_glass/src/widgets/controls/search_glyphs.dart';
@@ -12,6 +13,7 @@ import 'package:apple_liquid_glass/src/widgets/controls/selector_glass.dart';
 import 'package:apple_liquid_glass/src/widgets/controls/state_colors.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_entry.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_room.dart';
+import 'package:apple_liquid_glass/src/widgets/navigation/chrome.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome_content_scroll.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/search_host.dart';
 import 'package:apple_liquid_glass/surfaces.dart';
@@ -22,6 +24,7 @@ import 'package:flutter/widgets.dart';
 export 'package:apple_liquid_glass/foundation.dart'
     show GlassTabBarMinimizeBehavior;
 export 'package:apple_liquid_glass/motion_laws.dart' show GlassTabBarMetrics;
+export 'package:apple_liquid_glass/surfaces.dart' show GlassContainerSlot;
 
 part 'package:apple_liquid_glass/src/widgets/navigation/tab_bar.style.g.dart';
 part 'package:apple_liquid_glass/src/widgets/navigation/tab_bar_accessory.dart';
@@ -498,6 +501,18 @@ class const GlassTabBar({
     fontWeight: FontWeight.w600,
   );
 
+  /// The place of the floating tab bar over the page at [context], for a
+  /// `GlassContainer` of a page that hides the bar
+  /// (`GlassPageScaffold.hidesTabBar`): the bar's glass turns into the
+  /// container's islands as the page comes and back as it goes, as the islands
+  /// of one container do. Null where no bar floats over the page.
+  ///
+  /// In an app's own bar (`GlassFloatingTabBar.custom`) it is the place for
+  /// the container of the bar itself, whose islands then turn the same way.
+  static GlassContainerSlot? maybeSlotOf(BuildContext context) =>
+      TabBarPlace.maybeOf(context)?.own ??
+      GlassChrome.maybeOf(context)?.nearestTabBar?.slot;
+
   /// The record a tab bar at [context] lays itself out by: [style]'s
   /// metrics, else the theme's ([GlassTabBarStyle.metrics]), else the
   /// window's: wide where the window is regular across, or compact up and
@@ -655,25 +670,26 @@ class const GlassTabBar({
             states: item.states,
             morph: collapse?.morph,
           ),
-          builder:
-              look.builder ??
-              (context, details) => Stack(
-                children: [
-                  Positioned.fill(
-                    child: GlassSelectorBody(
-                      details: details,
-                      role: GlassRole.bar,
-                      color: look.backgroundColor?.resolve(details.states),
-                    ),
-                  ),
-                  details.items(
-                    lens: GlassSelectorLens(
-                      details: details,
-                      color: look.thumbColor?.resolve(details.states),
-                    ),
-                  ),
-                ],
+          builder: switch (look.builder) {
+            final builder? => (context, details) => _BesideIslands(
+              child: builder(context, details),
+            ),
+            null => (context, details) => GlassIsland.live(
+              id: _BarIsland.tabs,
+              role: GlassRole.bar,
+              glass: Glass.regular(
+                tint: look.backgroundColor?.resolve(details.states),
               ),
+              frame: details.body,
+              carriesChild: false,
+              child: details.items(
+                lens: GlassSelectorLens(
+                  details: details,
+                  color: look.thumbColor?.resolve(details.states),
+                ),
+              ),
+            ),
+          },
         );
     final accessory = bottomAccessory;
     final search = switch (trailing) {
@@ -683,10 +699,12 @@ class const GlassTabBar({
     final alone =
         search == null && !minimizeBehavior.minimizes && accessory == null;
     Widget? circleFor(ValueListenable<double> minimized) => switch (trailing) {
-      GlassTabBarCustomTrailing(:final builder) => Builder(
-        builder: (context) => builder(
-          context,
-          GlassTabBarTrailingDetails(minimized: minimized, metrics: metrics),
+      GlassTabBarCustomTrailing(:final builder) => _BesideIslands(
+        child: Builder(
+          builder: (context) => builder(
+            context,
+            GlassTabBarTrailingDetails(minimized: minimized, metrics: metrics),
+          ),
         ),
       ),
       final GlassTabBarAction action => _ActionCircle(

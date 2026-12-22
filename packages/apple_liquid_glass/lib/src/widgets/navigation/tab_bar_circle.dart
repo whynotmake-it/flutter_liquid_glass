@@ -24,7 +24,8 @@ class const _SearchCircle({
       onPressed: onTap,
       statesController: statesController,
       focusNode: focusNode,
-      builder: (context, details) => GlassSurface.live(
+      builder: (context, details) => GlassIsland.live(
+        id: _BarIsland.circle,
         role: GlassRole.bar,
         frame: details.body,
         states: details.statesListenable,

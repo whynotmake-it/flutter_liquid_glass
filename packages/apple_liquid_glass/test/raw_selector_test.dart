@@ -831,4 +831,41 @@ void main() {
       );
     }
   });
+
+  testWidgets('a pressed bar swells, and its glass rests at the size it was '
+      'laid out at', (tester) async {
+    late GlassSelectorDetails bar;
+    const glass = Key('glass');
+    await tester.pumpWidget(
+      _app(
+        _selector(
+          layout: const TabBarSelectorLayout(),
+          builder: (context, details) {
+            bar = details;
+            return KeyedSubtree(key: glass, child: details.items());
+          },
+        ),
+      ),
+    );
+    expect(bar.body.value.restingSize, isNull);
+
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('item 0'))),
+    );
+    await tester.pumpMotionFrames(30);
+    final laidOut = tester.getSize(find.byKey(glass));
+    final drawn = tester.getRect(find.byKey(glass)).size;
+    expect(drawn.height, greaterThan(laidOut.height + 1));
+    final resting = bar.body.value.restingSize!;
+    expect(
+      resting.height * drawn.height / laidOut.height,
+      moreOrLessEquals(laidOut.height, epsilon: 1e-3),
+    );
+    expect(
+      resting.width * drawn.width / laidOut.width,
+      moreOrLessEquals(laidOut.width, epsilon: 1e-3),
+    );
+    await finger.up();
+    await tester.pumpAndSettle();
+  });
 }

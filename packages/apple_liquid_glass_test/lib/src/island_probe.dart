@@ -207,7 +207,7 @@ extension GlassContainerProbing on WidgetTester {
         kind: GlassContainerBodyKind.island,
         id: (island.widget as GlassIsland).id,
         frame: frame,
-        rect: _onScreen(island, frame.rect),
+        rect: _onScreen(island.findRenderObject()! as RenderBox, frame.rect),
       );
       islands.add(body);
       ofIsland[island] = body;
@@ -216,7 +216,7 @@ extension GlassContainerProbing on WidgetTester {
         GlassContainerBody(
           kind: kind,
           frame: frame,
-          rect: _onScreen(element, frame.rect),
+          rect: _onScreen(drawn.box!, frame.rect),
         );
     return GlassContainerProbe._([
       ...islands,
@@ -238,13 +238,10 @@ Element? _containerOf(Element island) {
   return container;
 }
 
-Rect _onScreen(Element element, Rect? local) {
-  final box = element.findRenderObject()! as RenderBox;
-  return MatrixUtils.transformRect(
-    box.getTransformTo(null),
-    local ?? Offset.zero & box.size,
-  );
-}
+Rect _onScreen(RenderBox box, Rect? local) => MatrixUtils.transformRect(
+  box.getTransformTo(null),
+  local ?? Offset.zero & box.size,
+);
 
 Element _single(Finder finder, String call) {
   final found = finder.evaluate();

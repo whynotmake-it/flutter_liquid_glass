@@ -163,7 +163,7 @@ class _ZoomState() extends State<_Zoom> {
           context,
         ),
         children: [
-          RepaintBoundary(
+          SlotPage(
             child: PrimaryScrollController(
               controller: _scroll,
               child: widget.child,

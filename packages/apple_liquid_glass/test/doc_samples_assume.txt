@@ -223,7 +223,16 @@ const grey = Color(0xFFE9E9EA);
 # lib/src/raw/wheel.dart
 late int row;
 
+# lib/src/surfaces/container_slot.dart
+late Widget messageField;
+late Widget sendButton;
+late Widget messages;
+
 # lib/src/surfaces/island.dart
+void compose() {}
+late GlassIslandController panel;
+late Widget rows;
+late Widget handle;
 late Widget editButton;
 late Widget shareButton;
 late bool selecting;

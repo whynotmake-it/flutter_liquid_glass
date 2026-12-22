@@ -7,7 +7,7 @@ GlassBadge pressed 0 0 0 0 0
 GlassBadge rest 0 0 0 0 0
 GlassBadge.text pressed 0 0 0 0 0
 GlassBadge.text rest 0 0 0 0 0
-GlassBarItem.menu rest 3 1 3 2 2
+GlassBarItem.menu rest 3 1 3 2 1
 GlassBarItem.menu shown 3 1 3 2 3
 GlassButton pressed 3 1 3 2 1
 GlassButton rest 3 1 3 2 1
@@ -86,14 +86,14 @@ GlassSwipeActions.row pressed 0 0 0 0 0
 GlassSwipeActions.row rest 0 0 0 0 0
 GlassSwitch pressed 3 1 3 0 2
 GlassSwitch rest 0 0 0 0 0
-GlassTabBar pressed 3 2 3 1 6
+GlassTabBar pressed 3 2 3 2 6
 GlassTabBar rest 3 1 3 2 1
 GlassTabBarAction pressed 3 2 3 2 6
 GlassTabBarAction rest 3 1 1 2 1
 GlassTabBarCustomTrailing pressed 3 2 1 2 6
 GlassTabBarCustomTrailing rest 3 1 1 2 1
-GlassTabBarSearch pressed 6 3 6 1 10
-GlassTabBarSearch rest 3 1 3 4 1
+GlassTabBarSearch pressed 3 2 3 2 6
+GlassTabBarSearch rest 3 1 3 2 1
 GlassTabSidebar pressed 3 1 0 0 0
 GlassTabSidebar rest 3 1 3 2 1
 GlassTabSidebar.action pressed 3 1 0 0 0
@@ -109,7 +109,7 @@ GlassTimePicker rest 0 0 0 0 0
 GlassToast pressed 0 0 0 0 0
 GlassToast rest 3 1 3 2 1
 GlassToolbar pressed 3 1 3 2 2
-GlassToolbar rest 3 1 1 2 2
+GlassToolbar rest 3 1 3 2 1
 RawGlassButton pressed 3 1 3 2 1
 RawGlassButton rest 3 1 3 2 1
 RawGlassDatePicker pressed 0 0 0 0 0
@@ -152,7 +152,7 @@ scene.adaptive button capable again 3 1 1 2 1
 scene.adaptive button fallback 0 1 3 2 1
 scene.adaptive button rest 3 1 3 2 1
 scene.arrangement overlay rest 3 1 1 2 3
-scene.arrangement split rest 3 1 1 2 3
+scene.arrangement split rest 3 1 3 2 3
 scene.bar capsule into island 3 1 3 2 1
 scene.bar island into capsule 3 1 3 2 2
 scene.bar menu shown 12 3 11 2 45
@@ -165,7 +165,7 @@ scene.islands capsules swap 3 1 3 3 1
 scene.islands growing 3 1 3 3 1
 scene.islands leaving 3 1 3 3 1
 scene.islands materializing 3 1 3 3 1
-scene.islands materializing out 3 1 3 3 1
+scene.islands materializing out 3 1 2 3 1
 scene.islands materializing reduced 3 1 3 2 1
 scene.islands moving 3 1 3 2 1
 scene.islands rest 3 1 1 2 1
@@ -177,7 +177,7 @@ scene.keyboard bar shown 7 2 4 0 7
 scene.page box ids scrolled 7 2 2 1 35
 scene.page box rest 6 2 2 4 6
 scene.page box scrolled 7 2 2 1 7
-scene.page push 6 2 2 3 58
+scene.page push 6 2 2 3 57
 scene.page rest 6 2 6 4 12
 scene.page safe area bar scrolled 7 2 6 1 21
 scene.page scrolled 7 2 5 1 21
@@ -190,7 +190,7 @@ scene.refresh spin 3 1 0 0 4
 scene.sheet list docked pressed 0 0 0 0 0
 scene.sheet list docking 3 4 2 2 25
 scene.sheet list pressed 3 5 2 2 42
-scene.sheet list rest 3 3 3 1 38
+scene.sheet list rest 3 3 2 1 38
 scene.sheet list scrolled 3 4 0 0 21
 scene.sheet medium 7 3 4 3 70
 scene.sheet own rows dismiss 5 13 2 13 96
@@ -198,12 +198,12 @@ scene.sheet own rows present 5 12 2 12 38
 scene.sheet own rows scrolled 0 13 0 12 0
 scene.split drag 6 2 4 2 51
 scene.split rest 6 2 6 4 9
-scene.split secondary only rest 3 1 3 2 3
+scene.split secondary only rest 3 1 1 2 3
 scene.split slide 6 2 6 4 51
 scene.split stacked rest 3 1 1 2 18
-scene.tab hidesTabBar push 6 2 1 3 58
-scene.tab minimized 12 3 8 4 44
-scene.tab search open 6 4 5 7 67
+scene.tab hidesTabBar push 6 2 1 3 57
+scene.tab minimized 7 2 5 2 44
+scene.tab search open 6 4 5 7 47
 scene.tab sidebar open 6 3 4 4 40
 scene.tab sidebar rail 6 3 8 3 36
 scene.toolbar hide 3 1 3 2 26

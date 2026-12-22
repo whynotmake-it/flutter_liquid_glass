@@ -879,6 +879,44 @@ void galleryTests({bool onDevice = false}) {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets("the bar of the tab bar page's app turns into the line of a "
+      'conversation about a plant, and back', (tester) async {
+    await launchGallery(tester);
+    await openComponent(tester, 'Tab bar');
+    final greenhouse = find.text('Open the greenhouse');
+    await bringOnPage(tester, greenhouse);
+    await tester.tap(greenhouse);
+    await frames(tester, 90);
+    final bar = tester.getRect(find.byType(GlassTabBar).last);
+
+    await tester.tap(find.text('Monstera').first);
+    await tester.pump();
+    final line = find.ancestor(
+      of: find.byType(GlassTextField),
+      matching: find.byType(GlassContainer),
+    );
+    await frames(tester, 2);
+    expect(
+      tester
+          .probeGlassContainer(line.first)
+          .leaving
+          .where((body) => body.isShown && bar.overlaps(body.rect)),
+      isNotEmpty,
+      reason: 'the bar leaves into the line',
+    );
+    await frames(tester, 90);
+    await tester.enterText(find.byType(GlassTextField), 'Is it too dry?');
+    await tester.tap(find.bySemanticsLabel('Send'));
+    await frames(tester, 30);
+    expect(find.text('Is it too dry?'), findsOneWidget);
+
+    Navigator.of(tester.element(find.text('Is it too dry?'))).pop();
+    await frames(tester, 90);
+    expect(find.text('Is it too dry?'), findsNothing);
+    expect(tester.getRect(find.byType(GlassTabBar).last), bar);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the frame meter reads frames a second and the time of a '
       'frame from the engine', (tester) async {
     final settings = await launchGallery(tester);

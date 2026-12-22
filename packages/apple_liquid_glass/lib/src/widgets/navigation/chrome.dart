@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/motion.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass/src/surfaces/container_slot.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome_content_scroll.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome_safe_area_bar.dart';
 import 'package:apple_liquid_glass/surfaces.dart';
@@ -185,12 +186,26 @@ final class const ChromeEdges({
 
 /// The floating tab bar a page hides: it slides away while any page asks.
 @internal
-final class GlassTabBarHiding({required MotionClock clock}) {
+final class GlassTabBarHiding({
+  required MotionClock clock,
+
+  /// Whether a bar floats there, whose place a page may take; a sidebar has
+  /// none to give.
+  required final bool floats,
+}) {
   /// Creates the hiding of a bar that shows, on [clock].
   this : shown = MotionValue<double>(1, clock: clock);
 
   /// How far the bar shows, from 0 hidden to 1.
   final MotionValue<double> shown;
+
+  /// The place of the bar, which the bar and the pages that hide it take in
+  /// turns.
+  late final SlotTurns turns = SlotTurns(clock: shown.clock, shown: shown);
+
+  /// The place of the bar for the containers of pages, or null where no bar
+  /// floats.
+  GlassContainerSlot? get slot => floats ? turns.ofPages : null;
 
   final _askers = <Object>{};
 
@@ -198,8 +213,31 @@ final class GlassTabBarHiding({required MotionClock clock}) {
   /// does.
   void ask(Object asker, {required bool hidden}) {
     final changed = hidden ? _askers.add(asker) : _askers.remove(asker);
-    if (changed) TabBarHidingMotion.hide(shown, hidden: _askers.isNotEmpty);
+    if (!changed) return;
+    TabBarHidingMotion.hide(shown, hidden: _askers.isNotEmpty);
+    turns.showOwn(shown: _askers.isEmpty);
   }
+}
+
+/// The place of a floating tab bar, over the bar that stands in it.
+@internal
+class const TabBarPlace({
+  /// The turns the bar and the pages that hide it take there.
+  required final SlotTurns turns,
+  required super.child,
+  super.key,
+}) extends InheritedWidget {
+  /// Stands [child], a floating tab bar, in the place of [turns].
+  this;
+
+  /// The turns of the place the bar at [context] stands in, or null for a bar
+  /// that floats over no page.
+  static SlotTurns? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<TabBarPlace>()?.turns;
+
+  @override
+  bool updateShouldNotify(TabBarPlace oldWidget) =>
+      !identical(turns, oldWidget.turns);
 }
 
 /// The scroll view the bars of a chrome follow, the latest onstage

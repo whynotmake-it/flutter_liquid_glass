@@ -664,11 +664,11 @@ abstract final class GlassIslandLaw() {
   /// 27.2 simulator).
   static Offset pulseAnchor(Rect partner, List<Offset> centers) {
     if (centers.length != 1) return const Offset(0.5, 0.5);
-    double away(double at, double center) => at > center
+    double away(double at, double center) => (at - center).abs() < 1e-6
+        ? 0.5
+        : at > center
         ? 0
-        : at < center
-        ? 1
-        : 0.5;
+        : 1;
     final at = centers.single;
     return Offset(
       away(at.dx, partner.center.dx),
@@ -920,8 +920,9 @@ final class GlassIslandMotion({
   }) => _tint.to(t, tint, animation: animation, delay: delay);
 
   /// Reacts at [t] as the partner of the islands that grew out of it or
-  /// shrank into it in one change, its body laid out at [box]: it swells
-  /// about [anchor] ([GlassIslandLaw.pulseAnchor]) and is pushed by [kick]
+  /// shrank into it in one change, laid out at [box] with its body at [body]
+  /// there, or over all of it when null: it swells about [anchor]
+  /// ([GlassIslandLaw.pulseAnchor]) and is pushed by [kick]
   /// ([GlassIslandLaw.kickOf]) and back, as [variant] has it, [delay]
   /// seconds later, on top of a reaction still under way, drawn on its body
   /// ([frame]).
@@ -929,12 +930,14 @@ final class GlassIslandMotion({
     double t, {
     required Size box,
     required Offset anchor,
+    Rect? body,
     Offset kick = Offset.zero,
     GlassContainerVariant variant = GlassContainerVariant.standard,
     double delay = 0,
   }) => _partner.react(
     t,
     box: box,
+    body: body == null ? GlassBodyPart.whole : GlassBodyPart.of(body, box),
     anchor: anchor,
     kick: kick,
     style: variant.partner,
@@ -1211,6 +1214,8 @@ final class GlassIslandLeaveMotion({super.clock}) extends Motion {
   bool _faded = false;
   // The size the body rested at as it turned to leave.
   Size _resting = Size.zero;
+  // Where the body was as it turned to leave.
+  Rect _from = Rect.zero;
 
   /// Whether a leaving body draws now.
   bool get isActive => _active;
@@ -1218,8 +1223,10 @@ final class GlassIslandLeaveMotion({super.clock}) extends Motion {
   /// Moves the body by [offset] at once, where it heads included, keeping
   /// its speed, as the space its rect is kept in moves under it: a glass
   /// container that grew or shrank around it.
-  void carry(Offset offset) =>
-      _rect.shift(_rect.target, _rect.target.shift(offset));
+  void carry(Offset offset) {
+    _from = _from.shift(offset);
+    _rect.shift(_rect.target, _rect.target.shift(offset));
+  }
 
   /// The body as it draws now: unseen while nothing leaves, and apart from
   /// its neighbours while it materializes out.
@@ -1264,11 +1271,34 @@ final class GlassIslandLeaveMotion({super.clock}) extends Motion {
     );
   }
 
+  /// The content that stands in its place while the body leaves, as it draws
+  /// now, in a box of its size at the body's center, which the body scales
+  /// with it: its box [stood] this far from the top left of the body as that
+  /// turned to leave. It blurs as content the body carries does
+  /// ([contentIn]).
+  GlassFrame standingContentIn(Rect stood) {
+    final GlassFrame(:rect, :scaleX, :scaleY) = frame;
+    if (!_active || rect == null) return GlassFrame(shape: _shape);
+    final away = _from.topLeft + stood.center - rect.center;
+    return GlassFrame(
+      shape: _shape,
+      rect: away.scale(1 / scaleX, 1 / scaleY) & stood.size,
+      scaleX: 1 / scaleX,
+      scaleY: 1 / scaleY,
+      contentBlur: contentIn(stood.size).contentBlur,
+    );
+  }
+
+  /// Where content that [stood] this far from the top left of the body as
+  /// that turned to leave stands from the body's top left at [t].
+  Rect stoodAt(double t, Rect stood) =>
+      stood.shift(_from.topLeft - _rect.valueAt(t).topLeft);
+
   /// Starts a body of [shape] and [tint], resolved, leaving at [t] from
   /// [from] as [plan] says, on [animation], looking as [appearance] has it,
   /// standing at [from] for [delay] seconds first. A body that shrinks into
   /// a neighbour picks up the [momentum] of the island that turned to leave,
-  /// if any.
+  /// if any. The body rests at [resting], the size of [from] when null.
   void leave(
     double t, {
     required Rect from,
@@ -1278,12 +1308,14 @@ final class GlassIslandLeaveMotion({super.clock}) extends Motion {
     required GlassIslandAppearance appearance,
     Color? tint,
     GlassIslandMomentum? momentum,
+    Size? resting,
     double delay = 0,
   }) {
     _shape = shape;
     _tint = tint;
     _faded = false;
-    _resting = from.size;
+    _resting = resting ?? from.size;
+    _from = from;
     _rect.snap(t, from);
     _presence.snap(t, 1);
     switch (plan) {
@@ -1781,6 +1813,74 @@ final class const GlassPartnerMotionStyle({
       'kickBackDelay: $kickBackDelay)';
 }
 
+/// The part of its box that an island's body takes, as a part of the box's
+/// size on each axis: as a flight moves the box, the body moves with it.
+@internal
+final class const GlassBodyPart._(final Rect _part) {
+  /// The part of a box of size [box] that [body], in the box's coordinates,
+  /// takes.
+  factory GlassBodyPart.of(Rect body, Size box) => GlassBodyPart._(
+    Rect.fromLTRB(
+      body.left / box.width,
+      body.top / box.height,
+      body.right / box.width,
+      body.bottom / box.height,
+    ),
+  );
+
+  /// The whole box.
+  static const whole = GlassBodyPart._(Rect.fromLTWH(0, 0, 1, 1));
+
+  /// Where the body stands in [box].
+  Rect bodyIn(Rect box) => _part == whole._part
+      ? box
+      : Rect.fromLTRB(
+          box.left + _part.left * box.width,
+          box.top + _part.top * box.height,
+          box.left + _part.right * box.width,
+          box.top + _part.bottom * box.height,
+        );
+
+  /// The box whose body stands at [body].
+  Rect boxOf(Rect body) {
+    if (_part == whole._part || _part.isEmpty) return body;
+    final width = body.width / _part.width;
+    final height = body.height / _part.height;
+    return Rect.fromLTWH(
+      body.left - _part.left * width,
+      body.top - _part.top * height,
+      width,
+      height,
+    );
+  }
+
+  Offset _off(Size size) => Offset(
+    (_part.center.dx - 0.5) * size.width,
+    (_part.center.dy - 0.5) * size.height,
+  );
+
+  /// How the body moves in a box that moves at [box].
+  RectVelocity bodyVelocity(RectVelocity box) => _part == whole._part
+      ? box
+      : RectVelocity(
+          center: box.center + _off(box.size),
+          size: Size(
+            box.size.width * _part.width,
+            box.size.height * _part.height,
+          ),
+        );
+
+  /// How the box moves whose body moves at [body].
+  RectVelocity boxVelocity(RectVelocity body) {
+    if (_part == whole._part || _part.isEmpty) return body;
+    final size = Size(
+      body.size.width / _part.width,
+      body.size.height / _part.height,
+    );
+    return RectVelocity(center: body.center - _off(size), size: size);
+  }
+}
+
 /// The swells and pushes a partner island runs ([GlassPartnerMotionStyle]),
 /// each change's on top of the ones still under way.
 @internal
@@ -1791,20 +1891,24 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
   final _pulses = <_PartnerPulse>[];
   final _kicks = <_PartnerKick>[];
   Size _box = Size.zero;
+  GlassBodyPart _body = GlassBodyPart.whole;
 
-  /// Swells a body laid out at [box] about [anchor]
-  /// ([GlassIslandLaw.pulseAnchor]) and, unless [kick] is zero, pushes it
-  /// by [kick] and back, as [style] has it, from [delay] seconds after
-  /// [t].
+  /// Swells a body that takes [body] of a box laid out at [box] about
+  /// [anchor] ([GlassIslandLaw.pulseAnchor]) and, unless [kick] is zero,
+  /// pushes it by [kick] and back, as [style] has it, from [delay] seconds
+  /// after [t].
   void react(
     double t, {
     required Size box,
     required Offset anchor,
+    GlassBodyPart body = GlassBodyPart.whole,
     Offset kick = Offset.zero,
     GlassPartnerMotionStyle style = GlassPartnerMotionStyle.standard,
     double delay = 0,
   }) {
     _box = box;
+    _body = body;
+    final size = body.bodyIn(Offset.zero & box).size;
     final start = t + delay;
     // A progress rests within a tenth of a point of the swell it drives on
     // an axis of [extent], not within an opacity's step: a bouncy return
@@ -1822,9 +1926,9 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
       ),
     );
     final pulse = _PartnerPulse(
-      up: progress(0, math.min(restOn(box.width), restOn(box.height))),
-      width: progress(1, restOn(box.width)),
-      height: progress(1, restOn(box.height)),
+      up: progress(0, math.min(restOn(size.width), restOn(size.height))),
+      width: progress(1, restOn(size.width)),
+      height: progress(1, restOn(size.height)),
       anchor: anchor,
       style: style,
       settlesFrom:
@@ -1871,7 +1975,8 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
       return base;
     }
     final t = now;
-    final rect = base.rect ?? Offset.zero & _box;
+    final box = base.rect ?? Offset.zero & _box;
+    final rect = _body.bodyIn(box);
     var center = rect.center;
     var scaleX = 1.0;
     var scaleY = 1.0;
@@ -1903,7 +2008,7 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
     }
     if (center == rect.center && scaleX == 1 && scaleY == 1) return base;
     return base.copyWith(
-      rect: rect.shift(center - rect.center),
+      rect: box.shift(center - rect.center),
       scaleX: base.scaleX * scaleX,
       scaleY: base.scaleY * scaleY,
     );

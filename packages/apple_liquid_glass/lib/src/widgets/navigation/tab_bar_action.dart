@@ -53,8 +53,28 @@ final class const GlassTabBarAction({
   this;
 }
 
-/// A tab bar and its circle, an action's or a prominent tab's, on one
-/// glass group, or the bar alone. A circle that comes or goes after the
+/// The islands of a tab bar.
+enum _BarIsland() {
+  tabs,
+  circle,
+}
+
+/// A part of a tab bar that is no island of its own: it fades while the bar's
+/// islands turn into those of a page that hides the bar.
+class const _BesideIslands({required final Widget child})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => switch (TabBarPlace.maybeOf(context)) {
+    null => child,
+    final turns => MotionTransition(
+      opacity: turns.besideOpacity,
+      child: child,
+    ),
+  };
+}
+
+/// A tab bar and its circle, an action's or a prominent tab's, in one
+/// glass container, or the bar alone. A circle that comes or goes after the
 /// first build slides and fades as [TabCircleMotion] says while the bar
 /// takes or gives back its room, its tabs moving inside an animation as a
 /// change of tabs does; the bar keeps its state throughout. When [minimized]
@@ -79,6 +99,8 @@ class _CircleTabBarState() extends State<_CircleTabBar> {
   late final _gone = _motion.select((motion) => motion.isGone);
   // The circle shown, or the one going.
   late Widget? _circle = widget.circle;
+
+  final _islands = GlassContainerController()..ownChanges();
 
   @override
   void initState() {
@@ -111,16 +133,26 @@ class _CircleTabBarState() extends State<_CircleTabBar> {
     }
   }
 
+  Widget _hosting(GlassContainerSlot? slot, Widget child) => GlassContainer(
+    controller: _islands,
+    slot: slot,
+    spacing: TabBarLayout.circleGap,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) {
     final bar = KeyedSubtree(key: _bar, child: widget.bar);
     final circle = _circle;
+    final slot = TabBarPlace.maybeOf(context)?.own;
     if (circle == null) {
-      return Align(widthFactor: 1, heightFactor: 1, child: bar);
+      final alone = Align(widthFactor: 1, heightFactor: 1, child: bar);
+      return slot == null ? alone : _hosting(slot, alone);
     }
     final rtl = context.isRightToLeft;
-    return GlassGroup(
-      child: Stack(
+    return _hosting(
+      slot,
+      Stack(
         clipBehavior: Clip.none,
         children: [
           CustomSingleChildLayout(
@@ -258,7 +290,8 @@ class const _ActionCircle({
       semanticLabel: action.semanticLabel,
       statesController: action.statesController,
       focusNode: action.focusNode,
-      builder: (context, details) => GlassSurface.live(
+      builder: (context, details) => GlassIsland.live(
+        id: _BarIsland.circle,
         frame: details.body,
         states: details.statesListenable,
         child: details.label,
@@ -310,7 +343,8 @@ class const _ProminentCircle({
           onPressed: destination.enabled ? onPressed : null,
           semanticLabel:
               destination.semanticLabel ?? glassLabelTextOf(destination.label),
-          builder: (context, details) => GlassSurface.live(
+          builder: (context, details) => GlassIsland.live(
+            id: _BarIsland.circle,
             role: GlassRole.bar,
             frame: details.body,
             states: details.statesListenable,

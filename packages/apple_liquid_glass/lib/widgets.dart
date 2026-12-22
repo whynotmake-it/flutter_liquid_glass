@@ -268,6 +268,7 @@ export 'src/widgets/navigation/split_view.dart'
         GlassWidthRange;
 export 'src/widgets/navigation/tab_bar.dart'
     show
+        GlassContainerSlot,
         GlassTabAccessoryPlacement,
         GlassTabBar,
         GlassTabBarAccessoryBuilder,

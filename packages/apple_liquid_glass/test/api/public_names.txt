@@ -119,6 +119,7 @@ GlassContainer
 GlassContainerChange
 GlassContainerController
 GlassContainerDrawing
+GlassContainerSlot
 GlassContainerVariant
 GlassContentScroll
 GlassContextMenu

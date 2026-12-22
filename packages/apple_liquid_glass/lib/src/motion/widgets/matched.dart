@@ -242,16 +242,15 @@ class RenderMatched({
     if (value == null ? _ownsParticipant : identical(value, _participant)) {
       return;
     }
-    final joined = _membership != null;
-    if (joined) _leave();
+    _leave();
     _release();
     _participant = value ?? MatchedParticipant();
     _ownsParticipant = value == null;
-    if (attached) _bind();
     _drawnAt(null);
     _reported = null;
     markNeedsPaint();
-    if (joined) {
+    if (attached) {
+      _bind();
       _join();
       scheduleResolve();
     }
@@ -400,7 +399,28 @@ class RenderMatched({
     borderRadius: _borderRadius,
   ).transformed(getTransformTo(null));
 
-  void _join() => _membership = MatchMembership.join(owner!, _participant);
+  void _join() {
+    if (_participant._away) return;
+    _membership = MatchMembership.join(owner!, _participant);
+  }
+
+  void _awayChanged() {
+    if (_participant._away) {
+      _leave();
+      _crossFades = false;
+      _drawnAt(null);
+      if (_reported != null) {
+        _reported = null;
+        _participant.presentedChanged(null);
+      }
+    } else {
+      _join();
+      scheduleResolve();
+    }
+    markNeedsPaint();
+    markNeedsCompositingBitsUpdate();
+    markNeedsSemanticsUpdate();
+  }
 
   void _leave() {
     final membership = _membership;
@@ -460,7 +480,7 @@ class RenderMatched({
   bool get moving => _drawn != null || _crossFades;
 
   @override
-  bool get absent => _membership?.hidden ?? false;
+  bool get absent => _participant._away || (_membership?.hidden ?? false);
 
   @override
   Iterable<MotionClock> get drawnClocks => _membership?.drawnClocks ?? const [];
@@ -542,7 +562,7 @@ class RenderMatched({
     return SourceGeometry(rect: rect, borderRadius: _borderRadius);
   }
 
-  double get _opacity => _membership?.opacity ?? 1;
+  double get _opacity => _participant._away ? 0 : _membership?.opacity ?? 1;
 
   @override
   bool paintsChild(RenderBox child) => _opacity > 0;
@@ -652,6 +672,19 @@ base class MatchedParticipant() extends MatchParticipant {
   /// identity is presented here, in its box's coordinates, with how fast it
   /// moves there; null at the box's own place.
   void presentedChanged(SourceGeometry? local) {}
+
+  /// Whether it stands aside while its box stays built: it gives the
+  /// identity up as though the box had left the tree, and the box draws
+  /// nothing, takes no touch and is not read. Back again, it comes in as a
+  /// new participant.
+  bool get away => _away;
+  bool _away = false;
+  set away(bool value) {
+    if (value == _away) return;
+    _away = value;
+    final box = _box;
+    if (box != null && box.attached) box._awayChanged();
+  }
 
   /// Its place in the identity while its box takes part, null otherwise:
   /// where the identity is presented now ([MatchMembership.presented]), in

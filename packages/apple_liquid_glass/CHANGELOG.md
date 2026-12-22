@@ -32,14 +32,19 @@ Windows and Linux, with fake glass on the web.
 - **Bars and navigation:** `GlassTabScaffold` (a tab bar, a sidebar on an
   iPad, a tab's list beside its pages), `GlassPageScaffold`,
   `GlassNavigationBar`, `GlassToolbar`, `GlassPageRoute` with zoom from a
-  source, `GlassSplitView`, search in a bar or a tab.
+  source, `GlassSplitView`, search in a bar or a tab. A page that hides the
+  tab bar can turn its glass into a line of the page's own, such as a chat's
+  message field and send button (`GlassTabBar.maybeSlotOf`).
 - **Presentations:** menus and context menus, alerts, action sheets,
   sheets with detents, popovers, full-screen covers and toasts. Menus,
   sheets and pages grow out of their source and follow it as it moves.
 - **Glass of your own:** `GlassSurface`, in any shape Flutter or a path draws
   (`outline`), `GlassContainer` and `GlassIsland` (glass that merges, splits
-  and flies between places), the `Raw*` cores in `raw.dart` and the motion
-  laws in `motion_laws.dart`.
+  and flies between places), also between containers that take turns in one
+  place (`GlassContainer.slot`) and on the body of a control
+  (`GlassIsland.live`), and uncovers content that stays in its place
+  (`carriesChild: false`), the `Raw*` cores in `raw.dart` and the motion laws
+  in `motion_laws.dart`.
 - **Motion** (`motion.dart`), what every widget moves by: springs that
   keep their velocity when interrupted, `MotionValue`, `withSpring`,
   gestures as pure logic in `InputRegion`, `Matched` geometry, and the

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion/widgets.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass/src/surfaces/container_slot.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_room.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/chrome_page_scaffold.dart';
@@ -41,14 +42,18 @@ import 'package:flutter/widgets.dart';
 /// bar at its bottom edge: the scroll edge under the bar and the bar's
 /// minimizing follow the onstage content scroll. It draws nothing of its
 /// own. The bar fades away in place while a page under it with
-/// [GlassPageScaffold.hidesTabBar] shows, taking no touches. That page is
+/// [GlassPageScaffold.hidesTabBar] shows, taking no touches, or turns into
+/// the glass of that page where the page has a `GlassContainer` in the bar's
+/// place ([GlassTabBar.maybeSlotOf]), and back as the page goes. That page is
 /// laid out without the bar's room from its first frame, and the pages
 /// under it keep it, as UIKit lays out a view controller that
 /// `hidesBottomBarWhenPushed`.
 ///
 /// [GlassFloatingTabBar.custom] floats an app's own bar the same way: it
 /// stands where a tab bar would, the content clears its height, and it fades
-/// for a [GlassPageScaffold.hidesTabBar] page. The bar minimizes itself from
+/// for a [GlassPageScaffold.hidesTabBar] page, or turns as a tab bar does
+/// where its glass is a `GlassContainer` in [GlassTabBar.maybeSlotOf]'s
+/// place. The bar minimizes itself from
 /// the scroll view the content follows,
 /// `GlassContentScroll.maybeFollowedOf`, and expands on the status bar's
 /// taps, `GlassContentScroll.maybeStatusBarTapsOf`, as [GlassTabBar] does.
@@ -56,7 +61,9 @@ import 'package:flutter/widgets.dart';
 /// Fidelity. Measured on iOS 27: the bar's 21 point inset, and on the iOS 27.2
 /// simulator in landscape the wide bar's 20 above the bottom (tab bar passport,
 /// "Geometry and look" and "Landscape on the iPhone"). Measured: the wide bar's
-/// 38 at the sides (tab bar passport, "Geometry and look").
+/// 38 at the sides (tab bar passport, "Geometry and look"). This package's: a
+/// bar that turns into a page's glass, where UIKit's only fades or slides
+/// away; it turns as the islands of one container do.
 ///
 /// See also:
 ///
@@ -120,7 +127,10 @@ class const GlassFloatingTabBar._({
 }
 
 class _GlassFloatingTabBarState() extends State<GlassFloatingTabBar> {
-  late final _hiding = GlassTabBarHiding(clock: MotionClockScope.of(context));
+  late final _hiding = GlassTabBarHiding(
+    clock: MotionClockScope.of(context),
+    floats: true,
+  );
   late final _takesTouches = MotionSelection(
     () => _hiding.shown.target == 1,
     clock: MotionClockScope.of(context),
@@ -150,11 +160,11 @@ class _GlassFloatingTabBarState() extends State<GlassFloatingTabBar> {
     );
     final sides = BarRoom.sidesOf(context, inset: metrics.sideInset);
     Widget hiding(Widget bar) => MotionTransition(
-      opacity: _hiding.shown,
+      opacity: _hiding.turns.opacity,
       child: MotionVisibility(
         visible: _takesTouches,
         maintainPaint: true,
-        child: bar,
+        child: TabBarPlace(turns: _hiding.turns, child: bar),
       ),
     );
     return ChromeHost(
@@ -180,6 +190,7 @@ class _GlassFloatingTabBarState() extends State<GlassFloatingTabBar> {
             ),
             child: widget.child,
           ),
+          Positioned.fill(child: SlotStage(turns: _hiding.turns)),
           if (tabBar?.trailing is GlassTabBarSearch)
             Positioned.fill(
               left: sides.left - metrics.sideInset,
