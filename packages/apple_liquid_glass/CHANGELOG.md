@@ -34,7 +34,8 @@ Windows and Linux, with fake glass on the web.
   `GlassNavigationBar`, `GlassToolbar`, `GlassPageRoute` with zoom from a
   source, `GlassSplitView`, search in a bar or a tab. A page that hides the
   tab bar can turn its glass into a line of the page's own, such as a chat's
-  message field and send button (`GlassTabBar.maybeSlotOf`).
+  message field and send button (`GlassTabBar.maybeSlotOf`): the tabs become
+  the field and the circle beside them the button.
 - **Presentations:** menus and context menus, alerts, action sheets,
   sheets with detents, popovers, full-screen covers and toasts. Menus,
   sheets and pages grow out of their source and follow it as it moves.

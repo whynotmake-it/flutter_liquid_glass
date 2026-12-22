@@ -895,14 +895,13 @@ void galleryTests({bool onDevice = false}) {
       of: find.byType(GlassTextField),
       matching: find.byType(GlassContainer),
     );
-    await frames(tester, 2);
+    await tester.pump();
+    final field = tester.probeGlassContainer(line.first).islands.first;
+    expect(field.opacity, 1);
     expect(
-      tester
-          .probeGlassContainer(line.first)
-          .leaving
-          .where((body) => body.isShown && bar.overlaps(body.rect)),
-      isNotEmpty,
-      reason: 'the bar leaves into the line',
+      field.rect.width,
+      greaterThan(bar.width - 80),
+      reason: 'the field is the glass of the tabs, where they stood',
     );
     await frames(tester, 90);
     await tester.enterText(find.byType(GlassTextField), 'Is it too dry?');

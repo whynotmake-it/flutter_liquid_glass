@@ -7,9 +7,16 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
-/// A place on screen that glass containers take in turns: the islands of the
-/// one that takes it grow out of the islands of the one that had it, which
-/// shrink into them, as the islands of one `GlassContainer` do in a change.
+/// A place on screen that glass containers take in turns: the glass of the one
+/// that had it goes on as the glass of the one that takes it, as the islands a
+/// `GlassContainer` keeps in a change move to where they stand after it.
+///
+/// Each body goes on as the one nearest to it, whole: it moves to its new
+/// place, its outline and tint turn into the new ones, and it swells and
+/// springs back while the old content in it gives way to the new, as a
+/// toolbar's capsule does whose items change. Where the two have a different
+/// number, the ones too many shrink into those that stay or are born out of
+/// them.
 ///
 /// The place of a floating tab bar is one (`GlassTabBar.maybeSlotOf`): a page
 /// that hides the bar turns it into a line of its own, and back as it pops,
@@ -34,6 +41,12 @@ import 'package:flutter/widgets.dart';
 ///   ),
 /// )
 /// ```
+///
+/// Here the tabs become the field and the circle beside them the button. An
+/// island with the id of one in the other container goes on from that one,
+/// wherever it stands. An island without an id, one whose transition is not
+/// `GlassIslandTransition.matched`, and clear glass where the other is regular
+/// come and go by themselves.
 ///
 /// One container has the slot at a time: the latest to come of those on
 /// stage with an island in them, a container of a route that is popping left

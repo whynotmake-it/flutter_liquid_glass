@@ -381,6 +381,16 @@ final class GlassPressMotion({
 /// Package-internal members of [GlassPressMotion].
 @internal
 extension GlassPressInternal on GlassPressMotion {
+  /// Goes on at [t] from where [other] deforms and lights its surface, whose
+  /// touch ended with it, for the surface that takes its place: it returns to
+  /// rest from there.
+  void takeOver(double t, GlassPressMotion other) {
+    if (other.isAtRest) return;
+    _channels.startFrom(t, other._channels);
+    _retarget(t, FlexInteraction.rest, tracking: false);
+    if (law.glows && other.law.glows) _glow.fadeFrom(t, other._glow);
+  }
+
   /// What the finger asks of the channels now: its dynamic targets while the
   /// flex is active ([FlexInteraction.dynamicTargets]), rest otherwise.
   ///

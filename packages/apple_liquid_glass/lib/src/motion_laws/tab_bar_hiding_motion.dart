@@ -15,9 +15,13 @@ import 'package:apple_liquid_glass/motion/animation.dart';
 ///  * `GlassTabBar`, the bar that hides.
 abstract final class TabBarHidingMotion() {
   /// Moves [shown], how far the bar shows from 0 to 1, to its end for
-  /// [hidden].
-  static void hide(MotionValue<double> shown, {required bool hidden}) =>
-      withSpring(_spring, () => shown.target = hidden ? 0 : 1);
+  /// [hidden]. Nothing else in the frame moves on its spring: the islands of
+  /// a page that takes the bar's place move on their container's own.
+  static void hide(MotionValue<double> shown, {required bool hidden}) {
+    final target = hidden ? 0.0 : 1.0;
+    if (shown.target == target) return;
+    shown.retarget(shown.clock.now, target, spring: _spring);
+  }
 }
 
 const Spring _spring = Spring.response(0.3);

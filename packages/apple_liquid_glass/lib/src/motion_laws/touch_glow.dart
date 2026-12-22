@@ -295,6 +295,20 @@ extension TouchGlowMotionInternal on TouchGlowMotion {
     minimumLit: minimumLit,
   );
 
+  /// Falls at [t] from where [other] glows, as after a release.
+  void fadeFrom(double t, TouchGlowMotion other) {
+    _center = other._center;
+    for (final (own, from, to) in [
+      (_progress, other._progress, 0.0),
+      (_scale, other._scale, TouchGlowMotion.releaseGrowth),
+      (_strength, other._strength, other._strength.valueAt(t)),
+    ]) {
+      own
+        ..setPresentation(t, from.valueAt(t), velocity: from.velocityAt(t))
+        ..retarget(t, to, spring: TouchGlowTuning.fallSpring);
+    }
+  }
+
   /// The flex spec of the surface, which a surface that changes size sets
   /// again.
   FlexSpec get flex => _flex;

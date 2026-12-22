@@ -150,6 +150,22 @@ final class const GlassIslandAppearance({
   double materializeBlur(double presence) =>
       blur * (1 - presence.clamp(0.0, 1.0));
 
+  /// This appearance for content of the size [box] that comes and goes in
+  /// glass that stays: it fades, under Reduce Motion too, and scales from
+  /// [partnerScale] where it is as wide as it is tall, as a bar's item does.
+  ///
+  /// NEAR: a bar scales each of its items about its own center (bars passport,
+  /// item transitions), and longer content, which is one piece here, shrinks
+  /// by as many points as an item of its height, not into its center.
+  GlassIslandAppearance ofContent(Size box) => GlassIslandAppearance(
+    partnerScale: box.longestSide <= 0
+        ? partnerScale
+        : 1 - (1 - partnerScale) * box.shortestSide / box.longestSide,
+    growth: growth,
+    reach: reach,
+    blur: blur,
+  );
+
   // The content of a body laid out at [box] that grows out of a neighbour,
   // or shrinks into one, at [presence]: from [partnerScale] of its size
   // about the body's center, which carries it from the neighbour, blurred
@@ -375,6 +391,15 @@ final class const GlassIslandMomentum({
 }) {
   /// Creates a momentum.
   this;
+
+  /// This momentum of a body in a container that shows with [opacity].
+  GlassIslandMomentum under(double opacity) => opacity >= 1
+      ? this
+      : GlassIslandMomentum(
+          presence: presence * opacity,
+          presenceVelocity: presenceVelocity * opacity,
+          velocity: velocity,
+        );
 
   @override
   bool operator ==(Object other) =>
@@ -633,6 +658,49 @@ abstract final class GlassIslandLaw() {
     return gap <= spacing + 1e-6 ? gap : null;
   }
 
+  /// Which bodies of a container go on as which of the container that takes
+  /// its slot: for each of [from] that does, the index of the one of [to] it
+  /// turns into, where they stand and come to rest.
+  ///
+  /// The two with the nearest centers go together first, one to one, so the
+  /// glass that stays keeps its place and the rest comes out of it or goes
+  /// into it (bars passport, the birth and death law: a toolbar's group goes
+  /// on as the one whose center lies nearest). Two bodies never trade sides:
+  /// one that would have to pass another to reach its place stays unpaired.
+  /// Only two [alike] go together. [given] holds pairs settled before, which
+  /// count as the first.
+  static Map<int, int> successors(
+    List<Rect> from,
+    List<Rect> to, {
+    Map<int, int> given = const {},
+    bool Function(int from, int to)? alike,
+  }) {
+    final pairs = {...given};
+    final taken = pairs.values.toSet();
+    final ways = [
+      for (var i = 0; i < from.length; i++)
+        for (var j = 0; j < to.length; j++)
+          if (alike?.call(i, j) ?? true)
+            (i, j, (to[j].center - from[i].center).distanceSquared),
+    ];
+    ways.sort((a, b) {
+      final nearer = a.$3.compareTo(b.$3);
+      if (nearer != 0) return nearer;
+      return a.$1 != b.$1 ? a.$1.compareTo(b.$1) : a.$2.compareTo(b.$2);
+    });
+    bool trades(int i, int j) => pairs.entries.any((pair) {
+      final before = from[i].center - from[pair.key].center;
+      final after = to[j].center - to[pair.value].center;
+      return before.dx * after.dx + before.dy * after.dy < 0;
+    });
+    for (final (i, j, _) in ways) {
+      if (pairs.containsKey(i) || taken.contains(j) || trades(i, j)) continue;
+      pairs[i] = j;
+      taken.add(j);
+    }
+    return pairs;
+  }
+
   /// The offset of an island at [rect] from its [partner] that its hold grows
   /// with under a [GlassContainerVariant]: from the partner's center to its own
   /// while the two lie apart, none once they overlap (islands passport, timing;
@@ -763,6 +831,13 @@ final class GlassIslandMotion({
   late final GlassPartnerMotion _partner = own(GlassPartnerMotion());
 
   late final _BodyTint _tint = own(_BodyTint());
+  late final _BodyShape _outline = own(_BodyShape());
+
+  /// The outline the body draws while it turns from another island's into its
+  /// own ([goOn]), or null once it is its own ([shape]).
+  LiquidShape? get turningShape => _outline.turningAt(now);
+
+  LiquidShape get _drawnShape => turningShape ?? _shape;
 
   /// The body as it draws now, pressed, or as it leaves once it turned to
   /// leave ([leave]).
@@ -793,7 +868,8 @@ final class GlassIslandMotion({
   /// from a blur of [blur] points (islands passport, timing: what a match
   /// holds is its appearance, opacity, blur 10 to 0 and content scale 0.2
   /// to 1). Content still leaving turns back from where it stands, its
-  /// speed kept, with no delay.
+  /// speed kept, with no delay, as does content that left in the glass of
+  /// another container of the slot, which stands at [start].
   void showContent(
     double t, {
     required Rect from,
@@ -801,6 +877,7 @@ final class GlassIslandMotion({
     bool fades = true,
     double blur = 0,
     double delay = 0,
+    GlassIslandMomentum? start,
   }) {
     _content.show(
       t,
@@ -809,6 +886,7 @@ final class GlassIslandMotion({
       fades: fades,
       blur: blur,
       delay: delay,
+      start: start,
     );
   }
 
@@ -842,9 +920,13 @@ final class GlassIslandMotion({
   /// or shrinking into one ([fadeIn], [leave]) has it, scaled about the
   /// body's center from the appearance's partner scale of its size and
   /// blurred by the appearance's blur, both by the body's presence, and in
-  /// place otherwise. Its opacity is the body's own.
+  /// place otherwise. Its opacity is the body's own, but in glass that goes
+  /// on from another island's ([goOn]), where the content alone comes in.
   GlassFrame get bodyContent {
     if (_left) return _leaving.contentIn(size);
+    if (!_content.isIdle) {
+      return _content.frameIn(Offset.zero & size, shape: _shape);
+    }
     final appearance = _matching;
     if (appearance == null) return GlassFrame(shape: _shape);
     return GlassIslandAppearance._matchedContent(
@@ -866,7 +948,7 @@ final class GlassIslandMotion({
     if (p >= 1) {
       _apart = false;
       return GlassFrame(
-        shape: _shape,
+        shape: _drawnShape,
         rect: _placed,
         tint: mixing ? tint : null,
       );
@@ -874,7 +956,7 @@ final class GlassIslandMotion({
     final extent = _placed?.size ?? size;
     final appearance = _materializing;
     return GlassFrame(
-      shape: _shape,
+      shape: _drawnShape,
       rect: _placed,
       opacity: p,
       tint: appearingTint(tint, p, materializing: appearance != null),
@@ -1191,6 +1273,92 @@ final class GlassIslandMotion({
   }
 }
 
+/// Package-internal members of [GlassIslandMotion]: its glass going on as
+/// another island's.
+@internal
+extension GlassIslandMotionInternal on GlassIslandMotion {
+  /// The glass as another island's goes on from it at [t], its rect moving at
+  /// [velocity]; or null where there is none to go on from: before a body
+  /// growing out of a neighbour shows, while one materializes, and once it
+  /// left.
+  GlassHandOver? handOverAt(
+    double t, {
+    RectVelocity velocity = RectVelocity.zero,
+  }) {
+    final presence = _presence.valueAt(t);
+    if (_left || holdsAt(t) || _materializing != null && presence < 1) {
+      return null;
+    }
+    return GlassHandOver(
+      momentum: GlassIslandMomentum(
+        presence: presence,
+        presenceVelocity: _presence.velocityAt(t),
+        velocity: velocity,
+      ),
+      shape: _drawnShape,
+      size: _placed?.size ?? size,
+      tint: _tint.drawnAt(t),
+      partner: _partner,
+      press: press,
+    );
+  }
+
+  /// How present the content is in the glass at [t].
+  GlassIslandMomentum contentMomentumAt(double t) => _content.momentumAt(t);
+
+  /// Goes on at [t] from [glass], another island's, which its identity's
+  /// flight brings from where that stood, taking [part] of its box: the body
+  /// keeps that glass's presence, swell and press, and turns on [animation]
+  /// after [delay] seconds from its outline and tint into its own, while its
+  /// content comes in alone as [appearance] has it, or back from where
+  /// [content] has it (bars passport, item transitions: the capsule that
+  /// stays only takes its new frame, its items scale from 0.2, sharpen from a
+  /// blur of 10 and fade in).
+  void goOn(
+    double t,
+    MotionAnimation animation, {
+    required GlassHandOver glass,
+    GlassBodyPart part = GlassBodyPart.whole,
+    GlassIslandMomentum? content,
+    GlassIslandAppearance appearance = GlassIslandAppearance.standard,
+    double delay = 0,
+  }) {
+    _materializing = null;
+    _matching = null;
+    _apart = false;
+    _holdUntil = t;
+    _presence.setPresentation(
+      t,
+      glass.momentum.presence,
+      velocity: glass.momentum.presenceVelocity,
+    );
+    _presence.animate(t, 1, animation: animation, delay: delay);
+    _partner.takeOver(glass.partner, box: size, body: part);
+    press.takeOver(t, glass.press);
+    _outline.turn(
+      t,
+      from: (glass.shape, glass.size),
+      to: (_shape, size),
+      animation: animation,
+      delay: delay,
+    );
+    final own = _tint.current;
+    _tint
+      ..to(t, glass.tint)
+      ..to(t, own, animation: animation, delay: delay);
+    if (content != null && content.presence >= 1) return;
+    final box = Offset.zero & size;
+    _content.show(
+      t,
+      from: appearance.ofContent(size).grownFrom(box, box),
+      animation: animation,
+      blur: appearance.blur,
+      delay: delay,
+      start: content ?? const GlassIslandMomentum(presence: 0),
+    );
+  }
+}
+
 /// The glass of an island that left with no island taking its identity:
 /// its container shrinks it into a neighbour, or materializes it out, then
 /// keeps it unseen.
@@ -1416,7 +1584,7 @@ final class GlassMemberContentMotion({super.clock}) extends Motion {
   /// Grows the content at [t] from [from] into its box on [animation] after
   /// [delay] seconds, fading in when [fades], sharpening from [blur]
   /// points. Content still on its way turns back from where it stands, its
-  /// speed kept, with no delay.
+  /// speed kept, with no delay, unless [start] says where it comes from.
   void show(
     double t, {
     required Rect from,
@@ -1424,8 +1592,9 @@ final class GlassMemberContentMotion({super.clock}) extends Motion {
     bool fades = true,
     double blur = 0,
     double delay = 0,
+    GlassIslandMomentum? start,
   }) {
-    if (_leaving || !_presence.settledAt(t)) {
+    if (start == null && (_leaving || !_presence.settledAt(t))) {
       _leaving = false;
       _presence.animate(t, 1, animation: animation);
       changed();
@@ -1434,10 +1603,22 @@ final class GlassMemberContentMotion({super.clock}) extends Motion {
     _from = from;
     _fades = fades;
     _blur = blur;
-    _presence.snap(t, 0);
+    _leaving = false;
+    _presence.snap(t, start?.presence ?? 0);
+    if (start != null && start.presenceVelocity != 0) {
+      _presence.setVelocity(t, start.presenceVelocity);
+    }
     _presence.animate(t, 1, animation: animation, delay: delay);
     changed();
   }
+
+  /// How present the content is at [t].
+  GlassIslandMomentum momentumAt(double t) => isIdle
+      ? const GlassIslandMomentum(presence: 1)
+      : GlassIslandMomentum(
+          presence: _presence.valueAt(t),
+          presenceVelocity: _presence.velocityAt(t),
+        );
 
   /// Shrinks the content at [t] from where it stands into [to] on [animation]
   /// after [delay] seconds, fading out when [fades], blurring to [blur]
@@ -1881,6 +2062,31 @@ final class const GlassBodyPart._(final Rect _part) {
   }
 }
 
+/// The glass of a body that another goes on from: how present it is and how
+/// fast it moves, the [shape] it draws at its [size], its [tint], and the
+/// motions that still swell and press it, which the other takes over.
+@internal
+final class const GlassHandOver({
+  required final GlassIslandMomentum momentum,
+  required final LiquidShape shape,
+  required final Size size,
+  required final Color? tint,
+  required final GlassPartnerMotion partner,
+  required final GlassPressMotion press,
+}) {
+  /// This glass as it shows under an [opacity] of its own.
+  GlassHandOver under(double opacity) => opacity >= 1
+      ? this
+      : GlassHandOver(
+          momentum: momentum.under(opacity),
+          shape: shape,
+          size: size,
+          tint: tint,
+          partner: partner,
+          press: press,
+        );
+}
+
 /// The swells and pushes a partner island runs ([GlassPartnerMotionStyle]),
 /// each change's on top of the ones still under way.
 @internal
@@ -1955,6 +2161,7 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
         MotionValue<Offset>(Offset.zero),
       ),
       settlesFrom: start + style.kickBackDelay,
+      back: style.kickBack,
     );
     push.offset.retarget(
       start,
@@ -1962,11 +2169,46 @@ final class GlassPartnerMotion({super.clock}) extends Motion {
       spring: style.kickOut,
       delay: style.kickOutDelay,
     );
-    at(
-      start + style.kickBackDelay,
-      (t) => push.offset.retarget(t, Offset.zero, spring: style.kickBack),
-    );
     _kicks.add(push);
+    _returnOf(push);
+  }
+
+  void _returnOf(_PartnerKick kick) {
+    kick.cancelReturn = at(kick.settlesFrom, (t) {
+      kick.cancelReturn = null;
+      kick.offset.retarget(t, Offset.zero, spring: kick.back);
+    });
+  }
+
+  /// Takes the swells and pushes [other] still runs, which rests from then
+  /// on, for a body that goes on as this one, over [body] of a box laid out
+  /// at [box].
+  void takeOver(
+    GlassPartnerMotion other, {
+    required Size box,
+    GlassBodyPart body = GlassBodyPart.whole,
+  }) {
+    if (other._pulses.isEmpty && other._kicks.isEmpty) return;
+    _box = box;
+    _body = body;
+    for (final pulse in other._pulses) {
+      for (final part in [pulse.up, pulse.width, pulse.height]) {
+        other.disown(part);
+        own(part);
+      }
+      _pulses.add(pulse);
+    }
+    other._pulses.clear();
+    for (final kick in other._kicks) {
+      other.disown(kick.offset);
+      own(kick.offset);
+      _kicks.add(kick);
+      if (kick.cancelReturn case final cancel?) {
+        cancel();
+        _returnOf(kick);
+      }
+    }
+    other._kicks.clear();
   }
 
   /// [base] swollen and pushed as the partner stands now.
@@ -2047,8 +2289,13 @@ final class _PartnerPulse({
 
 final class _PartnerKick(
   final MotionValue<Offset> offset, {
+  // When it turns back, on the spring [back].
   required final double settlesFrom,
-}) {}
+  required final Spring back,
+}) {
+  // Drops the turn back until it comes.
+  VoidCallback? cancelReturn;
+}
 
 /// The one body of a union of islands: its bounds, which move on a change's
 /// animation as islands join or leave it, how present it is as the union
@@ -2075,6 +2322,7 @@ final class GlassUnionMotion({super.clock}) extends Motion {
   bool _leaving = false;
 
   late final _BodyTint _tint = own(_BodyTint());
+  late final _BodyShape _outline = own(_BodyShape());
 
   /// The press of a touch on an interactive member, which lifts the whole
   /// body ([frameAt]) once a member feeds it touches, its size the body's.
@@ -2082,6 +2330,61 @@ final class GlassUnionMotion({super.clock}) extends Motion {
 
   /// Where the bounds stand at [t], or null before they are placed.
   Rect? boundsAt(double t) => _placed ? _bounds.valueAt(t) : null;
+
+  /// The body in [shape] as other glass goes on from it at [t].
+  GlassHandOver handOverAt(double t, LiquidShape shape) => GlassHandOver(
+    momentum: GlassIslandMomentum(
+      presence: _presence.valueAt(t),
+      presenceVelocity: _presence.velocityAt(t),
+      velocity: _bounds.velocityAt(t),
+    ),
+    shape: _outline.turningAt(t) ?? shape,
+    size: _bounds.valueAt(t).size,
+    tint: _tint.drawnAt(t),
+    partner: _partner,
+    press: press,
+  );
+
+  /// Goes on at [t] from [glass], which stood at [bounds] and moved at
+  /// [velocity]: the bounds are placed there, and the body keeps its swell
+  /// and its press.
+  void goOnFrom(
+    double t,
+    GlassHandOver glass, {
+    required Rect bounds,
+    required RectVelocity velocity,
+  }) {
+    _placed = true;
+    _bounds
+      ..snap(t, bounds)
+      ..setVelocity(t, velocity);
+    _partner.takeOver(glass.partner, box: bounds.size);
+    press.takeOver(t, glass.press);
+    _tint.to(t, glass.tint);
+    changed();
+  }
+
+  /// Turns the outline and the tint of [glass], which the body goes on from
+  /// ([goOnFrom]), into [shape] at [size], where the body comes to rest, and
+  /// [tint], on [animation] from [t], [delay] seconds later.
+  void turnInto(
+    double t,
+    GlassHandOver glass, {
+    required LiquidShape shape,
+    required Size size,
+    required Color? tint,
+    required MotionAnimation animation,
+    double delay = 0,
+  }) {
+    _outline.turn(
+      t,
+      from: (glass.shape, glass.size),
+      to: (shape, size),
+      animation: animation,
+      delay: delay,
+    );
+    _tint.to(t, tint, animation: animation, delay: delay);
+  }
 
   /// Moves the bounds by [offset] at once, where they head included,
   /// keeping their speed, as the space they are kept in moves under them.
@@ -2271,14 +2574,15 @@ final class GlassUnionMotion({super.clock}) extends Motion {
     delay: delay,
   );
 
-  /// The body as it draws at [t] in the shape of the union's first island
-  /// ([GlassIslandLaw.unionRect]) and its tint ([tintTo]), coming in or
+  /// The body as it draws at [t] in [own], the shape of the union's first
+  /// island ([GlassIslandLaw.unionRect]), and its tint ([tintTo]), coming in or
   /// leaving, swollen and pushed, and lifted by a press, or unseen before its
   /// bounds are placed.
-  GlassFrame frameAt(double t, LiquidShape shape) {
+  GlassFrame frameAt(double t, LiquidShape own) {
     advance(t);
     final bounds = boundsAt(t);
     if (bounds == null) return const GlassFrame(rect: Rect.zero, opacity: 0);
+    final shape = _outline.turningAt(t) ?? own;
     final rect = GlassIslandLaw.unionRect(shape, bounds);
     final p = _presence.valueAt(t);
     if (p >= 1 && !_leaving) _apart = false;
@@ -2322,6 +2626,8 @@ final class _BodyTint() extends Motion {
     MotionValue<double>(1, converter: MotionConverter.opacity),
   );
 
+  Color? get current => _tint;
+
   bool mixesAt(double t) => !_mix.settledAt(t);
 
   Color? drawnAt(double t) => mixesAt(t)
@@ -2348,6 +2654,76 @@ final class _BodyTint() extends Motion {
     _to = tint ?? from!.withValues(alpha: 0);
     _mix.snap(t, 0);
     _mix.animate(t, 1, animation: animation, delay: delay);
+  }
+}
+
+/// The outline of a body that turns from another's into its own: a body round
+/// at both ends stays round on its way, two shapes of one kind mix by the
+/// corners they draw at their sizes, and others turn at once.
+final class _BodyShape() extends Motion {
+  this;
+
+  LiquidShape? _from;
+  LiquidShape? _to;
+  late final MotionValue<double> _mix = own(
+    MotionValue<double>(1, converter: MotionConverter.opacity),
+  );
+
+  LiquidShape? turningAt(double t) => _from == null || _mix.settledAt(t)
+      ? null
+      : ShapeBorder.lerp(_from, _to, _mix.valueAt(t).clamp(0.0, 1.0))
+            as LiquidShape?;
+
+  void turn(
+    double t, {
+    required (LiquidShape, Size) from,
+    required (LiquidShape, Size) to,
+    required MotionAnimation animation,
+    double delay = 0,
+  }) {
+    final (start, end) = switch ((_cornersOf(from), _cornersOf(to))) {
+      (null, null) => (_round(to.$1), _round(to.$1)),
+      (null, final own?) => (_fitted(from, own), own),
+      (final was?, null) => (was, _fitted(to, was)),
+      (final was?, final own?) => (was, own),
+    };
+    final mixes = start.runtimeType == end.runtimeType;
+    _from = mixes ? start : null;
+    _to = mixes ? end : null;
+    _mix.snap(t, 0);
+    _mix.animate(t, 1, animation: animation, delay: delay);
+  }
+
+  static LiquidShape _round(LiquidShape shape) =>
+      shape is LiquidRoundedRectangle
+      ? const LiquidRoundedRectangle(radius: 10000)
+      : LiquidRoundedSuperellipse.capsule;
+
+  // The outline of a round [body], in the kind of [other], by the corners it
+  // draws.
+  static LiquidShape _fitted((LiquidShape, Size) body, LiquidShape other) {
+    final radius = body.$2.shortestSide / 2;
+    return other is LiquidRoundedRectangle
+        ? LiquidRoundedRectangle(radius: radius)
+        : LiquidRoundedSuperellipse(radius: radius);
+  }
+
+  // The outline by the corners it draws, or null for one as round as its size
+  // allows.
+  static LiquidShape? _cornersOf((LiquidShape, Size) body) {
+    final (shape, size) = body;
+    final most = size.shortestSide / 2;
+    return switch (shape) {
+      LiquidRoundedSuperellipse(:final topRadius, :final bottomRadius)
+          when math.min(topRadius, bottomRadius) < most =>
+        LiquidRoundedSuperellipse.vertical(
+          top: math.min(topRadius, most),
+          bottom: math.min(bottomRadius, most),
+        ),
+      LiquidRoundedRectangle(:final radius) when radius < most =>
+        LiquidRoundedRectangle(radius: radius),
+      _ => null,
+    };
   }
 }
 

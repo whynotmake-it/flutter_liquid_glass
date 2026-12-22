@@ -1,6 +1,8 @@
 // A floating tab bar turns into the islands of a page that hides it, and back,
 // as the islands of one container turn into others.
 
+import 'dart:math' as math;
+
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass/src/motion/widgets/matched.dart'
     show RenderMatched;
@@ -200,6 +202,32 @@ void main() {
     }
   }
 
+  /// Pumps [frames], in each of which the glass of the bar and of a line is
+  /// two whole bodies: none fades, comes or goes, or is smaller than an island
+  /// that springs from one end to the other. Gives how high they swelled.
+  Future<double> goesOn(WidgetTester tester, {int frames = 90}) async {
+    var last = bodies(tester);
+    var peak = 0.0;
+    for (var i = 0; i < frames; i++) {
+      await tester.pump(glassPumpStep);
+      final now = bodies(tester);
+      final reason = 'frame $i:\n${describe(now)}';
+      expect(now, hasLength(2), reason: reason);
+      for (final (j, body) in now.indexed) {
+        expect(body.opacity, 1, reason: reason);
+        expect(body.rect.height, inInclusiveRange(46, 82), reason: reason);
+        peak = math.max(peak, body.rect.height);
+        expect(
+          (body.rect.center - last[j].rect.center).distance,
+          lessThan(8),
+          reason: reason,
+        );
+      }
+      last = now;
+    }
+    return peak;
+  }
+
   void expectSame(List<_Body> now, List<_Body> then, {String? reason}) {
     expect(now, hasLength(then.length), reason: '$reason\n${describe(now)}');
     for (final (i, body) in now.indexed) {
@@ -248,22 +276,11 @@ void main() {
     expect(rest.map((body) => body.byBar), [true, true]);
 
     push();
-    await tester.pumpMotionFrames(2);
+    await tester.pump();
     final going = bodies(tester);
-    expect(going.map((body) => body.byBar), everyElement(isFalse));
-    expect(going, hasLength(4));
-    Rect rectOf(Object id) => going.singleWhere((body) => body.id == id).rect;
-    expect(
-      rest.first.rect.contains(rectOf(#field).center),
-      isTrue,
-      reason: 'the field grows out of the tabs',
-    );
-    expect(
-      rest.last.rect.contains(rectOf(#send).center),
-      isTrue,
-      reason: 'the button grows out of the circle',
-    );
-    await flows(tester);
+    expect(going.map((body) => body.id), [#field, #send]);
+    expectSame(going, rest, reason: 'the line is the glass of the bar');
+    expect(await goesOn(tester), greaterThan(65), reason: 'it swells');
     await tester.settleMotion();
     final line = tester.getRect(find.byKey(_line));
     final shown = bodies(tester);
@@ -273,7 +290,11 @@ void main() {
     expect(tabsShow(tester), 0);
 
     pop();
-    await flows(tester);
+    await tester.pump();
+    final coming = bodies(tester);
+    expect(coming.map((body) => body.byBar), [true, true]);
+    expectSame(coming, shown, reason: 'the bar is the glass of the line');
+    expect(await goesOn(tester), greaterThan(65), reason: 'it swells');
     await tester.settleMotion();
     expect(bodies(tester), rest);
     expect(tabsShow(tester), 1);
@@ -342,7 +363,7 @@ void main() {
     final gone = await tester.startGlassPageBackSwipe(0.8);
     expect(bodies(tester), line);
     await gone.up();
-    await flows(tester);
+    await goesOn(tester);
     await tester.settleMotion();
     expect(bodies(tester), rest);
   });
@@ -352,13 +373,13 @@ void main() {
     await pumpBar(tester, _bar(trailing: _action));
     final rest = bodies(tester);
     push();
-    await flows(tester, frames: 9);
+    await goesOn(tester, frames: 9);
     pop();
-    await flows(tester, frames: 7);
+    await goesOn(tester, frames: 7);
     push();
-    await flows(tester, frames: 5);
+    await goesOn(tester, frames: 5);
     pop();
-    await flows(tester);
+    await goesOn(tester);
     await tester.settleMotion();
     expect(bodies(tester), rest);
 
@@ -390,15 +411,8 @@ void main() {
     pop();
     await tester.pump();
     expect(find.byKey(_line), findsNothing);
-    expectSame(
-      [
-        for (final body in bodies(tester))
-          if (body.id == null) body,
-      ],
-      line,
-      reason: 'the line as it leaves',
-    );
-    await flows(tester);
+    expectSame(bodies(tester), line, reason: 'the bar where the line stood');
+    await goesOn(tester);
     await tester.settleMotion();
     expect(bodies(tester), rest);
   });
@@ -639,19 +653,15 @@ void main() {
     final rest = bodies(tester);
     expect(rest, hasLength(2));
     push();
-    await tester.pumpMotionFrames(2);
-    expect(
-      rest.last.rect.contains(
-        bodies(tester).singleWhere((body) => body.id == #send).rect.center,
-      ),
-      isTrue,
-    );
-    await flows(tester);
+    await tester.pump();
+    expect(bodies(tester).map((body) => body.id), [#field, #send]);
+    expectSame(bodies(tester), rest);
+    await goesOn(tester);
     await tester.settleMotion();
     expect(byBar(tester), isEmpty);
     expect(fadeOver(find.text('playing').evaluate().single), 0);
     pop();
-    await flows(tester);
+    await goesOn(tester);
     await tester.settleMotion();
     expect(bodies(tester), rest);
 
@@ -680,16 +690,12 @@ void main() {
     final rest = bodies(tester);
     expect(rest.last.rect.right, lessThan(rest.first.rect.left));
     push();
-    await tester.pumpMotionFrames(2);
-    expect(
-      rest.last.rect.contains(
-        bodies(tester).singleWhere((body) => body.id == #send).rect.center,
-      ),
-      isTrue,
-    );
-    await flows(tester);
+    await tester.pump();
+    expect(bodies(tester).map((body) => body.id), [#field, #send]);
+    expectSame(bodies(tester), rest);
+    await goesOn(tester);
     pop();
-    await flows(tester);
+    await goesOn(tester);
     await tester.settleMotion();
     expect(bodies(tester), rest);
   });
@@ -708,9 +714,10 @@ void main() {
       );
       final rest = bodies(tester);
       push();
-      for (var i = 0; i < 60; i++) {
-        await tester.pump(glassPumpStep);
-        expect(bodies(tester), isNotEmpty);
+      if (crossFades) {
+        await flows(tester, frames: 60);
+      } else {
+        await goesOn(tester, frames: 60);
       }
       await tester.settleMotion();
       expect(bodies(tester).map((body) => body.id), [#field, #send]);
@@ -799,13 +806,23 @@ void main() {
     push();
     await tester.pumpMotionFrames(2);
     expect(shownBy(mine), isEmpty);
-    expect(shownBy(_line), hasLength(3));
+    expect(shownBy(_line).first.opacity, 1);
+    expect(
+      shownBy(_line).first.rect.center.dx,
+      moreOrLessEquals(rest.rect.center.dx, epsilon: 4),
+      reason: "the field is the bar's glass",
+    );
     await tester.settleMotion();
     expect(shownBy(_line), hasLength(2));
     pop();
     await tester.pumpMotionFrames(2);
     expect(shownBy(_line), isEmpty);
-    expect(shownBy(mine), hasLength(3));
+    expect(
+      shownBy(mine),
+      hasLength(2),
+      reason: 'the button goes into the bar, the field is the bar',
+    );
+    expect(shownBy(mine).first.opacity, 1);
     await tester.settleMotion();
     expect(shownBy(mine).single, rest);
   });

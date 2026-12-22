@@ -352,6 +352,18 @@ final class FlexChannels(
     driftY: _driftY.valueAt(t),
   );
 
+  /// Puts every channel where [other] has it at time [t], at its speed.
+  void startFrom(double t, FlexChannels other) {
+    for (final (own, from) in [
+      (_scaleX, other._scaleX),
+      (_scaleY, other._scaleY),
+      (_driftX, other._driftX),
+      (_driftY, other._driftY),
+    ]) {
+      own.setPresentation(t, from.valueAt(t), velocity: from.velocityAt(t));
+    }
+  }
+
   /// Sends every channel toward [to] at time [t] on [spring], on its
   /// tracking spring when [tracking]; toward rest while the flex
   /// [holdsStill].

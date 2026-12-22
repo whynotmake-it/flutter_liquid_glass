@@ -503,9 +503,10 @@ class const GlassTabBar({
 
   /// The place of the floating tab bar over the page at [context], for a
   /// `GlassContainer` of a page that hides the bar
-  /// (`GlassPageScaffold.hidesTabBar`): the bar's glass turns into the
-  /// container's islands as the page comes and back as it goes, as the islands
-  /// of one container do. Null where no bar floats over the page.
+  /// (`GlassPageScaffold.hidesTabBar`): the bar's glass goes on as the
+  /// container's islands as the page comes and back as it goes, the tabs and
+  /// the circle beside them each as the island nearest to it. Null where no
+  /// bar floats over the page.
   ///
   /// In an app's own bar (`GlassFloatingTabBar.custom`) it is the place for
   /// the container of the bar itself, whose islands then turn the same way.

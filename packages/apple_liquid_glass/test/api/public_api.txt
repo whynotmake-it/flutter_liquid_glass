@@ -10595,6 +10595,7 @@ final class GlassIslandAppearance
   final double growth
   double materializeBlur(double presence)
   double materializeScale(double extent, double presence)
+  GlassIslandAppearance ofContent(Size box)
   final double partnerScale
   final double reach
   static const GlassIslandAppearance reduced
@@ -10641,6 +10642,12 @@ abstract final class GlassIslandLaw
     bool reused = ...,
     GlassContainerVariant variant = ...,
   })
+  static Map<int, int> successors(
+    List<Rect> from,
+    List<Rect> to, {
+    Map<int, int> given = ...,
+    bool Function(int, int)? alike,
+  })
   static Rect unionRect(LiquidShape shape, Rect bounds)
 final class GlassIslandLeaveMotion extends Motion
   GlassIslandLeaveMotion({MotionClock? clock})
@@ -10681,6 +10688,7 @@ final class GlassIslandMomentum
   })
   final double presence
   final double presenceVelocity
+  GlassIslandMomentum under(double opacity)
   final RectVelocity velocity
   overrides: ==, hashCode, toString
 final class GlassIslandMotion extends Motion
@@ -10769,6 +10777,7 @@ final class GlassIslandMotion extends Motion
     bool fades = ...,
     double blur = ...,
     double delay = ...,
+    GlassIslandMomentum? start,
   })
   Size size
   void slide(
@@ -10784,6 +10793,7 @@ final class GlassIslandMotion extends Motion
     MotionAnimation? animation,
     double delay = ...,
   })
+  LiquidShape? get turningShape
   void vanish()
 sealed class GlassIslandPlan
   const GlassIslandPlan()

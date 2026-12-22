@@ -41,6 +41,47 @@ void main() {
     expect(appearance.materializeScale(200, 1), 1);
   });
 
+  test('glass goes on as the nearest body of the container that takes its '
+      'place, one to one, and never trades sides with another', () {
+    Rect at(double x, [double width = 50]) =>
+        Rect.fromCenter(center: Offset(x, 0), width: width, height: 50);
+    expect(
+      GlassIslandLaw.successors(
+        [at(150, 260), at(320)],
+        [at(150, 270), at(321)],
+      ),
+      {0: 0, 1: 1},
+    );
+    expect(
+      GlassIslandLaw.successors([at(186, 330)], [at(150, 270), at(321)]),
+      {0: 0},
+      reason: 'the button is born out of the field',
+    );
+    expect(
+      GlassIslandLaw.successors([at(20), at(200)], [at(190), at(230)]),
+      {1: 0},
+      reason: 'the left one would have to pass the right one to be the last',
+    );
+    expect(
+      GlassIslandLaw.successors(
+        [at(20), at(200)],
+        [at(20), at(200)],
+        given: {0: 1},
+      ),
+      {0: 1},
+      reason: 'what is settled comes first, and nothing passes it',
+    );
+    expect(
+      GlassIslandLaw.successors(
+        [at(20), at(200)],
+        [at(20), at(200)],
+        alike: (from, to) => from == 0,
+      ),
+      {0: 0},
+    );
+    expect(GlassIslandLaw.successors([], [at(20)]), isEmpty);
+  });
+
   test('an island grows out of a fifth of the smaller size, inside its '
       'neighbour at the corner facing it, the far edge where they stand '
       'level (iOS 27.2 simulator, six cases); under Reduce Motion it slides '

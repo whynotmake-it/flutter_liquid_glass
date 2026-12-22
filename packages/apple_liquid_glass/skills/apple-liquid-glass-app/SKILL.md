@@ -42,11 +42,12 @@ flat.
 - To turn the tab bar into a pushed page's own line, as a chat's message field
   and send button, build the page with `GlassPageScaffold(hidesTabBar: true)`
   and draw the line as `GlassIsland`s with ids in a
-  `GlassContainer(slot: GlassTabBar.maybeSlotOf(context))`. The tabs shrink
-  into the island nearest to them and the circle beside them into the one
-  nearest to it, and the pop turns them back. Without the slot the bar fades.
-  Give the field's island `carriesChild: false`: its text then stays where it is
-  laid out while the glass uncovers it.
+  `GlassContainer(slot: GlassTabBar.maybeSlotOf(context))`. The glass of the
+  tabs becomes the island nearest to them and the circle beside them the one
+  nearest to it: it stays on screen, moves, swells and springs back as its
+  content changes, and the pop turns it back. Without the slot the bar fades.
+  Give the field's island `carriesChild: false`: its text then stays where it
+  is laid out.
 - Don't branch on the window's width. The scaffold's `layout` policy,
   `GlassTabLayoutPolicy.automatic`, puts the tabs in a bottom bar on a phone
   and in a sidebar on an iPad. Where the window is wide enough, a tab with a
