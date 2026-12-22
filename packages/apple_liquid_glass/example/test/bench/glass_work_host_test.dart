@@ -19,6 +19,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:apple_liquid_glass_example/app.dart';
+import 'package:apple_liquid_glass_example/backdrop.dart';
 import 'package:apple_liquid_glass_example/bench/app_bench.dart'
     show BenchWork, debugAppBenchSteps, debugRunAppBenchStep;
 import 'package:apple_liquid_glass_example/bench/stand/stand_home.dart';
@@ -44,6 +45,16 @@ void main() {
     debugLiquidGlassReadsCopies = true;
     addTearDown(() => debugLiquidGlassReadsCopies = false);
     await tester.pumpWidget(const GalleryApp(home: StandHome()));
+    // Glass over a photo that repaints reads it again, which a photo still on
+    // its way hides.
+    await tester.runAsync(() async {
+      for (final wallpaper in Wallpaper.values) {
+        await precacheImage(
+          wallpaper.image,
+          tester.element(find.byType(StandHome)),
+        );
+      }
+    });
     for (var i = 0; i < 60; i++) {
       await tester.pump(_frame);
     }

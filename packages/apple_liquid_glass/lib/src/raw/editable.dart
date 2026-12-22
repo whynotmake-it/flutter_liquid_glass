@@ -416,16 +416,22 @@ mixin GlassEditable<T extends StatefulWidget> on State<T>, RestorationMixin<T>
   Widget _loupeOverlay(BuildContext context) {
     final builder = _loupeBuilder;
     if (builder == null) return const SizedBox.shrink();
+    final loupe = builder(
+      context,
+      GlassTextLoupeDetailsInternal.create(
+        frame: _loupeFrame,
+        lens: _loupeLens,
+        origin: _loupeOrigin,
+      ),
+    );
     return IgnorePointer(
       child: ExcludeSemantics(
-        child: builder(
-          context,
-          GlassTextLoupeDetailsInternal.create(
-            frame: _loupeFrame,
-            lens: _loupeLens,
-            origin: _loupeOrigin,
-          ),
-        ),
+        // A layer of its own keeps the app's ground under the overlay as it
+        // was painted, but one off the view's corner would move a backdrop's
+        // magnification ([_loupePlace]).
+        child: _loupeOrigin == Offset.zero
+            ? RepaintBoundary(child: loupe)
+            : loupe,
       ),
     );
   }

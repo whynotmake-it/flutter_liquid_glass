@@ -324,13 +324,18 @@ class _PresentationPortalState()
     // An overlay portal's child joins the semantics tree under its anchor,
     // so a barrier blocking what was painted before it would drop the whole
     // screen, the presentation and its anchor included; in a container of
-    // its own it blocks nothing, and what is below stays readable.
-    return PresentationInert(
-      session: _session,
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        child: content,
+    // its own it blocks nothing, and what is below stays readable. It paints
+    // in the overlay's own layer, so without one of its own each frame of its
+    // motion would paint all that lies there again, the app's ground included,
+    // and all glass would read it anew.
+    return RepaintBoundary(
+      child: PresentationInert(
+        session: _session,
+        child: Semantics(
+          container: true,
+          explicitChildNodes: true,
+          child: content,
+        ),
       ),
     );
   }

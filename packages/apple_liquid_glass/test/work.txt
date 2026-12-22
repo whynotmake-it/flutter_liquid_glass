@@ -5,8 +5,8 @@
 GlassActivityIndicator spinning 0 0 2 16 0 21
 GlassListEditing editing on change 795 666 441 102 0 1
 GlassListEditing editing on moving 0 342 297 102 0 25
-GlassMenuAnchor open change 212 87 127 40 0 1
-GlassMenuAnchor open moving 20 9 82 41 1 51
+GlassMenuAnchor open change 212 88 128 41 0 1
+GlassMenuAnchor open moving 20 9 76 42 1 51
 GlassMenuAnchor open rest 0 0 0 27 0 1
 GlassPageView page turn drag 5 6 7 24 0 8
 GlassPageView page turn settle 45 6 7 24 0 33

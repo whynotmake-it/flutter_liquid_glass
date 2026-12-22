@@ -538,6 +538,22 @@ final _steps = <_Step>[
       await j.hold(low, [low.translate(0, -160), low], open);
     },
   ),
+  // The deepest glass the gallery stacks: a menu over a photo in the sheet,
+  // which lies over another photo, while a finger slides along its rows.
+  _Step(
+    'component_menu',
+    enter: (j) async {
+      await j.openComponent('Menu');
+      await j.dragPanel(j.topInset);
+      await j.scrollToText('Options');
+      await j.tap(j.center(j.findText('Options')));
+      await j.wait(1500);
+    },
+    act: (j, open) async {
+      final first = j.center(j.findText('New plant'));
+      await j.hold(first, [j.center(j.findText('Show more')), first], open);
+    },
+  ),
   _Step(
     'spinners_still',
     enter: (j) => j.openComponent('Activity indicator'),
