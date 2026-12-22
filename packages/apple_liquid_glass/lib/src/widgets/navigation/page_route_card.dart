@@ -15,6 +15,7 @@ class const _Card({
     presence: presence,
     fade: fade,
     radius: _cardRadius(context),
+    pixels: GlassTraits.of(context).viewPixelRatio,
     rtl: context.isRightToLeft,
     top: top,
   )..following = followsMotion(context);
@@ -24,6 +25,7 @@ class const _Card({
     renderObject.presence = presence;
     renderObject.fade = fade;
     renderObject.radius = _cardRadius(context);
+    renderObject.pixels = GlassTraits.of(context).viewPixelRatio;
     renderObject.rtl = context.isRightToLeft;
     renderObject.following = followsMotion(context);
   }
@@ -34,6 +36,7 @@ class _RenderCard({
   required var ValueListenable<double>? _presence,
   required var ValueListenable<PageFadeOpacity?>? _fade,
   required var BorderRadius _radius,
+  required var double _pixels,
   required var bool _rtl,
   required final bool top,
 }) extends RenderProxyBox with RenderMotionFollowMixin {
@@ -102,6 +105,14 @@ class _RenderCard({
     markNeedsPaint();
   }
 
+  // The view's device pixels per logical pixel.
+  double get pixels => _pixels;
+  set pixels(double value) {
+    if (value == _pixels) return;
+    _pixels = value;
+    markNeedsPaint();
+  }
+
   bool get rtl => _rtl;
   set rtl(bool value) {
     if (value == _rtl) return;
@@ -118,13 +129,15 @@ class _RenderCard({
     super.dispose();
   }
 
+  // On the device's pixels, where a page draws as it does at rest and its
+  // glass moves along with it.
   double get _shift {
     final p = _presence?.value;
     if (p == null) return 0;
     final width = size.width;
-    if (top) return (1 - p) * width * (_rtl ? -1 : 1);
     final aside = width - (_underneathKeeps * width).round();
-    return -aside * p.clamp(0.0, 1.0) * (_rtl ? -1 : 1);
+    final shift = top ? (1 - p) * width : -aside * p.clamp(0.0, 1.0);
+    return onDevicePixels(_rtl ? -shift : shift, _pixels);
   }
 
   @override
@@ -284,6 +297,7 @@ class const _Covered({
   _RenderCovered createRenderObject(BuildContext context) => _RenderCovered(
     cover: cover,
     radius: _cardRadius(context),
+    pixels: GlassTraits.of(context).viewPixelRatio,
     rtl: context.isRightToLeft,
   )..following = followsMotion(context);
 
@@ -291,6 +305,7 @@ class const _Covered({
   void updateRenderObject(BuildContext context, _RenderCovered renderObject) {
     renderObject.cover = cover;
     renderObject.radius = _cardRadius(context);
+    renderObject.pixels = GlassTraits.of(context).viewPixelRatio;
     renderObject.rtl = context.isRightToLeft;
     renderObject.following = followsMotion(context);
   }
@@ -308,6 +323,7 @@ const double _recedeFloor = 0.8;
 class _RenderCovered({
   required var ValueListenable<GlassPageRoute<Object?>?> _cover,
   required super.radius,
+  required super.pixels,
   required super.rtl,
 }) extends _RenderCard {
   this

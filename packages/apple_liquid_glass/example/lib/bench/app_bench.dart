@@ -28,6 +28,7 @@ import 'package:apple_liquid_glass_example/bench/stand/sheet_source_page.dart';
 import 'package:apple_liquid_glass_example/bench/stand/stand_home.dart';
 import 'package:apple_liquid_glass_example/bench/stand/toolbar_search_page.dart';
 import 'package:apple_liquid_glass_example/components/bench.dart';
+import 'package:apple_liquid_glass_example/components/menu_page.dart';
 import 'package:apple_liquid_glass_example/home.dart';
 import 'package:apple_liquid_glass_example/scenes/lava_page.dart';
 import 'package:apple_liquid_glass_example/settings.dart';
@@ -431,13 +432,16 @@ final _steps = <_Step>[
       await j.tap(j.center(j.findText('Music app')));
       await j.wait(1500);
     },
-    act: (j, open) async {
-      final y = j.screen.height * 0.5;
-      await j.hold(Offset(6, y), [
-        Offset(j.screen.width * 0.6, y),
-        Offset(j.screen.width * 0.15, y),
-      ], open);
+    act: (j, open) => j.holdPage(open),
+  ),
+  // Glass over glass on both the page that slides and the one under it.
+  _Step(
+    'glass_page_swipe',
+    enter: (j) async {
+      await j.stand(const MenuPage());
+      await j.push(const MenuPage());
     },
+    act: (j, open) => j.holdPage(open),
   ),
   _Step(
     'bar_push_pop',
@@ -1183,8 +1187,23 @@ class _Journey() {
   Future<void> stand(Widget page) async {
     await home();
     await tapTab('Present');
+    await push(page);
+  }
+
+  /// Pushes [page] over whatever shows.
+  Future<void> push(Widget page) async {
     unawaited(_root.push(GlassPageRoute<void>(builder: (context) => page)));
     await wait(1500);
+  }
+
+  /// Drags the page on top by its edge most of the way off and back, until
+  /// [open] says the window closed.
+  Future<void> holdPage(bool Function() open) async {
+    final y = screen.height * 0.5;
+    await hold(Offset(6, y), [
+      Offset(screen.width * 0.6, y),
+      Offset(screen.width * 0.15, y),
+    ], open);
   }
 
   /// Opens the gallery over the app and in it the page of the component its

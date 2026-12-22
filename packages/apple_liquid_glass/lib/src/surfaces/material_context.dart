@@ -1,6 +1,7 @@
 import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion/widgets.dart';
 import 'package:apple_liquid_glass/src/surfaces/backdrop_fill.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass/src/surfaces/solid_backdrop.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
@@ -353,9 +354,15 @@ class const GlassVibrantFill({
     final material = GlassMaterialContext.maybeOf(context);
     final traits = GlassTraits.of(context);
     final strength = this.strength;
+    final vibrancy = this.vibrancy;
     final child = this.child;
+    // A page's fill leaves the glass under it as it is where it sits on some;
+    // a cell's shifts it, and cells come by the dozen.
+    final whole = vibrancy == null
+        ? GlassGround(color: color, child: child)
+        : ColoredBox(color: color, child: child);
     if (traits.reduceTransparency) {
-      if (strength == null) return ColoredBox(color: color, child: child);
+      if (strength == null) return whole;
       return Stack(
         fit: StackFit.passthrough,
         children: [
@@ -370,10 +377,9 @@ class const GlassVibrantFill({
       );
     }
     if (strength == null && (material == null || material._alwaysOpaque)) {
-      return ColoredBox(color: color, child: child);
+      return whole;
     }
     final on = material ?? GlassMaterialContext.opaque;
-    final vibrancy = this.vibrancy;
     final glass = !on._alwaysOpaque && (strength == null || on.isGlass);
     final shifted = glass && vibrancy != null
         ? GlassBackdropFill(

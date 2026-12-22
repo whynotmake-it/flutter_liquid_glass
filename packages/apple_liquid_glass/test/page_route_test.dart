@@ -329,8 +329,9 @@ void main() {
       Size size,
       GlassFormFactor formFactor,
     ) async {
-      tester.view.physicalSize = size * 2;
-      tester.view.devicePixelRatio = 2;
+      final pixels = formFactor == GlassFormFactor.phone ? 3.0 : 2.0;
+      tester.view.physicalSize = size * pixels;
+      tester.view.devicePixelRatio = pixels;
       addTearDown(tester.view.reset);
       final navigator = GlobalKey<NavigatorState>();
       await tester.pumpWidget(_app(navigator, formFactor: formFactor));

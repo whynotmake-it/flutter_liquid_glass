@@ -5,6 +5,15 @@ import 'package:apple_liquid_glass/src/foundation/keyboard.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 
+/// The place nearest to [length] that lies on a device pixel of a view with
+/// [devicePixelRatio] of them per logical pixel.
+///
+/// A page that moves by whole device pixels draws each frame as it does at
+/// rest, and the glass on it moves along as it was drawn.
+@internal
+double onDevicePixels(double length, double devicePixelRatio) =>
+    (length * devicePixelRatio).roundToDouble() / devicePixelRatio;
+
 /// What a glass overlay reads of the screen's insets.
 abstract final class GlassInsets() {
   /// The safe area at [context] with its bottom grown to the keyboard's

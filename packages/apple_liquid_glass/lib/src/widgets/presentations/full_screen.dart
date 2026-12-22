@@ -1,6 +1,8 @@
 import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass/src/foundation/media.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/page_route.dart'
     show
@@ -340,7 +342,7 @@ class const _FullScreenPage({
   Widget build(BuildContext context) {
     final page = GlassOwnBars(child: Builder(builder: builder));
     return filled
-        ? ColoredBox(
+        ? GlassGround(
             color: GlassDynamicColor.resolve(
               GlassColors.systemBackground,
               context,
@@ -363,19 +365,25 @@ class const _CoverVertical({
 
 class _CoverVerticalState() extends State<_CoverVertical> {
   double _height = 0;
+  double _pixels = 1;
   late MotionSelection<double> _drop = _dropOf();
 
   MotionSelection<double> _dropOf() {
     final height = _height;
-    return widget.motion.select((m) => (1 - m.progress) * height);
+    final pixels = _pixels;
+    return widget.motion.select(
+      (m) => onDevicePixels((1 - m.progress) * height, pixels),
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final height = MediaQuery.sizeOf(context).height;
-    if (height == _height) return;
+    final pixels = GlassTraits.of(context).viewPixelRatio;
+    if (height == _height && pixels == _pixels) return;
     _height = height;
+    _pixels = pixels;
     _drop = _dropOf();
   }
 

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass/motion.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -86,7 +87,7 @@ void main() {
           find
               .ancestor(
                 of: find.text('cover'),
-                matching: find.byType(ColoredBox),
+                matching: find.byType(GlassGround),
               )
               .first,
         )
@@ -275,7 +276,7 @@ void main() {
     await tester.settleMotion();
     expect(find.text('cover'), findsOneWidget);
     expect(
-      find.ancestor(of: find.text('cover'), matching: find.byType(ColoredBox)),
+      find.ancestor(of: find.text('cover'), matching: find.byType(GlassGround)),
       findsNothing,
     );
     final before = painter.paints;

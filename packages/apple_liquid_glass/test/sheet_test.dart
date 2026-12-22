@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass/motion.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -74,11 +75,11 @@ Future<void> _present(
 );
 
 bool _docked(WidgetTester tester, Color color) => tester
-    .elementList(find.byType(ColoredBox))
+    .elementList(find.byType(GlassGround))
     .any(
       (e) =>
           isShown(e) &&
-          (e.widget as ColoredBox).color.toARGB32() == color.toARGB32(),
+          (e.widget as GlassGround).color.toARGB32() == color.toARGB32(),
     );
 
 void main() {

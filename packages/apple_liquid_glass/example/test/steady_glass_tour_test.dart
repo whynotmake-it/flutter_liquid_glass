@@ -22,9 +22,17 @@ import 'support/steady_glass.dart';
 
 // A sheet shows the rim of glass under it drawn at the pixels of its own copy,
 // four of the screen's, from an image, and at finer ones in the frame: over
-// the top of a button's rim the two stand 4 levels apart
-// (nested_share_switch_test in the renderer).
-const _underSheetBound = 4;
+// the top of a button's rim the two stand 4 levels apart at rest
+// (nested_share_switch_test in the renderer), and 5 where the button moved
+// along with its page from where its image was drawn.
+const _underSheetBound = 5;
+
+// How far a finger scrolls a page between two frames, in points: 48 pixels,
+// whole ones of the copies, six of the screen's each, and of their levels.
+// Glass on the page moves along with it as it was drawn, and between those
+// pixels it stands further from glass drawn anew where it is:
+// ground_ride_test in the renderer holds how far.
+const double _scrollStep = 16;
 
 void main() {
   SceneCaptureBinding();
@@ -44,15 +52,15 @@ void main() {
       );
       await frames(tester, 120);
       for (final (start, step) in const [
-        (Offset(201, 260), Offset(0, -9)),
-        (Offset(201, 120), Offset(0, 9)),
+        (Offset(201, 260), Offset(0, -_scrollStep)),
+        (Offset(201, 120), Offset(0, _scrollStep)),
       ]) {
         final finger = await tester.startGesture(start);
-        for (var i = 0; i < 20; i++) {
+        for (var i = 0; i < 12; i++) {
           await finger.moveBy(step);
           await frame();
         }
-        await finger.moveBy(step * 14 / 9);
+        await finger.moveBy(step);
         await finger.up();
         for (var i = 0; i < 140; i++) {
           await frame();
@@ -67,9 +75,12 @@ void main() {
   ) async {
     final flickers = await glassFlickers(tester, (frame) async {
       await launchGallery(tester, renderer: GalleryRenderer.liquid);
-      for (final step in const [Offset(0, -12), Offset(0, 12)]) {
+      for (final step in const [
+        Offset(0, -_scrollStep),
+        Offset(0, _scrollStep),
+      ]) {
         final finger = await tester.startGesture(const Offset(201, 520));
-        for (var i = 0; i < 24; i++) {
+        for (var i = 0; i < 18; i++) {
           await finger.moveBy(step);
           await frame();
         }

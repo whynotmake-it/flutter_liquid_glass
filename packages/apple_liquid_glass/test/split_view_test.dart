@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass/motion.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass/src/widgets/controls/chevron.dart'
     show GlassChevronPainter;
 import 'package:apple_liquid_glass/src/widgets/navigation/sidebar_glyph.dart'
@@ -247,7 +248,8 @@ void main() {
       findsNothing,
     );
     final tinted = find.byWidgetPredicate(
-      (widget) => widget is ColoredBox && widget.color.toARGB32() == 0xFFEAEFF2,
+      (widget) =>
+          widget is GlassGround && widget.color.toARGB32() == 0xFFEAEFF2,
     );
     expect(tinted, findsOneWidget);
     expect(tester.getRect(tinted).width, 320);
@@ -291,7 +293,7 @@ void main() {
     const green = Color(0xFF00AA00);
     const red = Color(0xFFDD0000);
     Finder tinted(Color color) => find.byWidgetPredicate(
-      (widget) => widget is ColoredBox && widget.color == color,
+      (widget) => widget is GlassGround && widget.color == color,
     );
     Widget themed(Widget split) => GlassTheme(
       data: const GlassThemeData(

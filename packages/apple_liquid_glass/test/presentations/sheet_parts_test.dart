@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:apple_liquid_glass/src/surfaces/ground.dart';
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,9 +71,11 @@ Future<void> _present(
 
 // The colors of the fills that show.
 List<int> _fills(WidgetTester tester) => [
-  for (final element in tester.elementList(find.byType(ColoredBox)))
+  for (final element in find.byType(ColoredBox).evaluate())
     if (isShown(element) && element.widget.key == null)
       (element.widget as ColoredBox).color.toARGB32(),
+  for (final element in find.byType(GlassGround).evaluate())
+    if (isShown(element)) (element.widget as GlassGround).color.toARGB32(),
 ];
 
 // The colors of the stadiums drawn.

@@ -20,6 +20,14 @@ const _glassDrawing = [
   'package:liquid_glass_renderer/src/',
 ];
 
+/// What surfaces leave alone: `rendering.dart` is held to its one name by the
+/// `renderer-ground` ban.
+const _glassDrawingButGround = [
+  'package:liquid_glass_renderer/liquid_glass_renderer.dart',
+  'package:liquid_glass_renderer/widgets.dart',
+  'package:liquid_glass_renderer/src/',
+];
+
 /// What the motion libraries leave alone: of packages they build on Flutter
 /// and meta only, below the glass and the platform.
 const _beyondFlutter = [
@@ -53,7 +61,8 @@ const _motionCode = {'lib/src/motion/', 'lib/motion/'};
 /// Above them, foundation < motion_laws < surfaces < liquid < raw < widgets,
 /// each importing only what its row names. The measured laws stay below widgets
 /// and rendering so they replay a recording without a screen; only liquid
-/// draws with the glass renderer, and nothing but the umbrella imports
+/// draws with the glass renderer, surfaces take the one layer of it that is no
+/// glass (the ground of a page), and nothing but the umbrella imports
 /// liquid, so no other library picks a renderer for the app; a core knows no
 /// surface. Below widgets, a library reaches the motion libraries no higher
 /// than motion/widgets. Every library takes the renderer's values (its `painting.dart`): a
@@ -136,7 +145,7 @@ final _rules = LayerRules(
     'motion/presentation': _beyondFlutter,
     'foundation': _glassDrawing,
     'motion_laws': [_widgets, _rendering, ..._glassDrawing],
-    'surfaces': _glassDrawing,
+    'surfaces': _glassDrawingButGround,
     'raw': _glassDrawing,
     'widgets': _glassDrawing,
   },
@@ -243,6 +252,15 @@ const _memberLevelInternal = Ban(
 /// The glass library's bans.
 const _glassBans = [
   _memberLevelInternal,
+  Ban(
+    'renderer-ground',
+    r"""import 'package:liquid_glass_renderer/rendering\.dart'(?!\s+show LiquidGlassGroundLayer;)""",
+    reason:
+        'Surfaces ask a GlassRenderer for their glass. What they take from '
+        "the renderer's own drawing is the ground of a page, which is no "
+        'glass and looks alike whichever renderer draws the glass on it.',
+    bannedIn: {'lib/src/surfaces/'},
+  ),
   Ban(
     'empty-style-defaults',
     r'resolveStyle\(\s*context,\s*[\w.?]+,\s*const Glass\w*Style\(\)',

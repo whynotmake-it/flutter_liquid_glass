@@ -127,7 +127,7 @@ class const GlassSheetBackground({
         ),
         MotionVisibility(
           visible: _FillGate(fill, _FillGate.opaque),
-          child: ColoredBox(color: color),
+          child: GlassGround(color: color),
         ),
         MotionVisibility(
           visible: _FillGate(fill, _FillGate.fading),

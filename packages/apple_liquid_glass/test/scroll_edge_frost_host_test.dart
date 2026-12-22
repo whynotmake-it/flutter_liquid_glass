@@ -163,10 +163,11 @@ void main() {
         hard: hard,
         padding: status,
       );
-      // The copy spans the screen's width, at half size.
+      // The copy spans the screen's width to its last whole pixel, at half
+      // size.
       final copy = scrollEdgeBand(tester).debugImageCopy!;
       expect(copy.place.share, 2);
-      expect(copy.rect.width, inInclusiveRange(300, 301));
+      expect(copy.rect.width, inInclusiveRange(300 - 1 / dpr, 301));
       final whole = scrollEdgeBand(tester).dissolve.whole;
       expect(whole, greaterThan(40));
       expect(

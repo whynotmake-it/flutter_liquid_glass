@@ -7,8 +7,8 @@ GlassBadge pressed 0 0 0 0 0
 GlassBadge rest 0 0 0 0 0
 GlassBadge.text pressed 0 0 0 0 0
 GlassBadge.text rest 0 0 0 0 0
-GlassBarItem.menu rest 3 1 3 2 1
-GlassBarItem.menu shown 3 1 3 2 2
+GlassBarItem.menu rest 3 1 3 2 2
+GlassBarItem.menu shown 3 1 3 2 3
 GlassButton pressed 3 1 3 2 1
 GlassButton rest 3 1 3 2 1
 GlassButton.gray pressed 0 0 0 0 0
@@ -38,10 +38,10 @@ GlassMenuAnchor rest 3 1 1 2 1
 GlassMenuAnchor shown 3 1 3 2 1
 GlassMonthYearPicker pressed 0 0 0 0 0
 GlassMonthYearPicker rest 0 0 0 0 0
-GlassNavigationBar pressed 3 1 3 2 1
-GlassNavigationBar rest 3 1 3 2 1
-GlassNavigationBar.titleItem pressed 3 1 2 2 1
-GlassNavigationBar.titleItem rest 3 1 1 2 1
+GlassNavigationBar pressed 3 1 3 2 2
+GlassNavigationBar rest 3 1 3 2 2
+GlassNavigationBar.titleItem pressed 3 1 2 2 2
+GlassNavigationBar.titleItem rest 3 1 1 2 2
 GlassPageControl pressed 0 0 0 0 0
 GlassPageControl rest 0 0 0 0 0
 GlassPageRoute rest 0 0 0 0 0
@@ -108,8 +108,8 @@ GlassTimePicker pressed 0 0 0 0 0
 GlassTimePicker rest 0 0 0 0 0
 GlassToast pressed 0 0 0 0 0
 GlassToast rest 3 1 3 2 1
-GlassToolbar pressed 3 1 3 2 1
-GlassToolbar rest 3 1 1 2 1
+GlassToolbar pressed 3 1 3 2 2
+GlassToolbar rest 3 1 1 2 2
 RawGlassButton pressed 3 1 3 2 1
 RawGlassButton rest 3 1 3 2 1
 RawGlassDatePicker pressed 0 0 0 0 0
@@ -151,11 +151,11 @@ reference.good.slider rest 0 0 0 0 0
 scene.adaptive button capable again 3 1 1 2 1
 scene.adaptive button fallback 0 1 3 2 1
 scene.adaptive button rest 3 1 3 2 1
-scene.arrangement overlay rest 3 1 1 2 6
-scene.arrangement split rest 3 1 1 2 4
-scene.bar capsule into island 3 1 3 2 2
-scene.bar island into capsule 3 1 3 2 3
-scene.bar menu shown 12 3 11 2 48
+scene.arrangement overlay rest 3 1 1 2 3
+scene.arrangement split rest 3 1 1 2 3
+scene.bar capsule into island 3 1 3 2 1
+scene.bar island into capsule 3 1 3 2 2
+scene.bar menu shown 12 3 11 2 45
 scene.bar pop to root 3 1 3 3 25
 scene.bar push 3 1 3 3 25
 scene.group rest 3 1 3 2 1
@@ -174,14 +174,14 @@ scene.islands union moving 3 1 0 2 1
 scene.keyboard bar rest 12 2 9 2 57
 scene.keyboard bar ride 12 2 8 0 41
 scene.keyboard bar shown 7 2 4 0 7
-scene.page box ids scrolled 7 2 2 1 36
-scene.page box rest 6 2 2 4 8
-scene.page box scrolled 7 2 2 1 9
+scene.page box ids scrolled 7 2 2 1 35
+scene.page box rest 6 2 2 4 6
+scene.page box scrolled 7 2 2 1 7
 scene.page push 6 2 2 3 58
-scene.page rest 6 2 6 4 14
-scene.page safe area bar scrolled 7 2 6 1 22
-scene.page scrolled 7 2 5 1 22
-scene.page under clear full screen 6 2 0 2 44
+scene.page rest 6 2 6 4 12
+scene.page safe area bar scrolled 7 2 6 1 21
+scene.page scrolled 7 2 5 1 21
+scene.page under clear full screen 6 2 0 2 42
 scene.picker overlay opening 3 1 3 2 1
 scene.picker overlay shown 3 1 3 2 0
 scene.popover regular opening 3 1 3 1 27
@@ -192,7 +192,7 @@ scene.sheet list docking 3 4 2 2 25
 scene.sheet list pressed 3 5 2 2 42
 scene.sheet list rest 3 3 3 1 38
 scene.sheet list scrolled 3 4 0 0 21
-scene.sheet medium 7 3 4 3 73
+scene.sheet medium 7 3 4 3 70
 scene.sheet own rows dismiss 5 13 2 13 96
 scene.sheet own rows present 5 12 2 12 38
 scene.sheet own rows scrolled 0 13 0 12 0
@@ -202,10 +202,10 @@ scene.split secondary only rest 3 1 3 2 3
 scene.split slide 6 2 6 4 51
 scene.split stacked rest 3 1 1 2 18
 scene.tab hidesTabBar push 6 2 1 3 58
-scene.tab minimized 12 3 8 4 46
-scene.tab search open 6 4 5 7 70
-scene.tab sidebar open 6 3 4 4 42
-scene.tab sidebar rail 6 3 8 3 37
+scene.tab minimized 12 3 8 4 44
+scene.tab search open 6 4 5 7 67
+scene.tab sidebar open 6 3 4 4 40
+scene.tab sidebar rail 6 3 8 3 36
 scene.toolbar hide 3 1 3 2 26
 scene.toolbar search focused 3 1 3 3 13
 scene.toolbar search rest 3 1 1 2 5
@@ -213,8 +213,8 @@ scene.toolbar swap 3 1 3 3 19
 scene.tooltip appearing 3 1 3 2 13
 scene.tooltip shown 0 0 0 0 0
 scene.zoom full screen back 3 1 0 0 2
-scene.zoom full screen closing 3 1 0 2 2
-scene.zoom full screen dragged 3 1 0 2 2
+scene.zoom full screen closing 0 1 0 2 0
+scene.zoom full screen dragged 0 1 0 2 0
 scene.zoom full screen opening 3 1 0 1 2
 scene.zoom full screen shown 0 1 0 0 0
 scene.zoom page back 4 1 3 3 21
