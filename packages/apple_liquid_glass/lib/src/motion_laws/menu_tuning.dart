@@ -732,12 +732,43 @@ class const MenuTuning({
   /// window fits to 370 (context-menu passport, "Viewport fitting").
   static const double contextMargin = 16;
 
-  /// The scale of a menu's dismissed layout, which its presentation moves
-  /// it from as it opens and to as it closes.
+  /// How far, in points, a finger on a context menu's preview moves before it
+  /// pulls the preview.
   ///
-  /// Measured (context-menu passport, "Dismiss without Reduce Motion, preview
-  /// tap, accessory").
-  static const double dismissedScale = 0.2;
+  /// Fitted to the iOS 27.2 simulator (context-menu passport, "The morph under
+  /// the finger").
+  static const double previewPullSlop = 10;
+
+  /// The band a context menu's preview follows a finger on, along each axis.
+  ///
+  /// Fitted to the iOS 27.2 simulator (context-menu passport, "The morph under
+  /// the finger").
+  static const previewBand = RubberBand(
+    0,
+    0,
+    dimension: 16.5,
+    coefficient: 0.183,
+  );
+
+  /// The spring a context menu's preview follows a finger on.
+  ///
+  /// Fitted to the iOS 27.2 simulator (context-menu passport, "The morph under
+  /// the finger").
+  static const previewFollowSpring = Spring.response(0.25);
+
+  /// The spring a context menu's preview goes back on once the finger lifts.
+  ///
+  /// Fitted to the iOS 27.2 simulator (context-menu passport, "The morph under
+  /// the finger").
+  static const previewReturnSpring = Spring.response(0.575, dampingRatio: 0.8);
+
+  /// Where a finger that has dragged by [travel] pulls a context menu's
+  /// preview, for a menu below it when [side] is 1 and above it when -1:
+  /// across and away from the menu, never toward it.
+  static Offset previewPull(Offset travel, {required double side}) => Offset(
+    previewBand.overshoot(travel.dx),
+    side * previewBand.overshoot(math.min(0, side * travel.dy)),
+  );
 
   /// The spring that opens the menu: [measuredOpenSpring], unless an app's
   /// style set one ([copyWith]).
@@ -832,6 +863,7 @@ class const MenuTuning({
   /// Reduce Motion.
   static const context = MenuTuning(
     morph: MenuMorphSpec.context,
+    contentBlur: 4,
     dim: MenuDim.context,
     reduced: MenuReducedMotion.context,
   );

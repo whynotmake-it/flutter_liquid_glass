@@ -38,21 +38,22 @@ part 'package:apple_liquid_glass/src/motion_laws/menu_commands.dart';
 /// menu shape at the shape's scale, swelling a little with its kick, and fades
 /// in with the progress, so the menu unfolds out of the drop.
 ///
-/// A context menu's content is the menu's own view beside its morph, as
-/// UIKit draws it: its presentation moves it on the [MenuDim] springs from
-/// its dismissed layout to its frame and back ([contentRect]), fading with
-/// it and never blurred, while its shape grows out of the held view. Its
-/// dismissed layout is a fifth of its size, scaled about the press brought
-/// inside its frame, which moves into the held view's frame.
+/// A context menu grows out of the held view's center: its shape turns from
+/// the held view's size into its own while the whole scales up
+/// ([MenuAttachment.originSize], [MenuAttachment.originScale]). Its content
+/// fills the shape from the top left corner and fades on the progress
+/// squared; its glass comes in last and goes first, on the progress cubed
+/// ([glassOpacity]), so a closing menu clears over the held view instead of
+/// shrinking onto it as a pale blob. The finger that holds it open neither
+/// stretches nor lights it: it pulls the preview a little ([previewPull]).
 ///
-/// Fidelity of a context menu's content, whose press is taken at the held
-/// view's center, where the simulator was pressed.
+/// Fidelity of a context menu's morph.
 ///
-/// Measured: the presentation, which the iOS 27.2 simulator's close matches
-/// (context-menu passport, "Dismiss without Reduce Motion, preview tap,
-/// accessory"). No capture checks the open from the dismissed layout. NEAR: a
-/// cap of the dismissed layout at 110 points of the menu's height, which no
-/// capture shows (a 188 point menu ends 37.6 tall), is not drawn.
+/// Measured on the iOS 27.2 simulator (context-menu passport, "The morph
+/// under the finger"): the shape and the content's place, within 0.05 points;
+/// the content's presence and blur, fitted to its frames; the preview's pull,
+/// fitted within 0.2 points. NEAR: the glass goes within 0.05 of the measured
+/// presence.
 ///
 /// The kicks are a second degree of freedom per shape, driven by the
 /// progress spring: while the menu opens, the menu shape's kick chases
@@ -138,10 +139,9 @@ final class MenuMotion._({
   /// menu opens upward.
   ///
   /// With an [attachment] the menu is a context menu: it stands beside the
-  /// attachment's preview and grows out of the blob at the held view's
-  /// center ([MenuAttachment.blobSize]) instead of out of the source,
-  /// along a straight line from the blob to its frame on the progress,
-  /// and no source shape is drawn ([drawsSource]). The source is then the
+  /// attachment's preview and grows out of the held view's center
+  /// ([MenuAttachment.originSize]) instead of out of the source, and no
+  /// source shape is drawn ([drawsSource]). The source is then the
   /// held view's frame, which a finger holding the menu open leaves to
   /// choose.
   MenuMotion({
@@ -263,9 +263,6 @@ final class MenuMotion._({
   Spring get _closeSpring =>
       _reduced ? _tuning.measuredCloseSpring : _tuning.closeSpring;
 
-  // Where the dim stood when the menu began to close, which the glass fades
-  // from.
-  double _dimAtClose = 1;
   Offset _shift = Offset.zero;
   late final MotionValue<double> _radius;
   late final GlassPressMotion _press = own(
@@ -320,24 +317,27 @@ final class MenuMotion._({
     MotionValue<double>(0, converter: MotionConverter.opacity),
   );
 
-  // Whether the menu's glass fades with the dim: from a close until a
-  // fresh open. UIKit fades the menu view out on the dim's close spring as
-  // it retracts (context-menu.md); a fresh open keeps it whole.
-  bool _fadesGlass = false;
+  // How far the finger on a context menu's preview pulls it.
+  late final MotionValue<Offset> _pull = own(
+    MotionValue<Offset>(Offset.zero),
+  );
 
   /// How far the page under the menu is dimmed, 0 clear to 1 fully dimmed;
   /// 0 without a [MenuTuning.dim].
   double get dim => _dim.valueAt(now).clamp(0.0, 1.0);
 
-  /// How present the menu's glass is, 0 gone to 1 there: from a close it
-  /// fades as [dim] does from where the dim stood at the close, so a menu
-  /// closed while its dim still rose fades from full glass too, and comes
-  /// back in should the menu reopen before it has gone; [progress] while
-  /// the menu [fadesInPlace].
+  /// How present the menu's glass is, 0 gone to 1 there: whole for a menu
+  /// that grows out of its button, [progress] while the menu [fadesInPlace],
+  /// and the progress cubed for a context menu, whose glass has nothing to
+  /// melt into over the held view.
   double get glassOpacity {
     if (fadesInPlace) return progress.clamp(0.0, 1.0);
-    if (!_fadesGlass) return 1;
-    return _dimAtClose > 0 ? (dim / _dimAtClose).clamp(0.0, 1.0) : 0;
+    return drawsSource ? 1 : _clearing(progress);
+  }
+
+  static double _clearing(double p) {
+    final shown = p.clamp(0.0, 1.0);
+    return shown * shown * shown;
   }
 
   /// Lays out the card opened by a submenu target; no card opens while
@@ -381,6 +381,21 @@ final class MenuMotion._({
   /// How far a context menu moved its preview to fit the menu inside the
   /// safe area; zero for a menu without an [attachment].
   Offset get previewShift => _shift;
+
+  /// How far a finger pulls a context menu's preview off its place: the one
+  /// that holds the menu open, or one that landed on the open preview.
+  ///
+  /// The preview follows it across and away from the menu on a rubber band
+  /// ([MenuTuning.previewBand]), never toward the menu, and springs back when
+  /// the finger lifts. A closing menu takes the pull down with its [progress].
+  Offset get previewPull => _pull.valueAt(now) * progress.clamp(0.0, 1.0);
+
+  /// Whether [position] is on the open preview of a context menu, where a
+  /// finger pulls it ([previewPull]).
+  bool onPreview(Offset position) =>
+      _phase == _Phase.opening &&
+      _attachment != null &&
+      _holdArea.shift(previewPull).contains(position);
 
   /// Whether the menu draws a source shape it grows out of: the button
   /// shape, which a context menu has none of.
@@ -573,14 +588,15 @@ final class MenuMotion._({
       now >= _closeStart + _tuning.closeKickDelay;
 
   /// Visibility of the matched card material during a whole-stack close: it
-  /// follows the carrier spring.
+  /// follows the carrier spring, a context menu's as its [glassOpacity]
+  /// follows the progress.
   ///
   /// A menu that [fadesInPlace] fades its cards' glass with its own.
   double get cardMaterialOpacity {
     if (fadesInPlace) return glassOpacity;
-    return cardGlassTransferred
-        ? _cardContainer.valueAt(now).clamp(0.0, 1.0)
-        : 1;
+    if (!cardGlassTransferred) return 1;
+    final carried = _cardContainer.valueAt(now);
+    return drawsSource ? carried.clamp(0.0, 1.0) : _clearing(carried);
   }
 
   /// Whether a tap's release has scheduled the opening and the menu is
@@ -737,27 +753,29 @@ final class MenuMotion._({
   double get contentOpacity => _contentOpacityAt(now);
 
   /// The blur radius of the menu content, in logical pixels on screen;
-  /// none while the menu [fadesInPlace] or its presentation moves it.
-  double get contentBlur => fadesInPlace || _presentsContent
+  /// none while the menu [fadesInPlace]. A context menu's shrinks with its
+  /// content.
+  double get contentBlur => fadesInPlace
       ? 0
       : math.max(
           0,
-          _tuning.contentBlur * (1 - progress) +
+          _tuning.contentBlur *
+                  (1 - progress) *
+                  (_fillsShape ? contentScale : 1) +
               _tuning.contentKickBlur * _relativeKick,
         );
 
   /// The scale of the menu content relative to its final size.
   ///
-  /// Closing cards use their measured container; a context menu's content the
-  /// scale of its presentation; other content follows the menu shape's scale
-  /// plus its kick.
+  /// Closing cards use their measured container; a context menu's content
+  /// covers the menu's shape; other content follows the shape's scale plus its
+  /// kick.
   ///
   /// The content is placed by [contentRect] at this scale, times
-  /// [contentStretch] along each axis. Root rows clip to [contentClip];
+  /// [contentStretch] along each axis. Root rows clip to [menuBlob];
   /// each submenu clips its rows independently.
   double get contentScale {
-    if (_presentsContent) return _presentedScale(_presentation);
-    if (!_cardContainerActive) return _contentScale(menuBlob);
+    if (!_cardContainerActive) return _contentScale(_frame.unflexedBlob);
     final end = (_tuning.cardContainerEndWidth / menuWidth).clamp(
       0.0,
       1.0,
@@ -767,8 +785,8 @@ final class MenuMotion._({
 
   /// The frame of the menu content at [contentScale].
   ///
-  /// Closing cards contract about the button's center; a context menu's content
-  /// is the frame its presentation moves; other content rides [menuBlob].
+  /// Closing cards contract about the button's center; other content rides
+  /// [menuBlob], a context menu's from the shape's top left corner.
   ///
   /// A menu taller than it is wide keeps its first row on the shape's top
   /// edge, like a list scrolled to its start, and grows below it; a menu
@@ -781,18 +799,6 @@ final class MenuMotion._({
     final stretch = _stretch;
     if (stretch == null) return rect;
     return stretchRect(rect, stretch);
-  }
-
-  /// The rounded frame the root list's content shows through: [menuBlob]'s,
-  /// or a context menu's own as its presentation moves it ([contentRect]).
-  RRect get contentClip {
-    if (!_presentsContent) return menuBlob.rrect;
-    final frame = contentRect;
-    final radius = math.min(
-      _tuning.cornerRadius * _presentedScale(_presentation),
-      math.min(frame.width, frame.height) / 2,
-    );
-    return RRect.fromRectAndRadius(frame, Radius.circular(math.max(0, radius)));
   }
 
   /// The opacity of the button's look inside the button shape; of the
@@ -1078,14 +1084,13 @@ final class MenuMotion._({
   /// press), a new one.
   ///
   /// The finger then slides onto a row and chooses it on release, and a release
-  /// before it left the source keeps the menu open.
+  /// before it left the source keeps the menu open. Under a context menu it
+  /// pulls the preview wherever it goes ([previewPull]) and leaves the menu
+  /// still.
   void holdOpen(double t, Offset position) {
     _take(t);
     if (_phase == _Phase.opening) return;
-    final pointer = _pointer ??= _Pointer(
-      fromButton: true,
-      position: position,
-    );
+    final pointer = _pointer ??= _sourcePointer(position);
     if (!pointer.fromButton) return;
     pointer.position = position;
     pointer.openedByHold = true;
@@ -1101,6 +1106,7 @@ final class MenuMotion._({
         fromButton: false,
         position: position,
         touchesTopList: area == MenuArea.list,
+        pullsPreview: area == MenuArea.off && onPreview(position),
       );
       if (!pointer.touchesTopList) return;
       _touchGlow.pointerDown(t, position);
@@ -1116,13 +1122,18 @@ final class MenuMotion._({
       return;
     }
     if (!_tuning.reach.hitRect(_source.body).contains(position)) return;
-    final pointer = _Pointer(
-      fromButton: true,
-      position: position,
-    );
-    _pointer = pointer;
+    _pointer = _sourcePointer(position);
     _press.pointerDown(t, position - _source.shape.topLeft);
   }
+
+  // A finger on the held view of a context menu rests beside the list, not on
+  // it: it pulls the preview and leaves the menu alone.
+  _Pointer _sourcePointer(Offset position) => _Pointer(
+    fromButton: true,
+    position: position,
+    touchesTopList: drawsSource,
+    pullsPreview: !drawsSource,
+  );
 
   /// The finger moved to [position].
   void pointerMove(double t, Offset position) {
@@ -1134,7 +1145,15 @@ final class MenuMotion._({
     if (pointer.fromButton && !_holdArea.contains(position)) {
       pointer.leftButton = true;
     }
-    if (_phase != _Phase.opening || !pointer.touchesTopList) return;
+    if (_phase != _Phase.opening) return;
+    if (pointer.pullTo(position) case final travel?) {
+      _pull.retarget(
+        t,
+        MenuTuning.previewPull(travel, side: _side),
+        spring: MenuTuning.previewFollowSpring,
+      );
+    }
+    if (!pointer.touchesTopList) return;
     // A finger that held the menu open lights it once it moves (device:
     // none under a still hold).
     if (_touchGlow.isDown) {
@@ -1245,6 +1264,7 @@ final class MenuMotion._({
       _cardContainerActive = false;
       scrollOffset = 0;
       _kicks.rest();
+      _pull.snap(t, Offset.zero);
     }
     _frameMemo = null;
     if (_phase != _Phase.idle && drawsSource && !_fading) {
@@ -1373,7 +1393,6 @@ final class MenuMotion._({
     }
     _phase = _Phase.opening;
     if (_tuning.dim case final dim?) {
-      if (fresh) _fadesGlass = false;
       _dim.retarget(t, 1, spring: dim.openSpring, delay: dim.openDelay);
     }
     if (fresh) {
@@ -1425,18 +1444,16 @@ final class MenuMotion._({
     unschedule(_cardSlot);
     _phase = _Phase.closing;
     if (_tuning.dim case final dim?) {
-      _fadesGlass = true;
-      _dimAtClose = _dim.valueAt(t).clamp(0.0, 1.0);
       _dim.retarget(t, 0, spring: dim.closeSpring, delay: dim.closeDelay);
     }
+    // Both ways out let the finger go only once the progress has left its rest:
+    // the release advances the motion, which would find the close over.
     // A morph that has not run in full closes as it opened: the faded frame
     // stands at full size, where the morph would jump to it.
     if (_reduced && (_fading || _progress.valueAt(t) >= _openedProgress)) {
       _fading = true;
       final p = _cardFadeProgress(t);
       _cardFade = Ramp(from: _cardFade.at(p), to: 0, start: p, end: 0);
-      // The progress leaves its rest before the release advances the
-      // motion, which would otherwise find the close already over.
       _progress.retarget(t, 0, spring: _tuning.reduced.close);
       _relax(t);
       _frameMemo = null;
@@ -1445,7 +1462,6 @@ final class MenuMotion._({
     if (_tuning.morph.fuses && drawsSource) {
       _fusions.start(t, opening: false);
     }
-    _relax(t);
     _kicks.close(t);
     final p = _cardFadeProgress(t);
     _cardFade = Ramp(
@@ -1455,6 +1471,7 @@ final class MenuMotion._({
       end: _closeEnd(p, _tuning.cardCloseFadeEnd),
     );
     _progress.retarget(t, 0, spring: _closeSpring);
+    _relax(t);
     _fadeOut(t, from: opacity);
     if (_stack.isNotEmpty && !_cardContainerActive) {
       _cardContainerActive = true;
@@ -1518,6 +1535,10 @@ extension MenuMotionInternal on MenuMotion {
   /// before the menu closes under it ([MenuTuning.outsideMoveClose]): the
   /// host recognizes it and calls [close].
   static double get outsideMoveClose => MenuTuning.outsideMoveClose;
+
+  /// How far, in points, a finger on a context menu's preview travels before
+  /// it pulls the preview ([MenuTuning.previewPullSlop]) and no longer taps it.
+  static double get previewPullSlop => MenuTuning.previewPullSlop;
 
   /// Whether the finger that held the menu open has not left the source,
   /// or a context menu's preview, since: until it does, it chooses

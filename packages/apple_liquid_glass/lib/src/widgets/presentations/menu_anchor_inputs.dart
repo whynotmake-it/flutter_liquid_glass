@@ -65,6 +65,10 @@ final class _EarlyTouch(final _MenuHost<StatefulWidget> _host)
 /// * one that lands off the menu closes it once it travels
 ///   [MenuMotionInternal.outsideMoveClose], or after its release
 ///   ([MenuMotion.closeAfterRelease]);
+/// * one that lands on a context menu's preview pulls it instead once it
+///   travels ([MenuMotion.previewPull]) and leaves the menu open; one that
+///   lifts where it landed taps the preview, or closes the menu where the app
+///   takes no tap there;
 /// * one that lands on the list beside a submenu card and lifts there sends
 ///   the card back ([MenuMotion.backAfterRelease]);
 /// * one from the top list lifted beside the card sends it back too, and
@@ -85,6 +89,8 @@ final class _OffRows(final _MenuHost<StatefulWidget> _host)
   MenuArea _from = MenuArea.list;
   Offset _start = Offset.zero;
   bool _byHold = false;
+  bool _onPreview = false;
+  bool _dragged = false;
 
   @override
   InteractionUpdate handle(InteractionInput input) {
@@ -104,9 +110,13 @@ final class _OffRows(final _MenuHost<StatefulWidget> _host)
         }
         _pointer = pointer;
         _start = at;
+        _onPreview = _from == MenuArea.off && motion.onPreview(at);
+        _dragged = false;
       case PointerMoveInput(:final pointer) when pointer == _pointer:
         final travel = (_host._local(input.globalPosition) - _start).distance;
+        _dragged = _dragged || travel >= MenuMotionInternal.previewPullSlop;
         if (_from == MenuArea.off &&
+            !_onPreview &&
             motion.isOpen &&
             travel >= MenuMotionInternal.outsideMoveClose) {
           _pointer = null;
@@ -116,7 +126,7 @@ final class _OffRows(final _MenuHost<StatefulWidget> _host)
         _pointer = null;
         final at = _host._local(input.globalPosition);
         final to = motion.areaAt(at);
-        if (to == null) break;
+        if (to == null || (_onPreview && _dragged)) break;
         if (_from == MenuArea.off &&
             to == MenuArea.off &&
             _host._pressesPreview(_start) &&

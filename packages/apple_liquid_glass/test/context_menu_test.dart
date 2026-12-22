@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
@@ -324,6 +325,80 @@ void main() {
     expect(log, ['Delete']);
   });
 
+  testWidgets('a finger that still holds circles the preview: the menu stays '
+      'where it is, unlit, while the preview gives a little', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final log = <String>[];
+    await tester.pumpWidget(_app(log: log));
+    final held = tester.getCenter(find.byKey(_held));
+    final gesture = await tester.startGesture(held);
+    await tester.pumpMotionFrames(200);
+    final menu = menuPanels(tester).firstOrNull!.rect;
+    final copy = tester.getRect(find.text('Copy'));
+    final preview = tester.getRect(find.byKey(_held).last);
+    var pulled = 0.0;
+    for (var i = 0; i < 90; i++) {
+      await gesture.moveTo(held + Offset.fromDirection(i * math.pi / 30, 50));
+      await tester.pump(glassPumpStep);
+      final frame = menuPanels(tester).firstOrNull!;
+      expect(frame.rect, rectMoreOrLessEquals(menu!, epsilon: 1e-6));
+      expect(frame.glow, isNull);
+      expect(tester.getRect(find.text('Copy')), copy);
+      final now = tester.getRect(find.byKey(_held).last);
+      expect(now.size, within(distance: 1e-6, from: preview.size));
+      expect(now.top, lessThan(preview.top + 0.1), reason: 'toward the menu');
+      pulled = math.max(pulled, (now.center - preview.center).distance);
+    }
+    expect(pulled, inInclusiveRange(2, 12));
+    await gesture.up();
+    await tester.settleMotion();
+    expect(
+      tester.getRect(find.byKey(_held).last),
+      rectMoreOrLessEquals(preview, epsilon: 0.1),
+    );
+    expect(find.text('Copy'), findsOneWidget);
+    expect(log, isEmpty);
+  });
+
+  testWidgets('a new finger drags the open preview without closing the menu '
+      'and chooses the row it slides onto; a tap there closes it', (
+    tester,
+  ) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final log = <String>[];
+    await tester.pumpWidget(_app(log: log));
+    await tester.openGlassContextMenu(find.byKey(_held));
+    final preview = tester.getRect(find.byKey(_held).last);
+    var drag = await tester.startGesture(preview.center);
+    for (var i = 1; i <= 20; i++) {
+      await drag.moveTo(preview.center - Offset(0, i * 5));
+      await tester.pump(glassPumpStep);
+    }
+    expect(
+      tester.getRect(find.byKey(_held).last).top,
+      lessThan(preview.top - 3),
+    );
+    await drag.up();
+    await tester.settleMotion();
+    expect(find.text('Copy'), findsOneWidget);
+
+    await tester.tapAt(preview.center);
+    await tester.settleMotion();
+    expect(find.text('Copy'), findsNothing);
+
+    await tester.openGlassContextMenu(find.byKey(_held));
+    final share = tester.getCenter(find.text('Share'));
+    drag = await tester.startGesture(preview.center);
+    for (var i = 1; i <= 20; i++) {
+      await drag.moveTo(Offset.lerp(preview.center, share, i / 20)!);
+      await tester.pump(glassPumpStep);
+    }
+    await drag.up();
+    await tester.settleMotion();
+    expect(log, ['Share']);
+    expect(find.text('Copy'), findsNothing);
+  });
+
   testWidgets('a finger on the menu outlasts a frame that jumps the clock '
       'far from zero, and chooses its row on release', (tester) async {
     GlassTestWindows.iPhone.apply(tester);
@@ -417,17 +492,23 @@ void main() {
     expect(find.text('Preview'), findsOneWidget);
   });
 
-  testWidgets('a closing menu fades its glass with the dim, gone before the '
-      'layer leaves; an open keeps it whole', (tester) async {
+  testWidgets('the glass comes in with the opening menu and is gone before a '
+      'closing one leaves', (tester) async {
     GlassTestWindows.iPhone.apply(tester);
     await tester.pumpWidget(_app(log: <String>[]));
     final rest = tester.getRect(find.byKey(_held));
     final gesture = await tester.startGesture(rest.center);
+    final opening = <double>[0];
     for (var i = 0; i < 60; i++) {
       await tester.pump(glassPumpStep);
       if (menuPanels(tester).firstOrNull case final frame?) {
-        expect(frame.opacity, 1);
+        opening.add(frame.opacity);
       }
+    }
+    expect(opening[1], lessThan(0.1));
+    for (var i = 1; i < opening.length; i++) {
+      if (opening[i - 1] == 1) break;
+      expect(opening[i], greaterThan(opening[i - 1]));
     }
     await gesture.up();
     await tester.settleMotion();

@@ -3,52 +3,15 @@ part of 'package:apple_liquid_glass/src/motion_laws/menu_motion.dart';
 /// How a menu's content fades, scales and leads as the menu opens and
 /// closes.
 extension _MenuContentMotion on MenuMotion {
-  /// Whether the content is a view of its own that the menu's presentation
-  /// moves, as a context menu's is: UIKit draws it beside the morph, not
-  /// in it, so it neither rides the shape nor blurs.
-  bool get _presentsContent =>
-      _attachment != null &&
-      _tuning.dim != null &&
-      !_reduced &&
-      !_cardContainerActive;
-
-  /// How far the presentation stands, 0 at the dismissed layout to 1 at
-  /// the menu's frame, past either while its spring rings: the dim's,
-  /// which UIKit moves on the same springs in the same animation.
-  double get _presentation => _dim.valueAt(now);
-
-  double _presentedScale(double c) =>
-      MenuTuning.dismissedScale + (1 - MenuTuning.dismissedScale) * c;
-
-  /// The content's frame as the presentation stands at [c]: the menu's
-  /// frame scaled by [MenuTuning.dismissedScale] at 0 about its anchor,
-  /// the held view's center brought inside the frame, while the anchor
-  /// moves into the held view's frame.
-  Rect _presentedFrame(double c) {
-    final frame = menuRect;
-    final held = _attachment!.held;
-    final location = held.center;
-    final anchor = Offset(
-      math.max(frame.left, math.min(location.dx, frame.right)),
-      math.max(frame.top, math.min(location.dy, frame.bottom)),
-    );
-    final dismissed = Offset(
-      math.max(held.left, math.min(anchor.dx, held.right)),
-      math.max(held.top, math.min(anchor.dy, held.bottom)),
-    );
-    final at = Offset.lerp(dismissed, anchor, c)!;
-    final scale = _presentedScale(c);
-    return Rect.fromLTRB(
-      at.dx + (frame.left - anchor.dx) * scale,
-      at.dy + (frame.top - anchor.dy) * scale,
-      at.dx + (frame.right - anchor.dx) * scale,
-      at.dy + (frame.bottom - anchor.dy) * scale,
-    );
-  }
+  /// Whether the content fills the menu's shape from its top left corner,
+  /// as a context menu's does, but for the cards of a closing one.
+  bool get _fillsShape => _attachment != null && !_cardContainerActive;
 
   double _contentOpacityAt(double t) {
-    if (_fading) return _progress.valueAt(t).clamp(0.0, 1.0);
-    if (_presentsContent) return _dim.valueAt(t).clamp(0.0, 1.0);
+    if (_fading || _attachment != null) {
+      final shown = _progress.valueAt(t).clamp(0.0, 1.0);
+      return _fading ? shown : shown * shown;
+    }
     if (_phase == _Phase.idle) {
       return Ramp.fraction(
         _progress.valueAt(t),
@@ -81,11 +44,19 @@ extension _MenuContentMotion on MenuMotion {
     );
   }
 
-  double _contentScale(MenuBlob menu) =>
-      menu.scale + _tuning.contentKickScale * _relativeKick;
+  double _contentScale(MenuBlob menu) {
+    if (!_fillsShape) {
+      return menu.scale + _tuning.contentKickScale * _relativeKick;
+    }
+    final frame = menuRect;
+    if (frame.isEmpty) return menu.scale;
+    return math.max(
+      menu.rect.width / frame.width,
+      menu.rect.height / frame.height,
+    );
+  }
 
   Rect get _contentRectUnflexed {
-    if (_presentsContent) return _presentedFrame(_presentation);
     if (_cardContainerActive) {
       final frame = menuRect;
       final scale = contentScale;
@@ -103,6 +74,7 @@ extension _MenuContentMotion on MenuMotion {
     final width = frame.width * scale;
     final height = frame.height * scale;
     final shape = menu.rect;
+    if (_fillsShape) return shape.topLeft & Size(width, height);
     final card = _stack.focus;
     if (card != null && !_fading) {
       final f = ((1 - progress) / _tuning.cardCloseCenter).clamp(0.0, 1.0);

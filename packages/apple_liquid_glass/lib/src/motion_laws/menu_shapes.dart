@@ -3,17 +3,6 @@ part of 'package:apple_liquid_glass/src/motion_laws/menu_motion.dart';
 /// The shapes a menu's frame draws as it morphs: the blob it grows out of
 /// and shrinks into, its stretch under a finger and its flex.
 extension _MenuShapes on MenuMotion {
-  /// The blob a context menu with the frame [menu] grows out of, centered
-  /// on the held view.
-  Rect _blobIn(Rect menu) {
-    final size = MenuAttachment.blobSize(_source.shape.size, menu.height);
-    return Rect.fromCenter(
-      center: _source.shape.center,
-      width: size.width,
-      height: size.height,
-    );
-  }
-
   MenuBlob _blobFor(
     _MenuFrame of,
     Rect frame, {
@@ -75,9 +64,11 @@ extension _MenuShapes on MenuMotion {
     );
   }
 
-  /// A context menu's shape: a straight line on the progress from the blob
-  /// at the held view's center to [frame], flexed by the finger on it, its
-  /// corners from the blob's capsule to the menu's.
+  /// A context menu's shape: the held view's size
+  /// ([MenuAttachment.originSize]) turning into [frame]'s, flexed by the
+  /// finger on it, while the whole grows from [MenuAttachment.originScale] and
+  /// moves from the held view's center to the frame's; its corners go from a
+  /// capsule's to the menu's.
   MenuBlob _attachedBlobFor(
     _MenuFrame of,
     Rect frame, {
@@ -85,24 +76,25 @@ extension _MenuShapes on MenuMotion {
     required MenuFlexShape flex,
   }) {
     final p = _progress.valueAt(of.time);
-    final from = _blobIn(of.rect);
+    final from = MenuAttachment.originSize(_source.shape.size, of.rect.size);
     final to = flexedRect(frame, flex);
-    final rect = Rect.lerp(from, to, p)!;
-    final width = from.width + (frame.width - from.width) * p;
-    final height = from.height + (frame.height - from.height) * p;
-    final scale = frame.width > 0 ? width / frame.width : 1.0;
-    final fromRadius = math.min(from.width, from.height) / 2;
+    const small = MenuAttachment.originScale;
+    final scale = math.max<double>(0, small + (1 - small) * p);
+    final local = Size.lerp(from, to.size, p)!;
+    final rect = Rect.fromCenter(
+      center: Offset.lerp(_source.shape.center, to.center, p)!,
+      width: math.max(0, local.width) * scale,
+      height: math.max(0, local.height) * scale,
+    );
+    final fromRadius = from.shortestSide / 2;
     final toRadius =
         math.min(_tuning.cornerRadius, frame.height / 2) * parentScale;
     final radius = fromRadius + (toRadius - fromRadius) * p.clamp(0.0, 1.0);
     return MenuBlob(
       rect: rect,
-      radius: math.max(
-        0,
-        math.min(radius, math.min(rect.width, rect.height) / 2),
-      ),
+      radius: math.max(0, math.min(radius * scale, rect.shortestSide / 2)),
       scale: scale,
-      localSize: Size(frame.width, scale > 0 ? height / scale : frame.height),
+      localSize: local,
     );
   }
 

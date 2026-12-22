@@ -11032,7 +11032,6 @@ class MenuAttachment
     double margin = ...,
   })
   final double accessory
-  static Size blobSize(Size held, double menuHeight)
   static Size fitPreview({
     required Size preferred,
     required Size bounds,
@@ -11043,8 +11042,9 @@ class MenuAttachment
   final double gap
   final Rect held
   final double margin
-  static const double measuredBlobScale
   static const double measuredGap
+  static const double originScale
+  static Size originSize(Size held, Size menu)
   final Rect preview
   overrides: ==, hashCode, toString
 class MenuBlob
@@ -11200,7 +11200,6 @@ final class MenuMotion extends Motion with Presented, Sourced
   void close(double t)
   void closeAfterRelease(double t)
   double get contentBlur
-  RRect get contentClip
   double get contentOpacity
   Rect get contentRect
   double get contentScale
@@ -11231,6 +11230,7 @@ final class MenuMotion extends Motion with Presented, Sourced
   Rect get menuRect
   double get menuWidth
   GlassMenuMetrics get metrics
+  bool onPreview(Offset position)
   void openAfterTap(double t)
   void openCard(double t, int index)
   Offset origin
@@ -11253,6 +11253,7 @@ final class MenuMotion extends Motion with Presented, Sourced
   void pointerMove(double t, Offset position)
   void pointerUp(double t)
   double get pressScale
+  Offset get previewPull
   Offset get previewShift
   double get progress
   void relayout({

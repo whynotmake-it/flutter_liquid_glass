@@ -203,6 +203,7 @@ void main() {
       motion.advance(0.05);
     }
     final before = reduced.menuBlob.rect;
+    final glass = reduced.glassOpacity;
     for (final motion in [reduced, morphing]) {
       motion.close(0.05);
     }
@@ -212,7 +213,7 @@ void main() {
       lessThan(0.5),
     );
     expect((reduced.menuBlob.rect.width - before.width).abs(), lessThan(0.5));
-    expect(reduced.glassOpacity, closeTo(1, 0.01));
+    expect(reduced.glassOpacity, glass);
     for (var t = 0.05 + 1 / 60; t < 1.5; t += 1 / 60) {
       reduced.advance(t);
       morphing.advance(t);

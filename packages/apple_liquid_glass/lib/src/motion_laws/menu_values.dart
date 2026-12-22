@@ -12,9 +12,6 @@ export 'package:apple_liquid_glass/foundation.dart' show GlassOutline;
 
 /// How the page under an open menu dims: black, alpha only, on a spring
 /// of its own that starts a delay after the menu's open or close.
-///
-/// The dim's springs are the menu's presentation: a context menu's content
-/// moves on them too, between its dismissed layout and its frame.
 @immutable
 class const MenuDim({
   /// The spring the dim comes in on.
@@ -23,8 +20,7 @@ class const MenuDim({
   /// Seconds from the menu's open to the dim's.
   required final double openDelay,
 
-  /// The spring the dim goes on; the menu's glass fades on it too as the
-  /// menu closes.
+  /// The spring the dim goes on.
   required final Spring closeSpring,
 
   /// Seconds from the menu's close to the dim's.
@@ -143,8 +139,8 @@ class FusionTurns(
 }
 
 /// Where a context menu stands and what it grows out of: UIKit's context
-/// menu attaches to the lifted preview of the held view and grows out of a
-/// blob at the held view's center, on glass of its own.
+/// menu attaches to the lifted preview of the held view and grows out of
+/// the held view's center, on glass of its own.
 ///
 /// [MenuMotion.placeAttached] places the menu beside [preview], and
 /// [MenuMotion.previewShift] is how far the preview moves to fit.
@@ -208,24 +204,23 @@ class const MenuAttachment({
   /// Measured on an iPhone 16 Pro (context-menu passport, "Spec").
   static const double measuredGap = 16;
 
-  /// The share of the held view a context menu grows out of.
+  /// The scale a context menu's shape grows from, on top of turning from the
+  /// held view's size ([originSize]) into its own.
   ///
-  /// Fitted to the menu morph on an iPhone 16 Pro (context-menu passport,
-  /// "Spec").
-  static const double measuredBlobScale = 0.4;
+  /// Measured (context-menu passport, "The morph under the finger").
+  static const double originScale = 0.4;
 
-  /// The blob a context menu of [menuHeight] grows out of and retracts into
-  /// for a held view of [held] size, centered on the held view:
-  /// [measuredBlobScale] of the held view's shorter side tall and of its
-  /// width, at most that share of the menu's height, wide.
+  /// The size a context menu of [menu] size grows out of and retracts into
+  /// for a held view of [held] size, before [originScale]: the held view's
+  /// own, no wider than the menu's shorter side and no taller than wide.
   ///
-  /// Fitted to an iPhone 16 Pro's menu morph at its smallest (context-menu
-  /// passport, "Spec"); the width cap was measured under a 208 point menu,
-  /// the only menu height recorded.
-  static Size blobSize(Size held, double menuHeight) => Size(
-    measuredBlobScale * math.min(held.width, menuHeight),
-    measuredBlobScale * held.shortestSide,
-  );
+  /// Measured with held views from 80 by 80 to 370 by 52 points and menus of
+  /// one, three and six rows (context-menu passport, "The morph under the
+  /// finger").
+  static Size originSize(Size held, Size menu) {
+    final width = math.min(held.width, menu.shortestSide);
+    return Size(width, math.min(held.height, width));
+  }
 
   @override
   bool operator ==(Object other) =>

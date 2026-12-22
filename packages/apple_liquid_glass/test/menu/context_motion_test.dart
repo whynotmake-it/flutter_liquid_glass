@@ -29,15 +29,18 @@ Size _card(Map<String, Object?> c) {
   return Size(size[0].toDouble(), size[1].toDouble());
 }
 
-/// A context menu motion for a [size] view held at [_held], with a menu of
+/// A context menu motion for a [size] view held at [at], with a menu of
 /// four rows [height] points tall in all.
-MenuMotion _motion(Size size, {double height = 208}) {
+MenuMotion _motion(Size size, {double height = 208, Offset at = _held}) {
   final held = Rect.fromCenter(
-    center: _held,
+    center: at,
     width: size.width,
     height: size.height,
   );
-  final lift = GlassContextMenuInternal.previewScale(size);
+  final preview = MenuAttachment.fitPreview(
+    preferred: size * GlassContextMenuInternal.previewScale(size),
+    bounds: _screen,
+  );
   return MenuMotionInternal.create(
     source: MenuSource(held),
     bounds: _screen,
@@ -50,9 +53,9 @@ MenuMotion _motion(Size size, {double height = 208}) {
     attachment: MenuAttachment(
       held: held,
       preview: Rect.fromCenter(
-        center: _held,
-        width: size.width * lift,
-        height: size.height * lift,
+        center: at,
+        width: preview.width,
+        height: preview.height,
       ),
     ),
   );
@@ -90,16 +93,16 @@ double _replayError(
   return best;
 }
 
-/// A spring of [response] seconds and [damping] under 1 from 0 toward 1,
-/// [t] seconds after it started at rest; 0 before.
-double _step(double response, double damping, double t) {
-  if (t <= 0) return 0;
-  final w = 2 * math.pi / response;
-  final wd = w * math.sqrt(1 - damping * damping);
-  return 1 -
-      math.exp(-damping * w * t) *
-          (math.cos(wd * t) + damping * w / wd * math.sin(wd * t));
-}
+Map<String, Object?> _simulator(String name) => (jsonDecode(
+  Fixtures.read('test/fixtures/ios27/context_menu/$name.json'),
+) as Map).cast<String, Object?>();
+
+List<Map<String, Object?>> _cases(Map<String, Object?> json) =>
+    (json['cases']! as List).cast<Map<String, Object?>>();
+
+List<double> _numbers(Object? raw) => [
+  for (final value in raw! as List) (value! as num).toDouble(),
+];
 
 void main() {
   test('the context morph runs on the preview spring both ways, without '
@@ -113,15 +116,20 @@ void main() {
     expect(MenuTuning.context.closeSpring, spec.eject);
   });
 
-  test('the blob is 0.4 of the held view at its center on every recorded '
-      'size', () {
+  test('the menu starts at 0.4 of the held view, no wider than its own '
+      'shorter side, on every recorded size', () {
     final growth = _json('growth');
     var count = 0;
     for (final c in (growth['cases']! as List).cast<Map<String, Object?>>()) {
       final blob = (c['blob'] as List?)?.cast<num>();
       if (blob == null) continue;
       final menu = (c['menu']! as List).cast<num>();
-      final size = MenuAttachment.blobSize(_card(c), menu[3].toDouble());
+      final size =
+          MenuAttachment.originSize(
+            _card(c),
+            Size(menu[2].toDouble(), menu[3].toDouble()),
+          ) *
+          MenuAttachment.originScale;
       expect(
         size.width,
         closeTo(blob[0].toDouble(), 0.4),
@@ -138,7 +146,7 @@ void main() {
   });
 
   test('the menu stands 16 points below the lifted preview, centered on it, '
-      'and starts as the blob', () {
+      'and starts out of the held view', () {
     final growth = _json('growth');
     for (final c in (growth['cases']! as List).cast<Map<String, Object?>>()) {
       final blob = (c['blob'] as List?)?.cast<num>();
@@ -282,95 +290,191 @@ void main() {
     expect(tall.shift.dy, lessThan(0));
   });
 
-  test("a context menu's content closes into its dismissed layout as the "
-      "iOS 27.2 simulator's frames show it, on UIKit's dismiss spring, and "
-      "opens out of it on UIKit's present spring", () {
-    // A 282 x 160 card held at its center, lifted to 308 x 175, its four
-    // row menu 16 points above it (the simulator's frames, in points).
-    const held = Rect.fromLTWH(60, 420, 282, 160);
-    const preview = Rect.fromLTWH(47, 412.6667, 308, 175);
-    final motion = MenuMotionInternal.create(
-      source: MenuSource(held),
-      bounds: _screen,
-      tuning: MenuTuning.context,
-      padding: const EdgeInsets.only(top: 62, bottom: 100),
-      layout: ({required bool reversed}) =>
-          MenuLayout.uniform(4, rowHeight: 42, reversed: reversed),
-      attachment: const MenuAttachment(held: held, preview: preview),
-    );
-    void expectRect(Rect actual, Rect expected, double within, String why) {
-      expect(actual.left, closeTo(expected.left, within), reason: why);
-      expect(actual.top, closeTo(expected.top, within), reason: why);
-      expect(actual.width, closeTo(expected.width, within), reason: why);
-      expect(actual.height, closeTo(expected.height, within), reason: why);
+  for (final c in _cases(_simulator('morph'))) {
+    test('${c['name']}: the shape and its content follow the simulator at '
+        'every progress', () {
+      final [x, y, width, height] = _numbers(c['held']);
+      final menu = _numbers(c['menu']);
+      final frames = _frames(c['frames']);
+      final motion = _motion(
+        Size(width, height),
+        height: menu[3],
+        at: Offset(x, y),
+      );
+      motion.open(0);
+      motion.advance(3);
+      expect(motion.menuRect.center.dx, closeTo(menu[0], 0.4));
+      expect(motion.menuRect.center.dy, closeTo(menu[1], 0.4));
+      final drift = motion.menuRect.center - Offset(menu[0], menu[1]);
+      motion.close(3);
+      var next = frames.length - 1;
+      var last = motion.progress;
+      var before = motion.menuBlob.rect;
+      for (var t = 3.0; next >= 0 && t < 4; t += 0.0005) {
+        motion.advance(t);
+        final p = motion.progress;
+        final rect = motion.menuBlob.rect;
+        for (; next >= 0 && frames[next][0] >= p; next--) {
+          final [at, x, y, w, h] = frames[next];
+          final ours = p == last
+              ? rect
+              : Rect.lerp(before, rect, (last - at) / (last - p))!;
+          expect(ours.width, closeTo(w, 0.05), reason: 'width at $at');
+          expect(ours.height, closeTo(h, 0.05), reason: 'height at $at');
+          expect(ours.center.dx, closeTo(x + drift.dx * at, 0.05));
+          expect(ours.center.dy, closeTo(y + drift.dy * at, 0.05));
+          final content = motion.contentRect;
+          final fill = math.max(rect.width / 250, rect.height / menu[3]);
+          expect(content.topLeft, rect.topLeft, reason: 'content at $at');
+          expect(content.width, closeTo(250 * fill, 1e-6));
+          expect(content.height, closeTo(menu[3] * fill, 1e-6));
+          expect(motion.contentScale, closeTo(fill, 1e-9));
+        }
+        last = p;
+        before = rect;
+      }
+      expect(next, -1, reason: 'every frame is met');
+    });
+  }
+
+  test('the glass and the rows leave before the shape is back in the held '
+      'view, and come the same way', () {
+    final motion = _motion(const Size(120, 80));
+    motion.open(0);
+    void expectPresence(double t) {
+      final p = motion.progress.clamp(0.0, 1.0);
+      expect(motion.glassOpacity, closeTo(p * p * p, 1e-9), reason: '$t');
+      expect(motion.contentOpacity, closeTo(p * p, 1e-9), reason: '$t');
+      expect(
+        motion.contentBlur / motion.contentScale,
+        closeTo(4 * math.max(0, 1 - motion.progress), 1e-9),
+        reason: '$t',
+      );
     }
 
-    const dismissed = Rect.fromLTWH(176, 382.4533, 50, 37.6);
-    motion.open(0);
-    motion.advance(0);
-    expectRect(
-      motion.menuRect,
-      const Rect.fromLTWH(76, 208.6667, 250, 188),
-      0.01,
-      'frame',
-    );
-    expect(motion.contentOpacity, 0);
-    expectRect(motion.contentRect, dismissed, 0.1, 'open, start');
-    for (final t in [0.05, 0.1, 0.2, 0.3, 0.5]) {
+    for (var t = 0.0; t < 2; t += _frame) {
       motion.advance(t);
-      final c = _step(0.32, 0.8, t - 0.0145);
-      expect(motion.contentOpacity, closeTo(c.clamp(0, 1), 1e-6), reason: '$t');
-      expect(motion.contentScale, closeTo(0.2 + 0.8 * c, 1e-6), reason: '$t');
-      expect(motion.contentBlur, 0, reason: '$t');
+      expectPresence(t);
     }
-    motion.advance(2);
-    expectRect(motion.contentRect, motion.menuRect, 0.01, 'open');
-    expect(motion.contentClip.tlRadiusX, closeTo(32, 0.01));
-    motion.close(3);
-    final samples = <(double, Rect)>[(motion.contentScale, motion.contentRect)];
-    for (var i = 1; i <= 120; i++) {
-      final dt = i / 120;
-      motion.advance(3 + dt);
-      final c = 1 - _step(0.35, 0.85, dt - 0.0125);
-      expect(
-        motion.contentOpacity,
-        closeTo(c.clamp(0, 1), 1e-6),
-        reason: '$dt',
-      );
-      expect(motion.contentScale, closeTo(0.2 + 0.8 * c, 1e-6), reason: '$dt');
-      samples.add((motion.contentScale, motion.contentRect));
+    expect(motion.glassOpacity, closeTo(1, 1e-3));
+    motion.close(2);
+    expect(motion.isClosing, isTrue);
+    final held = motion.source.shape;
+    var inside = 0;
+    for (var t = 2.0; t < 3 && motion.isPresented; t += _frame) {
+      motion.advance(t);
+      expectPresence(t);
+      if (!held.contains(motion.menuBlob.rect.bottomCenter)) continue;
+      inside++;
+      expect(motion.glassOpacity, lessThan(0.03), reason: '$t');
     }
-    // The menu view's frames as it closes, by its scale; its scale dips to
-    // 0.195 and it ends a fifth of its size touching the held view's top.
-    for (final (scale, frame) in <(double, Rect)>[
-      (0.8889, const Rect.fromLTWH(89.8822, 232.792, 222.2356, 167.1212)),
-      (0.521, const Rect.fromLTWH(135.8785, 312.7274, 130.243, 97.9427)),
-      (0.2974, const Rect.fromLTWH(163.8225, 361.2901, 74.3551, 55.915)),
-    ]) {
-      final i = samples.indexWhere(((double, Rect) s) => s.$1 <= scale);
-      expect(i, greaterThan(0), reason: 'scale $scale');
-      final (s0, r0) = samples[i - 1];
-      final (s1, r1) = samples[i];
-      final ours = Rect.lerp(r0, r1, (scale - s0) / (s1 - s0))!;
-      expectRect(ours, frame, 0.1, 'scale $scale');
-    }
-    expect(
-      samples.map(((double, Rect) s) => s.$1).reduce(math.min),
-      closeTo(0.195, 0.001),
-    );
-    expectRect(samples.last.$2, dismissed, 0.1, 'closed');
+    expect(inside, greaterThan(5));
   });
 
-  test("a button menu's content keeps riding its shape", () {
-    final motion = MenuMotion(
-      source: MenuSource(const Rect.fromLTWH(151, 300, 100, 44)),
-      bounds: _screen,
-      itemCount: 4,
-    );
-    motion.open(0);
-    for (final t in [0.0, 0.1, 0.3, 2.0]) {
-      motion.advance(t);
-      expect(motion.contentClip, motion.menuBlob.rrect, reason: '$t');
+  test('the finger that holds the menu open leaves it still and unlit', () {
+    final motion = _motion(const Size(120, 80));
+    motion.holdOpen(0, _held);
+    motion.advance(2);
+    final still = motion.menuBlob.rect;
+    void expectStill() {
+      final rect = motion.menuBlob.rect;
+      expect((rect.topLeft - still.topLeft).distance, lessThan(1e-9));
+      expect((rect.bottomRight - still.bottomRight).distance, lessThan(1e-9));
+      expect(motion.contentStretch, const Offset(1, 1));
+      expect(motion.touchGlow, isNull);
+    }
+
+    for (var i = 0; i < 240; i++) {
+      final t = 2 + i * _frame;
+      final angle = i * math.pi / 30;
+      motion.pointerMove(
+        t,
+        _held + Offset(40 * math.cos(angle), 60 * math.sin(angle)),
+      );
+      expectStill();
+    }
+    motion.pointerMove(4, motion.menuRect.center);
+    motion.advance(4.3);
+    expectStill();
+    expect(motion.isOpen, isTrue);
+  });
+
+  for (final c in _cases(_simulator('preview_drag'))) {
+    test('${c['name']}: the preview follows the finger as the simulator '
+        'shows', () {
+      final [homeX, homeY] = _numbers(c['home']);
+      final finger = _frames(c['finger']);
+      final device = _frames(c['preview']);
+      final motion = _motion(const Size(120, 80), height: 146);
+      final ours = <(double, Offset)>[];
+      var next = 1;
+      if (finger.last[0] > 2) {
+        motion.holdOpen(0.8, _held);
+      } else {
+        motion.open(-2);
+        motion.advance(-0.1);
+        motion.pointerDown(0, _held);
+      }
+      for (var i = 0; i < 6.5 / _frame; i++) {
+        final t = i * _frame;
+        for (; next < finger.length && finger[next][0] <= t; next++) {
+          final [at, x, y, phase] = finger[next];
+          if (at < motion.now) continue;
+          if (phase == 3) {
+            motion.pointerUp(at);
+          } else {
+            motion.pointerMove(at, Offset(x, y));
+          }
+        }
+        if (t >= motion.now) motion.advance(t);
+        ours.add((t, motion.previewPull));
+      }
+      // The recorder sees a touch about two frames before the screen shows
+      // what it did.
+      var best = double.infinity;
+      for (var lag = 0; lag <= 5; lag++) {
+        var squares = 0.0;
+        for (final [t, x, y] in device) {
+          final i = ((t / _frame).round() - lag).clamp(0, ours.length - 1);
+          squares +=
+              (ours[i].$2 - Offset(x - homeX, y - homeY)).distanceSquared;
+        }
+        best = math.min(best, math.sqrt(squares / device.length));
+      }
+      expect(best, lessThan(0.4));
+      expect(ours.last.$2.distance, lessThan(0.01));
+    });
+  }
+
+  test('a finger pulls the preview away from the menu, never toward it, and '
+      'a closing menu takes the pull down with it', () {
+    for (final (at, away) in [
+      (_held, const Offset(0, -1)),
+      (const Offset(201, 700), const Offset(0, 1)),
+    ]) {
+      final motion = _motion(const Size(120, 80), at: at);
+      motion.holdOpen(0, at);
+      motion.advance(1);
+      expect(motion.opensDown, away.dy < 0);
+      motion.pointerMove(1, at - away * 20);
+      motion.pointerMove(1.1, at - away * 90);
+      motion.advance(2);
+      expect(motion.previewPull, Offset.zero);
+      motion.pointerMove(2, at + away * 90);
+      motion.advance(3);
+      expect(motion.previewPull.dx, 0);
+      expect(motion.previewPull.dy * away.dy, inInclusiveRange(4, 12));
+      expect(motion.onPreview(at), isTrue);
+      motion.close(3);
+      expect(motion.onPreview(at), isFalse);
+      var pull = motion.previewPull.distance;
+      for (var t = 3.0; t < 4; t += _frame) {
+        motion.advance(t);
+        expect(motion.previewPull.distance, lessThanOrEqualTo(pull + 0.01));
+        pull = motion.previewPull.distance;
+      }
+      expect(pull, lessThan(1e-9));
+      expect(motion.isPresented, isFalse);
     }
   });
 }

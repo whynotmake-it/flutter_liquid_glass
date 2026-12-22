@@ -13,11 +13,15 @@ part of 'menu_anchor.dart';
 /// control in [child] does not run on the release, which opens the menu. Held
 /// for 0.78 s, the page dims (20 percent light, 48 percent dark), the preview
 /// lifts to 1.15 times its size (26 points at most), fitted into the safe area,
-/// and the menu grows out of a blob at its center beside it, on one spring of
-/// response 0.284 s. The finger then slides onto a row and chooses it on
-/// release; let go on the preview, it leaves the menu open. A tap outside,
-/// Escape and Back close it. [previewBuilder] draws the open preview in place
-/// of a copy of [child], fading in as it lifts.
+/// and the menu grows out of its center beside it, on one spring of response
+/// 0.284 s. The finger then slides onto a row and chooses it on release; let go
+/// on the preview, it leaves the menu open. While the finger moves, the menu
+/// stands still and unlit, and the preview follows it a few points, across and
+/// away from the menu; a new finger on the open preview pulls it the same way.
+/// A tap outside, Escape and Back close the menu, which shrinks back toward the
+/// preview's center and clears on the way, its glass gone before it is there.
+/// [previewBuilder] draws the open preview in place of a copy of [child],
+/// fading in as it lifts.
 ///
 /// An open menu closes when the window's size or safe area changes, its
 /// preview landing on [child] where it stands then, and lays itself out again
@@ -56,10 +60,13 @@ part of 'menu_anchor.dart';
 /// preview's lift and the spring of the preview and the menu (context menu
 /// passport, "Spec"). Measured on an iPhone 16 Pro: the hold and the dim
 /// (context menu passport, "Spec"). Fitted to iOS 27.2 simulator frames: the
+/// menu's shape, glass and rows on the way out and back, and the preview under
+/// the finger (context menu passport, "The morph under the finger"); the
 /// close under Reduce Motion (context menu passport, "Reduce Motion and large
 /// Dynamic Type, button menu"). NEAR: under Reduce Motion the dim keeps its
-/// overshoot, where iOS's rises without it on a spring not measured; the
-/// preview's way back is not measured and rides the menu's close.
+/// overshoot, where iOS's rises without it on a spring not measured, and the
+/// preview follows the finger as without it, not measured; the preview's way
+/// back is not measured and rides the menu's close.
 ///
 /// See also:
 ///
@@ -451,7 +458,11 @@ class _ContextMenuState() extends _MenuHost<GlassContextMenu> {
   Rect _previewNow() {
     final motion = _motion;
     if (motion == null) return _home;
-    return Rect.lerp(_home, _previewRect, motion.progress) ?? _previewRect;
+    return Rect.lerp(
+      _home,
+      _previewRect,
+      motion.progress,
+    )!.shift(motion.previewPull);
   }
 
   @override

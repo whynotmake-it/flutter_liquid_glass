@@ -116,6 +116,13 @@ extension _MenuCommands on MenuMotion {
       card.flex.up(t);
     }
     _touchGlow.pointerUp(t);
+    if (_pull.target != Offset.zero) {
+      _pull.retarget(
+        t,
+        Offset.zero,
+        spring: MenuTuning.previewReturnSpring,
+      );
+    }
     _frameMemo = null;
   }
 }

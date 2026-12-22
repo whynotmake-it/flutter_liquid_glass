@@ -14,12 +14,31 @@ class _Pointer({
   /// it. A touch elsewhere does neither wherever it goes (an iPhone 16 Pro);
   /// a touch from before the menu showed is on the list wherever it rests.
   final bool touchesTopList = true,
+
+  /// Whether the touch pulls a context menu's preview.
+  final bool pullsPreview = false,
 }) {
   bool openedByHold = false;
   bool leftButton = false;
 
   /// The flex this finger stretches, once it does.
   MenuFlex? flex;
+
+  final Offset _landed = position;
+  Offset? _pullsFrom;
+
+  /// How far the finger at [position] has dragged the preview, counted from
+  /// where it had moved enough to; null until then, or for a finger that
+  /// pulls nothing.
+  Offset? pullTo(Offset position) {
+    if (!pullsPreview) return null;
+    if (_pullsFrom == null &&
+        (position - _landed).distance >= MenuTuning.previewPullSlop) {
+      _pullsFrom = position;
+    }
+    final from = _pullsFrom;
+    return from == null ? null : position - from;
+  }
 }
 
 /// A damped spring driven by an input.

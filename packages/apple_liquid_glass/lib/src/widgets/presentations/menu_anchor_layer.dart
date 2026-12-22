@@ -340,7 +340,9 @@ class _MenuLayerState() extends State<_MenuLayer> implements MenuLayerScope {
       controller: _zones,
       port: _host._port,
       slides: true,
-      slidesFrom: (position) => motion.areaAt(position) == MenuArea.list,
+      slidesFrom: (position) =>
+          motion.areaAt(position) == MenuArea.list ||
+          motion.onPreview(position),
       zoneAt: _zoneAt,
       feedback: _feedback,
       arrows: InputZoneArrows.grid,
@@ -380,7 +382,7 @@ class _MenuLayerState() extends State<_MenuLayer> implements MenuLayerScope {
             (motion) => ClipRRect(
               clipper: MenuClip(
                 motion.cards.length < 2
-                    ? motion.contentClip
+                    ? motion.menuBlob.rrect
                     : RRect.fromRectAndRadius(Rect.largest, Radius.zero),
               ),
               child: menuPlacement(
