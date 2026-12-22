@@ -18,7 +18,7 @@ import 'package:liquid_glass_renderer/src/rendering/liquid_glass_blend_group.dar
 
 import 'motion_laws/support/onset.dart' show pumpedSeconds;
 import 'scenarios/scenario_support.dart';
-import 'support/islands.dart' show contentBlurOf;
+import 'support/islands.dart';
 
 // Before Flutter 3.48 a proxy box whose child has no baseline asserts as it
 // works out its dry baseline (flutter/flutter#189723), Flutter's own
@@ -1456,25 +1456,74 @@ void main() {
     await tester.pump();
     await tester.pump();
     final leaving = _boxOf(tester, 'cdef');
-    final container = tester.getRect(find.byType(GlassContainer));
     tester.state<_BarState>(find.byType(_Bar)).change(['ab']);
     await tester.pump();
-    final content = find.descendant(
-      of: find.byType(GlassContainer),
-      matching: find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString() == '_LeavingContentImage',
-      ),
-    );
-    final painters = tester.renderObjectList<RenderBox>(content);
-    expect(
-      painters,
-      contains(
-        paints..drawImageRect(destination: leaving.shift(-container.topLeft)),
-      ),
-    );
+    expectLeavingContentOver(tester, leaving);
     await tester.pumpAndSettle();
-    for (final painter in tester.renderObjectList<RenderBox>(content)) {
+    for (final painter in tester.renderObjectList(leavingContents)) {
       expect(painter, paintsNothing);
+    }
+  });
+
+  testWidgets('the content of an island that leaves from the end of its '
+      'container is seen to go, alone or as another comes in its place', (
+    tester,
+  ) async {
+    const ink = Color(0xFF000000);
+    final boundary = GlobalKey();
+    Widget bar(String? id) => scenarioApp(
+      RepaintBoundary(
+        key: boundary,
+        child: SizedBox(
+          width: 300,
+          height: 60,
+          child: GlassContainer(
+            spacing: 8,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: id == null
+                  ? null
+                  : GlassIsland(
+                      key: ValueKey(id),
+                      id: id,
+                      child: SizedBox.square(
+                        dimension: 60,
+                        child: id == 'inked'
+                            ? const Center(
+                                child: ColoredBox(
+                                  color: ink,
+                                  child: SizedBox.square(dimension: 20),
+                                ),
+                              )
+                            : null,
+                      ),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<int> inked() async => (await tester.runAsync(() async {
+      final render =
+          boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      final image = await render.toImage();
+      final bytes = (await image.toByteData())!;
+      image.dispose();
+      var count = 0;
+      for (var at = 0; at < bytes.lengthInBytes; at += 4) {
+        if (bytes.getUint32(at) == 0x000000FF) count++;
+      }
+      return count;
+    }))!;
+    for (final next in [null, 'plain']) {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(bar('inked'));
+      await tester.pumpAndSettle();
+      expect(await inked(), 400);
+      await tester.pumpWidget(bar(next));
+      expect(await inked(), greaterThan(300), reason: 'as it turns to $next');
+      await tester.pumpAndSettle();
+      expect(await inked(), 0);
     }
   });
 

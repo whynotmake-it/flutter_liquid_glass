@@ -106,3 +106,30 @@ double contentBlurOf(WidgetTester tester, Finder content) {
   }
   return 0;
 }
+
+/// The images of the contents of leaving islands, in their containers.
+final leavingContents = find.descendant(
+  of: find.byType(GlassContainer),
+  matching: find.byWidgetPredicate(
+    (widget) => widget.runtimeType.toString() == '_LeavingContentImage',
+  ),
+);
+
+/// Expects that the content of an island that left is drawn over [rect] on
+/// screen: its image centered in its box, which its body moves to where it
+/// stands.
+void expectLeavingContentOver(WidgetTester tester, Rect rect) {
+  final painters = tester.renderObjectList<RenderBox>(leavingContents);
+  final centered = Alignment.center.inscribe(
+    rect.size,
+    Offset.zero & painters.first.size,
+  );
+  expect(painters, contains(paints..drawImageRect(destination: centered)));
+  expect(
+    [
+      for (final painter in painters)
+        MatrixUtils.transformRect(painter.getTransformTo(null), centered),
+    ],
+    contains(rectMoreOrLessEquals(rect, epsilon: 1e-6)),
+  );
+}

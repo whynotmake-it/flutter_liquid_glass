@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'motion_laws/support/onset.dart' show pumpedSeconds;
+import 'support/islands.dart' show expectLeavingContentOver;
 
 final class const _Island(
   final String id,
@@ -514,15 +515,9 @@ void main() {
     final held = _ghosts(tester).single;
     expect(held.rect, b.rect);
     expect(held.opacity, 1);
-    final content = find.descendant(
-      of: find.byType(GlassContainer),
-      matching: find.byWidgetPredicate(
-        (widget) => widget.runtimeType.toString() == '_LeavingContentImage',
-      ),
-    );
-    expect(
-      content.evaluate().map((element) => element.renderObject),
-      contains(paints..drawImageRect(destination: b.rect)),
+    expectLeavingContentOver(
+      tester,
+      b.rect.shift(tester.getTopLeft(find.byType(GlassContainer))),
     );
     await tester.pumpAndSettle();
 

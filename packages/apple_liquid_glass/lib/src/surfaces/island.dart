@@ -538,7 +538,7 @@ final class _LeaveSlot(GlassContainerMotion owner, var Glass glass) {
   // Where that content draws in the rect it drew in, as the body shrinks
   // into a neighbour.
   late final MotionSelection<GlassFrame> contentFrame = motion.select(
-    (motion) => motion.contentIn(content.value?.rect.size ?? Size.zero),
+    (motion) => motion.contentIn(content.value?.size ?? Size.zero),
   );
 
   void showContent(_LeavingContent? next) {
@@ -562,9 +562,9 @@ typedef _Placement = ({bool apart, bool blurred});
 _Placement _placementOf(GlassFrame frame) =>
     (apart: frame.apart, blurred: frame.blur > 0);
 
-/// A leaving island's content: an image of it as it last drew, and the
-/// rect it drew in, in the container's coordinates.
-final class const _LeavingContent(final ui.Image image, final Rect rect) {}
+/// A leaving island's content: an image of it as it last drew, and the size
+/// it drew at. The body it lies on has its place.
+final class const _LeavingContent(final ui.Image image, final Size size) {}
 
 /// A union in a container: its namespace, its id and whether its glass is
 /// clear.
@@ -1049,12 +1049,6 @@ class _GlassContainerState() extends State<GlassContainer> {
     }
     for (final slot in _slots) {
       slot.motion.carry(shift);
-      if (slot.content.value case final content?) {
-        slot.content.value = _LeavingContent(
-          content.image,
-          content.rect.shift(shift),
-        );
-      }
     }
     _leavingMembers.carry(shift);
   }
@@ -2383,7 +2377,7 @@ class _GlassContainerState() extends State<GlassContainer> {
       _slotOf(departure.island)
         ..identity = departure.identity
         ..startedAt = now
-        ..showContent(image == null ? null : _LeavingContent(image, from))
+        ..showContent(image == null ? null : _LeavingContent(image, from.size))
         ..motion.leave(
           now,
           from: from,
@@ -2879,7 +2873,8 @@ class _RenderLeavingContent(
   void paint(PaintingContext context, Offset offset) {
     final content = _content.value;
     if (content == null) return;
-    final box = content.rect.shift(offset);
+    // The body centers its child on itself, wherever it stands.
+    final box = Alignment.center.inscribe(content.size, offset & size);
     final frame = _frame.value;
     final toBox = GlassBody.of(frame, box.size).childToBox;
     final blur = GlassFrame.visibleBlur(frame.contentBlur);
