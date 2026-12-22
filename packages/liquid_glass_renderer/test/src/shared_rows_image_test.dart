@@ -198,9 +198,10 @@ void runSharedRowsImageTests(SubmittedSceneCapture binding) {
       expect(plan.reads.map((read) => read.imageOf), everyElement(isNull));
     }
     // Under the glass over the rows, rows drawn from images and rows read in
-    // the frame differ by up to 17 levels on the host and 22 on a Mac,
-    // shared or not: the glass's copy draws a row's image where it would
-    // replay the row.
+    // the frame differ by up to 4 levels on the host and 10 on a Mac, shared
+    // or not: the glass's copy, two device pixels a pixel, draws a row's
+    // image where it would replay the row. The nearest pixel of that image
+    // lay 33 levels off, and 78 between two images of one row.
     for (var at = 0; at < _frames; at++) {
       expect(
         _largestDifferenceOutside(
@@ -212,11 +213,13 @@ void runSharedRowsImageTests(SubmittedSceneCapture binding) {
         reason: 'frame $at',
       );
       if (at == 0) continue;
-      expect(
-        largestDifference(shared[at].$1, ownImages[at].$1),
-        lessThanOrEqualTo(2),
-        reason: 'frame $at',
-      );
+      for (final other in [inFrame, ownImages]) {
+        expect(
+          largestDifference(shared[at].$1, other[at].$1),
+          lessThanOrEqualTo(10),
+          reason: 'frame $at',
+        );
+      }
     }
   }, skip: skipProperGlassTests);
 }

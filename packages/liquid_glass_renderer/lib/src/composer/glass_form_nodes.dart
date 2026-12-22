@@ -80,13 +80,102 @@ final class PictureNode extends FormNode {
     picture = drawn;
     local = bounds;
     _seen = world.stamp;
-    screen = drawn == null
-        ? Rect.zero
-        : world.reaching(bounds.shift(world.canvasShift));
+    screen = drawn == null ? Rect.zero : _placeIn(world);
     changedAt = form.frame;
     form._log(order, _union(before, screen));
     return true;
   }
+
+  // Where it lies on the screen under [world].
+  Rect _placeIn(FormWorld world) =>
+      world.reaching(local.shift(world.canvasShift));
+}
+
+/// An opaque ground.
+@internal
+final class GroundNode extends PictureNode implements PlanGround {
+  /// Creates the node.
+  GroundNode(LiquidGlassGroundLayer super.layer);
+
+  /// The color it fills with.
+  Color get color => (layer as LiquidGlassGroundLayer).color;
+
+  Rect _hides = Rect.zero;
+  bool _opaque = false;
+
+  /// It as the page of the glass it holds.
+  late final PlanGround page = _Page(this);
+  Rect _whole = Rect.zero;
+
+  @override
+  Rect get shown => _hides;
+
+  @override
+  bool get isPage => false;
+
+  @override
+  Rect? get clip => parent!.world.clip;
+
+  /// Whether glass that draws [drawn], at [glass] in paint order, lies on it as
+  /// on a page as large as [screen].
+  ///
+  /// A page on its way fills whole device pixels only, one fewer than the
+  /// screen where it lies between them.
+  bool holdsAsPage(int glass, Rect drawn, Rect screen, double pixel) =>
+      glass < parent!.end &&
+      _whole.width >= screen.width - 1.5 * pixel &&
+      _whole.height >= screen.height - 1.5 * pixel &&
+      encloses(_whole.inflate(pixel), drawn);
+
+  @override
+  bool refreshIn(GlassForm form, FormWorld world) {
+    final changed = super.refreshIn(form, world);
+    if (changed) {
+      final view = ViewPixels(form.devicePixelRatio);
+      _hides = _opaque ? view.inward(screen) : Rect.zero;
+      _whole = _opaque ? view.inward(world.placing(local)) : Rect.zero;
+    }
+    if (!_hides.isEmpty) form._grounds.add(this);
+    return changed;
+  }
+
+  // It says itself where it fills: no canvas it was painted in does.
+  @override
+  Rect _placeIn(FormWorld world) {
+    _opaque =
+        world.state.keepsOpaque &&
+        world.spread == 0 &&
+        ScreenPlace.of(world.base) is! Turned;
+    return world.reaching(local);
+  }
+
+  /// Whether no clip around it cuts anything off [rect] on the screen.
+  bool showsAllOf(Rect rect) {
+    for (var node = parent; node != null; node = node.parent) {
+      if (node is ClipNode && !node.holds(rect)) return false;
+    }
+    return true;
+  }
+}
+
+// A ground as large as the screen, for the glass it holds: whole, wherever on
+// the screen it is and whatever clips it.
+final class _Page implements PlanGround {
+  _Page(this._ground);
+
+  final GroundNode _ground;
+
+  @override
+  int get order => _ground.order;
+
+  @override
+  Rect get shown => _ground._whole;
+
+  @override
+  bool get isPage => true;
+
+  @override
+  Rect? get clip => _ground.clip;
 }
 
 /// What the composer itself shows for a site, whose fate holds no layer of the

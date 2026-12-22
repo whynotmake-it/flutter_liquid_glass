@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/composer/frame_clock.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
@@ -26,28 +27,43 @@ import 'package:liquid_glass_renderer/src/plan/work.dart';
 @internal
 final class GlassFinisher {
   late PlanPolicy _policy;
+  late FrameClock _clock;
   late double _room;
-  int _frame = 0;
   int _pass = 0;
-  int _dueAt = _never;
   bool _drew = false;
   double _held = 0;
+  final _finished = <FinishedGlass>{};
 
-  static const int _never = 1 << 52;
+  // The glass that waits: the frame its image pays from, and the frame that
+  // last changed it.
+  final _waiting = <({int pays, int stillSince})>[];
 
-  /// The first frame that finishes glass which draws the same until then.
-  int get dueAt => _dueAt;
+  int get _frame => _clock.frame;
 
-  /// Begins showing the glass of [frame] under [basis]: every glass over an
-  /// image is shown again.
-  void begin(int frame, PlanBasis basis) {
+  /// Whether glass that drew the same since it was last shown is finished in
+  /// the frame [clock] stands at.
+  bool isDue(FrameClock clock) => _waiting.any(
+    (glass) => clock.frame >= glass.pays && _isStill(glass.stillSince, clock),
+  );
+
+  bool _isStill(int since, FrameClock clock) =>
+      clock.since(since) >= _policy.finishAfter;
+
+  /// Begins showing the glass of the frame [clock] stands at under [basis]:
+  /// every glass over an image is shown again. What the last pass did not
+  /// show, as the glass of a page another covered, is let go of: it would be
+  /// drawn again as it comes back, and holds room for what shows.
+  void begin(FrameClock clock, PlanBasis basis) {
     _policy = basis.policy;
+    _clock = clock;
     final screen = basis.screen.size * basis.devicePixelRatio;
     _room = _policy.finishedShare * screen.width * screen.height;
-    _frame = frame;
+    for (final glass in _finished.toList()) {
+      if (glass._pass != _pass) glass.drop();
+    }
     _pass++;
-    _dueAt = _never;
     _drew = false;
+    _waiting.clear();
   }
 }
 
@@ -57,7 +73,7 @@ final class FinishedGlass {
   GlassFinisher? _finisher;
   Object? _key;
   int _pass = -1;
-  int _alikeSince = 0;
+  int _keyedAt = 0;
   int _misses = 0;
   int _drawnAt = 0;
   double _pixels = 0;
@@ -78,12 +94,15 @@ final class FinishedGlass {
   /// The finished glass where [finisher] holds it or draws it this frame,
   /// null where the shader draws.
   ///
-  /// [key] is equal while the shader draws the same pixels. [draw] draws the
+  /// [key] is equal while the shader draws the same pixels, whose frames
+  /// count from [stillSince], what last changed them: an image bought for
+  /// glass at rest changes the key and none of its pixels. [draw] draws the
   /// glass in the screen's device pixels, of which the image holds [device],
   /// and [show] records the picture of [bounds] that lays the image out again.
   PictureLayer? of(
     GlassFinisher finisher,
     Object key, {
+    required int stillSince,
     required DeviceBox device,
     required Rect bounds,
     required void Function(Canvas canvas) draw,
@@ -99,25 +118,27 @@ final class FinishedGlass {
       drop();
       _finisher = finisher;
       _key = key;
-      _alikeSince = finisher._frame;
+      _keyedAt = finisher._frame;
     }
     _pass = finisher._pass;
     if (layer case final held?) return held;
     final policy = finisher._policy;
     final pixels = device.width * device.height;
     if (device.isEmpty || finisher._held + pixels > finisher._room) return null;
-    final rent = policy.finishRent(pixels);
-    final due = math.max(
-      _alikeSince + (rent << _misses),
-      finisher._frame + (finisher._drew ? 1 : 0),
-    );
-    if (finisher._frame < due) {
-      finisher._dueAt = math.min(finisher._dueAt, due);
+    final pays = [
+      stillSince + (policy.finishRent(pixels) << _misses),
+      _keyedAt + 1,
+      if (finisher._drew) finisher._frame + 1,
+    ].reduce(math.max);
+    if (finisher._frame < pays ||
+        !finisher._isStill(stillSince, finisher._clock)) {
+      finisher._waiting.add((pays: pays, stillSince: stillSince));
       return null;
     }
     finisher
       .._drew = true
-      .._held += pixels;
+      .._held += pixels
+      .._finished.add(this);
     _pixels = pixels;
     _drawnAt = finisher._frame;
     final recorder = ui.PictureRecorder();
@@ -153,7 +174,9 @@ final class FinishedGlass {
     final paid =
         finisher._frame - _drawnAt >= finisher._policy.finishRent(_pixels);
     _misses = paid ? 0 : math.min(_misses + 1, PlanPolicy.maxWaitDoublings);
-    finisher._held -= _pixels;
+    finisher
+      .._held -= _pixels
+      .._finished.remove(this);
     _pixels = 0;
     _layer.layer = null;
     _image?.dispose();

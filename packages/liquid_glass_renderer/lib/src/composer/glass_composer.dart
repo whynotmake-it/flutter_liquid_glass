@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:liquid_glass_renderer/src/composer/backdrop_warning.dart';
 import 'package:liquid_glass_renderer/src/composer/composer_install.dart';
+import 'package:liquid_glass_renderer/src/composer/frame_clock.dart';
 import 'package:liquid_glass_renderer/src/composer/frame_report.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/composer/read.dart';
@@ -33,6 +35,7 @@ final class GlassComposer implements GlassPlanner {
 
   final _form = GlassForm();
   final _ledger = PlanLedger();
+  final _clock = FrameClock();
   final _emit = GlassEmit();
 
   GlassPlan? _last;
@@ -59,6 +62,10 @@ final class GlassComposer implements GlassPlanner {
     final form = _form
       ..lower(root, dpr, flutterView.physicalSize)
       ..askSites(pixels);
+    _clock.begin(
+      form.frame,
+      SchedulerBinding.instance.currentSystemFrameTimeStamp,
+    );
     final walk = clock.elapsed;
     final basis = PlanBasis(
       screen: form.screen,
@@ -72,7 +79,7 @@ final class GlassComposer implements GlassPlanner {
     if (stands) standPlan(last);
     // A paint empties the slots it fills, so a plan that stands is shown
     // again, as it is where glass that drew the same since is finished.
-    final shows = !stands || painted() || form.frame >= _emit.dueAt;
+    final shows = !stands || painted() || _emit.isDue(_clock);
     final kept = !stands && last != null
         ? keepPlan(last, form, _ledger, basis, form.frame)
         : null;
@@ -87,7 +94,7 @@ final class GlassComposer implements GlassPlanner {
     if (kDebugMode && debugWarnLiquidGlassBackdropReads) {
       debugWarnBackdropReads(_last!, form);
     }
-    if (shows) _emit.emit(_last!, form);
+    if (shows) _emit.emit(_last!, form, _ledger, _clock);
     form.seedMasks();
     for (final node in form.siteNodes) {
       node.frameSite.endFrame();

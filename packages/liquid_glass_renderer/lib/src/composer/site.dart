@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -75,13 +76,17 @@ final class ScenePixels extends ReadPixels {
 @internal
 final class ImagePixels extends ReadPixels {
   /// Creates the pixels.
-  const ImagePixels(this.copy, this.finisher);
+  const ImagePixels(this.copy, this.finisher, {required this.stillSince});
 
   /// Where the read's copy lies in its image.
   final ImageCopy copy;
 
   /// What finishes the glass the read draws once it draws the same.
   final GlassFinisher finisher;
+
+  /// The last frame that changed the read: what lies under its glass, or
+  /// what the glass asks.
+  final int stillSince;
 }
 
 /// A [BackdropRead]: the backdrop itself.
@@ -128,6 +133,12 @@ final class PainterRole extends GlassSiteRole {
   /// Where the glass's transform puts its origin on the screen this frame, in
   /// logical pixels.
   final Offset originOnScreen;
+
+  @override
+  bool isMoveOf(SiteRole other, Offset by) =>
+      other is PainterRole &&
+      identical(other.painter, painter) &&
+      (originOnScreen - other.originOnScreen - by).distance <= moveSlack;
 
   @override
   bool operator ==(Object other) =>

@@ -11,7 +11,9 @@ import 'package:liquid_glass_renderer/src/painting/frost_dissolve.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/impeller.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
@@ -198,6 +200,47 @@ sealed class PlacedCopy {
   PlacedReading glassReading(GlassBlur blur, {List<double>? bandFill});
 }
 
+/// The screen as an image was drawn, which all it shows and the glass over it
+/// rode across since.
+///
+/// Glass over an image draws where it lay then. Whatever it rode, that is the
+/// same to the last bit, and its layers put it where it lies now: the picture
+/// of the glass and the glass finished ride along.
+@internal
+@immutable
+final class ScreenAsDrawn {
+  /// The screen everything rode across by [pixels], whole device pixels of
+  /// [devicePixelRatio] to a logical one.
+  const ScreenAsDrawn(this.pixels, this.devicePixelRatio);
+
+  /// How far everything rode, in device pixels.
+  final Offset pixels;
+
+  /// The device pixels of a logical one.
+  final double devicePixelRatio;
+
+  /// How far everything rode, in logical pixels.
+  Offset get rode => pixels / devicePixelRatio;
+
+  /// Where the box of whole pixels [now] lay.
+  DeviceBox box(DeviceBox now) => now.movedBy(-pixels);
+
+  /// Where what lies in [now] lay.
+  Rect rect(Rect now) => steadyRect(now.shift(-rode));
+
+  /// How the band that looks like [now] looked.
+  BandLook band(BandLook now) => now.movedBy(-rode);
+
+  /// What took to the screen what [now] takes there.
+  Matrix4 transform(Matrix4 now) {
+    final then = now.clone();
+    final storage = then.storage;
+    storage[12] = steady(storage[12] - rode.dx);
+    storage[13] = steady(storage[13] - rode.dy);
+    return then;
+  }
+}
+
 /// A read's copy in an image held between frames: [rect] of the screen, in
 /// logical pixels. A surface paints the part [readOf] gives.
 @internal
@@ -223,6 +266,12 @@ final class ImageCopy extends PlacedCopy {
   /// Where the copy lies in [image].
   @visibleForTesting
   Offset get debugOffset => place.at;
+
+  /// The screen as the image was drawn, for the glass of [read].
+  ScreenAsDrawn screenOf(GlassRead read) => ScreenAsDrawn(
+    read.layout.rode - place.layout.rode,
+    place.layout.view.devicePixelRatio,
+  );
 
   /// Equal while the copy lies at the same place on the same grid.
   Object get placement => (place.at, place.share);

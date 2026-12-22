@@ -206,7 +206,8 @@ final class ImageFilterRecorder {
   ///
   /// The whole copy is drawn and the clip cuts it: an image whose edge lies
   /// inside a pixel covers that pixel in part under Impeller's multisampling,
-  /// whether or not the paint antialiases.
+  /// whether or not the paint antialiases. Its pixels are filtered for the
+  /// coarser copies that draw the picture too, as [_asIs] says.
   ui.Picture recordColored(
     ImageCopy copy,
     Rect shown,
@@ -224,7 +225,7 @@ final class ImageFilterRecorder {
         copy.rect,
         Paint()
           ..colorFilter = color
-          ..filterQuality = FilterQuality.none
+          ..filterQuality = FilterQuality.low
           ..isAntiAlias = false,
       );
     return recorder.endRecording();
@@ -239,10 +240,13 @@ final class ImageFilterRecorder {
   }
 }
 
-// A copy's pixels drawn as they are.
+// A copy's pixels drawn as they are. A coarser copy of what lies under glass
+// draws the picture too, and its pixels fall between the picture's: filtered,
+// each is the mean of those around it, where the nearest one lies half a pixel
+// off, to a side the last digits decide.
 final _asIs = Paint()
   ..blendMode = BlendMode.src
-  ..filterQuality = FilterQuality.none;
+  ..filterQuality = FilterQuality.low;
 
 // A filtered [copy] drawn into coordinates that [screenToLocal] takes the
 // screen's to: the part [shown], in screen coordinates, cut to [outline], in

@@ -49,7 +49,9 @@ The beta reworks the `1.0.0-dev` API around one idea: a layer is one glass.
   copies of the layers under them instead of reading the backdrop, glass
   that lies together shares one copy, glass at rest over a still page is
   shaded once, and a frame with no backdrop read skips Impeller's
-  offscreen pass. Measured on a Pixel 6a: glass-heavy
+  offscreen pass. Glass on a page that says it is opaque
+  (`LiquidGlassGroundLayer`, in `rendering.dart`) slides along with it as it
+  was drawn. Measured on a Pixel 6a: glass-heavy
   screens took 43 to 70 % less GPU time. `LiquidGlassFrameReports` tell what
   each frame's glass read and cost, `debugWarnLiquidGlassBackdropReads`
   names glass that keeps reading the backdrop, and

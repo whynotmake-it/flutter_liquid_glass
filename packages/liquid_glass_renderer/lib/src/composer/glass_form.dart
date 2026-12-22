@@ -12,6 +12,7 @@ import 'package:liquid_glass_renderer/src/composer/tracked_plan_site.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
+import 'package:liquid_glass_renderer/src/painting/screen_place.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/scenery.dart';
@@ -21,6 +22,7 @@ import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/clip_shape.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
+import 'package:liquid_glass_renderer/src/rendering/ground_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
 import 'package:liquid_glass_renderer/src/rendering/retained_glass_clip.dart';
@@ -30,6 +32,7 @@ import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_ob
 part 'package:liquid_glass_renderer/src/composer/glass_form_layers.dart';
 part 'package:liquid_glass_renderer/src/composer/glass_form_nodes.dart';
 part 'package:liquid_glass_renderer/src/composer/glass_form_open.dart';
+part 'package:liquid_glass_renderer/src/composer/glass_form_sight.dart';
 
 const Rect _everywhere = Rect.largest;
 
@@ -81,11 +84,11 @@ final class GlassForm implements PlanScenery {
   /// and settles what the asks decide: the sites gone since the last frame,
   /// and each site's floor.
   void askSites(ViewPixels view) {
+    _noteSitesGone();
     for (final node in _siteNodes) {
       node.frameSite.prepare(view, walk: node);
       noteAsk(node.facts, node.site.ask(view, walk: node));
     }
-    _noteSitesGone();
     _settleFloors();
   }
 
@@ -121,6 +124,9 @@ final class GlassForm implements PlanScenery {
 
   final List<SeedMaskNode> _seedMasks = [];
 
+  // The grounds that hide some of what lies below them, in paint order.
+  final List<GroundNode> _grounds = [];
+
   int _suppress = 0;
   int _next = 0;
   OpenNode? _owner;
@@ -137,6 +143,7 @@ final class GlassForm implements PlanScenery {
     _foreignSeen = false;
     _withPasses.clear();
     _seedMasks.clear();
+    _grounds.clear();
     final recycled = _lastSites;
     _lastSites = _sites;
     _sites = recycled;
@@ -221,7 +228,9 @@ final class GlassForm implements PlanScenery {
   }
 
   // Logs what glass that left drew. A layer holding it may cover nothing of
-  // its own, and what reads over it holds its glass.
+  // its own, and what reads over it holds its glass. Glass that left one
+  // container for another, as that of a page which starts to slide, asks on
+  // from what it asked there.
   void _noteSitesGone() {
     final last = _lastSites;
     var held = last.length == _sites.length;
@@ -231,8 +240,15 @@ final class GlassForm implements PlanScenery {
     _sitesKept = held;
     if (held) return;
     final kept = Set<SiteFacts>.identity()..addAll(_sites);
+    final gone = Map<Object, WritableSiteFacts>.identity();
     for (final site in last) {
-      if (!kept.contains(site)) dirty.add(site.leftAt ?? -1, site.ask.drawn);
+      if (kept.contains(site)) continue;
+      dirty.add(site.leftAt ?? -1, site.ask.drawn);
+      gone[site.id] = site;
+    }
+    if (gone.isEmpty) return;
+    for (final site in _sites) {
+      if (gone[site.id] case final was?) site.askOnFrom(was);
     }
   }
 
@@ -273,7 +289,7 @@ final class GlassForm implements PlanScenery {
   /// changed, which what lies over it reads.
   void noteAsk(WritableSiteFacts site, SiteAsk ask) {
     final last = site.ask;
-    final asked = site.takeAsk(ask);
+    final asked = site.takeAsk(ask, frame: frame);
     final around = site.noteForLog();
     if (asked || !around) _sitesChanged = true;
     if (around && last.drawn == ask.drawn && last.paints == ask.paints) return;
@@ -351,7 +367,8 @@ final class GlassForm implements PlanScenery {
   ///
   /// A leaf's bounds are its layer's canvas bounds, the whole repaint boundary
   /// for a picture that shares one, so labels beside glass in one boundary
-  /// count as under it.
+  /// count as under it. A label of its own between two shapes of the site
+  /// does not ([SiteAsk.parts]).
   int floorOf(SiteFacts site) {
     final drawn = site.ask.drawn;
     final reads = site.ask.reads;
@@ -375,7 +392,7 @@ final class GlassForm implements PlanScenery {
       }
       switch (node) {
         case PictureNode(:final screen):
-          if (meets(screen, drawn)) return i;
+          if (site.ask.paintsIn(screen)) return i;
         case final VolatileZone zone:
           if (zone.reaches(this, reads)) return i;
         case OpenNode() || OutputNode():
@@ -386,11 +403,27 @@ final class GlassForm implements PlanScenery {
     return -1;
   }
 
+  // The most device pixels along each side a copy reaches past what a site
+  // reads: a coarse copy holds whole pixels of its own.
+  static const int _copyReach = 16;
+
   VolatileZone? _limiting(SiteFacts site) {
     VolatileZone? limiting;
+    if (_volatileCount == 0) return null;
+    final reads = site.ask.reads;
+    final ground = groundUnder(
+      site.order,
+      reads.inflate(_copyReach / _dpr).intersect(_screen),
+      reads,
+      glass: site.order,
+      drawn: site.drawnInClip,
+    );
     for (var i = 0; i < _volatileCount; i++) {
       final node = _volatile[i];
       if (node.order >= site.order) continue;
+      if (ground != null && node.order < ground.order) {
+        if (node is! ForeignNode || node.end <= ground.order) continue;
+      }
       // A copy leaves out what a foreign layer holds, glass included.
       final holds = node is ForeignNode && site.order < node.end;
       if (!holds && !node.reaches(this, site.ask.reads)) continue;
@@ -411,10 +444,42 @@ final class GlassForm implements PlanScenery {
   };
 
   @override
-  int passesUnder(int order, Rect footprint, {required bool flat}) {
+  PlanGround? groundUnder(
+    int order,
+    Rect copied,
+    Rect footprint, {
+    required int glass,
+    required Rect drawn,
+  }) {
+    for (var i = _grounds.length - 1; i >= 0; i--) {
+      final ground = _grounds[i];
+      if (ground.order >= order) continue;
+      if (ground.holdsAsPage(glass, drawn, _screen, 1 / _dpr)) {
+        return ground.page;
+      }
+      if (encloses(ground.shown, copied) &&
+          ground.showsAllOf(footprint.intersect(ground.shown))) {
+        return ground;
+      }
+    }
+    return null;
+  }
+
+  @override
+  ReadSight sightOver(PlanGround ground, int order, Rect seen) =>
+      _SightWalk(ground.order, order, seen).from(_top!);
+
+  @override
+  int passesUnder(
+    int order,
+    Rect footprint, {
+    required bool flat,
+    PlanGround? ground,
+  }) {
     var total = 0;
     for (final node in _withPasses) {
       if (node.order >= order) continue;
+      if (ground != null && node.end <= ground.order) continue;
       if (node.end > order ||
           node.holdsComposed ||
           meets(node.bounds, footprint)) {
@@ -425,9 +490,9 @@ final class GlassForm implements PlanScenery {
   }
 
   @override
-  int lastChangedUnder(int order, Rect footprint) {
+  int lastChangedUnder(int order, Rect footprint, {PlanGround? ground}) {
     var latest = 0;
-    var i = 0;
+    var i = ground?.order ?? 0;
     while (i < order && i < _count) {
       final node = _flat[i];
       if (node is OpenNode &&
@@ -502,12 +567,15 @@ final class FormWorld {
   /// Where [local] lands on the screen.
   Rect reaching(Rect local) {
     if (filtered) return _everywhere;
-    final shifted = local.shift(Offset(dx, dy));
-    final bounds = MatrixUtils.transformRect(base, shifted);
+    final bounds = placing(local);
     final held = clip;
     final cut = held == null ? bounds : held.intersect(bounds);
     return spread == 0 || cut.isEmpty ? cut : cut.inflate(spread);
   }
+
+  /// Where [local] lies on the screen, whatever clips it and with no filter.
+  Rect placing(Rect local) =>
+      MatrixUtils.transformRect(base, local.shift(Offset(dx, dy)));
 
   /// Takes the values of [outside]; true when any differs.
   bool inherit(FormWorld outside) => set(

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/rect_scaling.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/atlas_lease.dart';
@@ -579,6 +580,16 @@ final class MatteMapping {
         o.dy * dpr + (ax.dy - o.dy) * origin.dx + (ay.dy - o.dy) * origin.dy,
       ),
       bounds.scaled(dpr),
+    );
+  }
+
+  /// This mapping wherever on the screen the glass lies: equal as it moves,
+  /// but for what the move rounds off ([steady]).
+  MatteMapping get anywhere {
+    final (xx, yx, xy, yy, _, _) = toMatte;
+    return MatteMapping(
+      (steady(xx), steady(yx), steady(xy), steady(yy), 0, 0),
+      steadyRect(backdropBounds),
     );
   }
 

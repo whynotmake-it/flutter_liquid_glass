@@ -966,14 +966,15 @@ final class ReadLayout {
     this.room,
     this.imageBox,
     this.imageBlursInPlace = false,
+    this.rode = Offset.zero,
   });
 
   /// The layout of a read asking [reads] of a copy of [askedShare] device
   /// pixels a pixel at [devicePixelRatio], led under [clip], on [screen]
   /// (logical pixels).
   ///
-  /// A copy that holds glass drawn at the screen's pixels lands on the
-  /// screen's own pixels ([atScreen]). [shaderFrost] is the frost, in logical
+  /// A copy that holds a filter that counts the screen's pixels lies at them
+  /// ([atScreen]). [shaderFrost] is the frost, in logical
   /// pixels, of the frost filter or fake glass that leads the read, where no
   /// glass reads its copy. An image of a copy that Impeller blurs
   /// by [imageBlur] logical pixels, null for none, lies on the grid its blur
@@ -1053,6 +1054,15 @@ final class ReadLayout {
       halvings: nestsGlass ? 0 : _halvingsOf(share),
     );
   }
+
+  /// The most a copy of [reads] on [screen] holds, in logical pixels, however
+  /// they lie on its grid of [askedShare] device pixels a pixel or fewer.
+  static Rect mostHeldOf(
+    Rect reads,
+    Rect screen, {
+    required double devicePixelRatio,
+    required int askedShare,
+  }) => reads.inflate(askedShare / devicePixelRatio).intersect(screen);
 
   // How many times a copy of [share] device pixels a pixel is halved after
   // it is drawn at no more than [ImpellerLayers.mostDrawnShare].
@@ -1232,7 +1242,8 @@ final class ReadLayout {
   final Rect? room;
 
   /// What an image of the read holds: [room] grown to whole pixels of the
-  /// copy and cut at the screen's edge.
+  /// copy and cut at the edge of the screen or of the ground its glass lies
+  /// on.
   final DeviceBox? imageBox;
 
   /// Whether an image of the read blurs the copy where it lies, as Impeller
@@ -1255,15 +1266,51 @@ final class ReadLayout {
     null => null,
   };
 
-  /// This layout for an image of [room], on [screen], which holds no more of
-  /// the screen than [held] (device pixels, `CornerPlace.held`), or
+  /// How far, in whole device pixels, the copy moved with all it shows since
+  /// its pixels were laid on the screen's: the grids they and their levels
+  /// lie on moved as far.
+  final Offset rode;
+
+  /// This layout moved by [by], whole device pixels, with all it shows: the
+  /// same pixels as far aside.
+  ReadLayout movedBy(Offset by) {
+    if (by == Offset.zero) return this;
+    final logical = by / view.devicePixelRatio;
+    return ReadLayout._(
+      view: view,
+      share: share,
+      reads: reads.shift(logical),
+      copyBox: copyBox.movedBy(by),
+      layer: layer.movedBy(by),
+      clip: clip?.shift(logical),
+      bound: bound.shift(logical),
+      bakedFrost: bakedFrost,
+      frostLeftOut: frostLeftOut,
+      filter: filter,
+      levels: levels,
+      levelSide: levelSide,
+      band: band?.shift(logical),
+      imageGrid: imageGrid,
+      imageFilterBlurs: imageFilterBlurs,
+      halvings: halvings,
+      room: room?.shift(logical),
+      imageBox: imageBox?.movedBy(by),
+      imageBlursInPlace: imageBlursInPlace,
+      rode: rode + by,
+    );
+  }
+
+  /// This layout for an image of [room], cut at [edge], which holds no more
+  /// of the screen than [held] (device pixels, `CornerPlace.held`), or
   /// all of [room] for null, and blurs the copy where it lies where
-  /// [blursInPlace] ([imageBlursInPlace]).
+  /// [blursInPlace] ([imageBlursInPlace]). Its pixels lie where those of an
+  /// image do that [rode] since it was drawn.
   ReadLayout withRoom(
     Rect room,
-    Rect screen, {
+    Rect edge, {
     required Rect? held,
     required bool blursInPlace,
+    Offset rode = Offset.zero,
   }) => ReadLayout._(
     view: view,
     share: share,
@@ -1282,8 +1329,9 @@ final class ReadLayout {
     imageFilterBlurs: imageFilterBlurs,
     halvings: halvings,
     room: room,
-    imageBox: _imageOf(room, screen, held),
+    imageBox: _imageOf(room, edge, held, rode),
     imageBlursInPlace: blursInPlace,
+    rode: rode,
   );
 
   // An image holds what a copy in the frame holds: where the copy's layer
@@ -1291,9 +1339,12 @@ final class ReadLayout {
   // inside the copy left glass in the frame reading the copy mirrored at the
   // clip, while the levels of an image held what lay past it: 22 levels off
   // over a saturated band above a sheet (clipped_image_read_test).
-  DeviceBox _imageOf(Rect room, Rect screen, Rect? held) {
-    final grid = view.cover(screen);
-    if (held == null) return view.cover(room, share: imageGrid).intersect(grid);
+  DeviceBox _imageOf(Rect room, Rect edge, Rect? held, Offset rode) {
+    DeviceBox boxOf(Rect cut) => view
+        .cover(cut.shift(-rode / view.devicePixelRatio), share: imageGrid)
+        .movedBy(rode)
+        .intersect(view.cover(edge));
+    if (held == null) return boxOf(room);
     final copy = copyBox;
     final pixels = view.devicePixelRatio;
     final cut = Rect.fromLTRB(
@@ -1306,7 +1357,7 @@ final class ReadLayout {
           ? min(room.bottom, held.bottom / pixels)
           : room.bottom,
     );
-    return view.cover(cut, share: imageGrid).intersect(grid);
+    return boxOf(cut);
   }
 
   /// The sigma, in device pixels, the shaders' taps frost a copy whose
@@ -1371,14 +1422,27 @@ final class ReadLayout {
       levels == other.levels &&
       halvings == other.halvings;
 
+  /// Whether an image drawn at this layout still holds what a read at [next]
+  /// asks, over the same content: it draws alike, and holds all that an image
+  /// of what [next] reads would, cut at [edge] and to [held] as in
+  /// [withRoom].
+  bool holdsReadsOf(ReadLayout next, Rect edge, {required Rect? held}) {
+    final box = imageBox;
+    return box != null &&
+        share == next.share &&
+        view == next.view &&
+        drawsLike(next) &&
+        encloses(box.rect, next._imageOf(next.reads, edge, held, rode).rect);
+  }
+
   /// Whether an image drawn at this layout serves a read at [next], whose
   /// copy in the frame holds [held] of the screen and blurs where it lies
   /// where [blursInPlace]: it draws alike on the same pixels, its room holds
   /// all [next] reads, or [reads] where given, and it holds what an image
-  /// bought at [next] would.
+  /// bought at [next], cut at [edge], would.
   bool servesAsImage(
     ReadLayout next,
-    Rect screen, {
+    Rect edge, {
     required Rect? held,
     required bool blursInPlace,
     Rect? reads,
@@ -1390,6 +1454,6 @@ final class ReadLayout {
         imageBlursInPlace == blursInPlace &&
         drawsLike(next) &&
         encloses(room, reads ?? next.reads) &&
-        imageBox == next._imageOf(room, screen, held);
+        imageBox == next._imageOf(room, edge, held, rode);
   }
 }

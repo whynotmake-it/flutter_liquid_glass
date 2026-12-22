@@ -23,10 +23,10 @@ import 'package:meta/meta.dart';
 /// filter shows and the place's scale, makes a filter that draws over its
 /// backdrop a band the glass over it can draw.
 ///
-/// Under a scale of both axes alike a frost or a band the shader draws is
-/// the one of the screen that the scale widens, so a copy serves it as it
-/// serves one moved by an offset. A frost the shader does not draw reads
-/// the backdrop there.
+/// Under a scale a blur follows ([Scaled.blurScale]) a frost or a band the
+/// shader draws is the one of the screen that the scale widens, so a copy
+/// serves it as it serves one moved by an offset. A frost the shader does not
+/// draw reads the backdrop there.
 ///
 /// An app's color filter that draws over its backdrop reads only the pixel
 /// it draws, so a copy at the screen's pixels serves it, as it serves an

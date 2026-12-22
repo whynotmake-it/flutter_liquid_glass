@@ -124,7 +124,7 @@ abstract class OpenNode extends FormNode {
       child != null;
       child = child.nextSibling
     ) {
-      if (child is PictureLayer) {
+      if (child is PictureLayer && child is! LiquidGlassGroundLayer) {
         own = child.canvasBounds;
         break;
       }
@@ -291,6 +291,8 @@ FormNode _nodeOf(Layer layer) {
   switch (layer) {
     case GlassSlotLayer():
       return OutputNode(layer);
+    case LiquidGlassGroundLayer():
+      return GroundNode(layer);
     case PictureLayer():
       return PictureNode(layer);
     // A list of videos under glass takes 17 passes on the Pixel 6a, against
@@ -501,10 +503,30 @@ final class WritableSiteFacts extends SiteFacts {
     _settleClip();
   }
 
-  /// Takes what its site asks this frame; true when it asks the plan for
+  @override
+  int get askedAt => _askedAt;
+  int _askedAt = 0;
+
+  @override
+  Offset? get movedBy => _movedBy;
+  Offset? _movedBy;
+
+  /// Takes what the site asked as [was], its facts at another place in the
+  /// tree a frame ago.
+  void askOnFrom(WritableSiteFacts was) {
+    _ask = was._ask;
+    _askedAt = was._askedAt;
+  }
+
+  /// Takes what its site asks in [frame]; true when it asks the plan for
   /// something else than the last ask ([SiteAsk.plansAs]).
-  bool takeAsk(SiteAsk ask) {
-    if (ask == _ask) return false;
+  bool takeAsk(SiteAsk ask, {int frame = 0}) {
+    if (ask == _ask) {
+      _movedBy = Offset.zero;
+      return false;
+    }
+    _movedBy = ask.movedFrom(_ask);
+    _askedAt = frame;
     final plansAsBefore = ask.plansAs(_ask);
     _ask = ask;
     _settleClip();

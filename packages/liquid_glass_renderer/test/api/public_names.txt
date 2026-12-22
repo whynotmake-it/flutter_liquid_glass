@@ -25,6 +25,7 @@ LiquidGlassFrostFill
 LiquidGlassFrostFilterEffect
 LiquidGlassFrostTaper
 LiquidGlassGlow
+LiquidGlassGroundLayer
 LiquidGlassHardFrostBand
 LiquidGlassImageFilterEffect
 LiquidGlassIos27ColorModel

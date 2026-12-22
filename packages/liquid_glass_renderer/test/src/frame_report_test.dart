@@ -191,9 +191,16 @@ void main() {
       );
       expect(
         await causeOf(
-          Transform.scale(scaleX: 1, scaleY: 0.9, child: filtered(frost)),
+          Transform.scale(scaleX: 1, scaleY: 0.5, child: filtered(frost)),
         ),
         LiquidGlassBackdropCause.scaled,
+      );
+      expect(
+        await causeOf(
+          Transform.scale(scaleX: 1, scaleY: 0.9, child: filtered(frost)),
+        ),
+        isNull,
+        reason: 'stretched a little, as a sheet under a finger is',
       );
       expect(
         await causeOf(Opacity(opacity: 0.5, child: filtered(tint))),

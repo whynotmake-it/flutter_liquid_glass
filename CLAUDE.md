@@ -154,7 +154,12 @@ One frame of glass:
    copy's layers replayed inside the read's filter; `ImageRead`: a held image;
    `BackdropRead`: the backdrop itself), which glass shares a read, the copy's size and blur
    (`read_layout.dart`), and how many passes that costs. `PlanPolicy` (`plan_policy.dart`)
-   holds the trades as pixels and passes, signed once on a Pixel 6a.
+   holds the trades as pixels and passes, signed once on a Pixel 6a. A picture cannot say
+   that it is opaque, so what fills a page says it (`LiquidGlassGroundLayer`,
+   `rendering/ground_layer.dart`; the widgets' `GlassGround`): glass over such a ground
+   reads nothing below it, and where the page moves by whole device pixels its glass moves
+   along as it was drawn, held images and finished glass alike (`GlassRead.movedBy`,
+   `ReadSight`).
 4. **Reads** (`lib/src/composer/read.dart`, `copy_*.dart`, `scene_out.dart`, and the
    plan sites `glass_plan_site.dart`, `filter_plan_site.dart`, `fake_glass_plan_site.dart`
    on `tracked_plan_site.dart`): carry the plan out. The pixels of a read are `ScenePixels`,

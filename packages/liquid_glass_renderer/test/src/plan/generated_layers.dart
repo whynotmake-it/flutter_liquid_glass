@@ -2,12 +2,13 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/rendering.dart';
 
 /// A random layer tree and random changes to it; [seed] reproduces both.
 ///
 /// Holds what a frame can do to layers without paint or with it: move, fade,
-/// clip, repaint, add and remove children, and put a texture or platform view
-/// under what follows.
+/// clip, repaint, add and remove children, and put a texture, a platform view
+/// or the opaque ground of a page under what follows.
 final class GeneratedLayers {
   GeneratedLayers(this.seed) : _random = Random(seed) {
     root = ContainerLayer();
@@ -42,8 +43,13 @@ final class GeneratedLayers {
     return layer;
   }
 
+  LiquidGlassGroundLayer _ground() => LiquidGlassGroundLayer(
+    const Rect.fromLTWH(-600, -600, 2400, 3600),
+    color: Color(0xFF000000 | _random.nextInt(4)),
+  );
+
   Layer _node(int depth) {
-    final roll = _random.nextInt(depth > 4 ? 2 : 12);
+    final roll = _random.nextInt(depth > 4 ? 2 : 14);
     switch (roll) {
       case 0 || 1:
         return _leaf();
@@ -92,6 +98,11 @@ final class GeneratedLayers {
         final layer = ContainerLayer();
         _fill(layer, depth + 1);
         return layer;
+      case 11 || 12:
+        final page = OffsetLayer(offset: Offset(_coord(100), _coord(400)))
+          ..append(_ground());
+        _fill(page, depth + 1);
+        return page;
       default:
         return PlatformViewLayer(
           rect: const Rect.fromLTWH(0, 0, 200, 200),
@@ -122,11 +133,25 @@ final class GeneratedLayers {
     return all;
   }
 
-  /// Changes one thing a frame can change.
-  void mutate() {
-    final all = _all();
+  /// Changes one thing a frame can change, an effect or a ground where [draws]
+  /// is false and the tree has one.
+  void mutate({bool draws = true}) {
+    var all = _all();
+    final effects = [
+      for (final layer in all)
+        if (layer
+            case OpacityLayer() ||
+                ImageFilterLayer() ||
+                ClipRectLayer() ||
+                ClipRRectLayer() ||
+                LiquidGlassGroundLayer())
+          layer,
+    ];
+    if (!draws && effects.isNotEmpty) all = effects;
     final layer = all[_random.nextInt(all.length)];
     switch (layer) {
+      case LiquidGlassGroundLayer():
+        _repaintGround(layer);
       case PictureLayer():
         if (_random.nextBool()) {
           layer.picture = _picture();
@@ -170,6 +195,20 @@ final class GeneratedLayers {
         }
       default:
         break;
+    }
+  }
+
+  void _repaintGround(LiquidGlassGroundLayer ground) {
+    final page = ground.parent!;
+    final all = <LayerHandle<Layer>>[];
+    for (var c = page.firstChild; c != null; c = c.nextSibling) {
+      all.add(LayerHandle(c));
+    }
+    page.removeAllChildren();
+    for (final handle in all) {
+      final layer = handle.layer!;
+      page.append(identical(layer, ground) ? _ground() : layer);
+      handle.layer = null;
     }
   }
 

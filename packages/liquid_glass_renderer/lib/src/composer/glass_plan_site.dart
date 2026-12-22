@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_frost.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_levels.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
-import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/group_atlas.dart';
 import 'package:liquid_glass_renderer/src/composer/rig_fill.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
@@ -20,6 +19,7 @@ import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.d
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/rect_scaling.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/screen_place.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
@@ -285,6 +285,10 @@ final class GlassPlanSite extends TrackedPlanSite {
       groupsBackdrop: hasGeometry,
       paints: paints,
       glows: glass.glows.count,
+      parts: [
+        for (final part in glass.materialParts)
+          MatrixUtils.transformRect(screen, part),
+      ],
     );
     return (answer, (screen: screen, logical: logical, blur: blur));
   }
@@ -372,13 +376,13 @@ final class GlassPlanSite extends TrackedPlanSite {
           return;
         }
         _painter._showScene(read, frame, corner);
-      case ImagePixels(:final copy, :final finisher):
+      case final ImagePixels pixels:
         final frame = _drawingFrame;
         if (frame == null) {
           _rigFill.hide();
           return;
         }
-        _painter._showImage(read, frame, copy, finisher);
+        _painter._showImage(read, frame, pixels);
     }
   }
 
@@ -436,17 +440,14 @@ bool _drawsBandUnder(GlassRead read) =>
 // toward the band's fill, as `fillMix` takes it, or null where the band
 // fills nothing or the glass draws the band under itself: the glass fills
 // nothing of its own, and under it the band fills as its mask keeps the fill
-// at the middle row of the glass [read] draws. NEAR: a soft band's mask
+// at the middle row of [glass], which [read] draws. NEAR: a soft band's mask
 // falls across glass that spans part of its dissolve, which this takes at
 // one row.
-List<double>? _bandFillUnder(GlassRead read, BandLook? look) {
+List<double>? _bandFillUnder(GlassRead read, BandLook? look, Rect glass) {
   if (look == null || !look.band.fill.fills || _drawsBandUnder(read)) {
     return null;
   }
   final [lighten, darken, cover, follows] = bandFillOf(look.band);
-  final glass = read.glassMembers
-      .map((site) => site.ask.drawn)
-      .reduce((a, b) => a.expandToInclude(b));
   final kept = follows > 0 ? look.dissolve.at(glass.center.dy) : 1.0;
   return [lighten * kept, darken * kept, cover * kept];
 }
@@ -538,25 +539,56 @@ final class GlassPainter implements ReadPainter {
     );
   }
 
-  (Matrix4, Rect?) _readMapping(GlassRead read, _Frame frame) {
-    final origin = switch (read.geometryKind) {
+  // From the screen, as [drawn] says where an image serves the read, to the
+  // glass's coordinates, and where in them the copy may be read.
+  (Matrix4, Rect?) _readMapping(
+    GlassRead read,
+    _Frame frame,
+    ScreenAsDrawn? drawn,
+  ) {
+    final now = switch (read.geometryKind) {
       SharedAtlas() => _groupAtlas?.origin,
       ComputedShape() || OwnAtlas() => null,
     };
-    return origin == null
-        ? (Matrix4.inverted(frame.screen), _glass.backdropBounds)
-        : (
-            Matrix4.translationValues(-origin.dx, -origin.dy, 0),
-            read.footprint.shift(-origin),
-          );
+    if (now == null) {
+      return (
+        Matrix4.inverted(frame.screen),
+        switch (_glass.backdropBounds) {
+          final bounds? when drawn != null => steadyRect(bounds),
+          final bounds => bounds,
+        },
+      );
+    }
+    final origin = drawn == null ? now : steadyOffset(now - drawn.rode);
+    final footprint = drawn?.rect(read.footprint) ?? read.footprint;
+    return (
+      Matrix4.translationValues(-origin.dx, -origin.dy, 0),
+      footprint.shift(-origin),
+    );
   }
 
   GlassDraw _readDraw(GlassRead read, _Frame frame, PlacedCopy copy) {
     final glass = _glass;
-    final look = _bandOf(read);
+    final drawn = switch (copy) {
+      final ImageCopy image => image.screenOf(read),
+      CornerRead() => null,
+    };
+    Rect placed(Rect now) => drawn?.rect(now) ?? now;
+    final look = switch (_bandOf(read)) {
+      final now? => drawn?.band(now) ?? now,
+      null => null,
+    };
     final (:reading, :zero, :covers) = copy.glassReading(
       frame.blur,
-      bandFill: _bandFillUnder(read, look),
+      bandFill: _bandFillUnder(
+        read,
+        look,
+        placed(
+          read.glassMembers
+              .map((site) => site.ask.drawn)
+              .reduce((a, b) => a.expandToInclude(b)),
+        ),
+      ),
     );
     final kind = read.geometryKind;
     assert(
@@ -572,8 +604,11 @@ final class GlassPainter implements ReadPainter {
         lease.looks.isNotEmpty,
       ),
     };
-    final (screenToGlass, backdropBounds) = _readMapping(read, frame);
-    final mirror = covers ?? read.inFrame?.covers;
+    final (screenToGlass, backdropBounds) = _readMapping(read, frame, drawn);
+    final mirror = switch (covers ?? read.inFrame?.covers) {
+      final now? => placed(now),
+      null => null,
+    };
     final within = mirror == null
         ? null
         : MatrixUtils.transformRect(screenToGlass, mirror);
@@ -650,10 +685,19 @@ final class GlassPainter implements ReadPainter {
   (GlassDraw, Rect) _imageDraw(GlassRead read, _Frame frame, ImageCopy copy) =>
       (_readDraw(read, frame, copy), copy.rect.scaled(_glass.devicePixelRatio));
 
+  // The glass's [frame] as it lay when [copy], which [read] shows, was drawn.
+  static _Frame _asDrawn(_Frame frame, GlassRead read, ImageCopy copy) => (
+    screen: copy.screenOf(read).transform(frame.screen),
+    logical: frame.logical,
+    blur: frame.blur,
+  );
+
   @override
   Object imageKey(GlassRead read, ImageCopy copy) {
     final frame = owner._drawingFrame;
-    return frame == null ? _noImageKey : _imageDraw(read, frame, copy);
+    return frame == null
+        ? _noImageKey
+        : _imageDraw(read, _asDrawn(frame, read, copy), copy);
   }
 
   @override
@@ -667,7 +711,11 @@ final class GlassPainter implements ReadPainter {
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder)..transform(screenToCanvas.storage);
     if (frame != null) {
-      final (draw, device) = _imageDraw(read, frame, copy);
+      final (draw, device) = _imageDraw(
+        read,
+        _asDrawn(frame, read, copy),
+        copy,
+      );
       _glass.shading.paintRect(canvas, device, draw);
     }
     return recorder.endRecording();
@@ -807,21 +855,28 @@ final class GlassPainter implements ReadPainter {
   void _showImage(
     GlassRead read,
     _Frame frame,
-    ImageCopy copy,
-    GlassFinisher finisher,
+    ImagePixels pixels,
   ) {
+    final ImagePixels(:copy, :finisher, :stillSince) = pixels;
     final glass = _glass;
     if (!kReleaseMode) owner._debugImageCopy = copy;
-    final toCanvas = _screenToCanvas(frame);
-    final under = _shadowsOfOthers(read, frame);
+    final screen = copy.screenOf(read);
+    final then = _asDrawn(frame, read, copy);
+    final toCanvas = _screenToCanvas(then);
+    final under = [
+      for (final (picture, offset) in _shadowsOfOthers(read, frame))
+        (picture, steadyOffset(offset)),
+    ];
     final dpr = glass.devicePixelRatio;
-    final quad = read.drawn;
+    final quad = screen.rect(read.drawn);
     final bounds = MatrixUtils.transformRect(
       toCanvas,
       quad.scaled(dpr),
     ).inflate(1);
-    final drawn = _imageDraw(read, frame, copy);
-    if (!kReleaseMode) owner._debugImageRect = drawn.$2;
+    final drawn = _imageDraw(read, then, copy);
+    if (!kReleaseMode) {
+      owner._debugImageRect = drawn.$2.shift(screen.pixels);
+    }
     final key = (
       copy.image,
       copy.placement,
@@ -842,6 +897,7 @@ final class GlassPainter implements ReadPainter {
     final finished = rig.finished.of(
       finisher,
       key,
+      stillSince: stillSince,
       device: copy.place.paintedOver(quad),
       bounds: bounds,
       draw: (canvas) => glass.shading.paintRect(canvas, drawn.$2, drawn.$1),

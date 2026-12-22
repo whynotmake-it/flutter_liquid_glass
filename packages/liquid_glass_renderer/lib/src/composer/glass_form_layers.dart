@@ -206,7 +206,12 @@ final class AlphaNode extends OpenNode {
     if (_chain == null ||
         !identical(_chainParent, outside.state) ||
         _chainAlpha != alpha) {
-      _chain = StateChain(outside.state, alpha, fades: alpha < 255);
+      _chain = StateChain(
+        outside.state,
+        alpha,
+        fades: alpha < 255,
+        keepsOpaque: alpha == 255,
+      );
       _chainParent = outside.state;
       _chainAlpha = alpha;
     }
@@ -503,6 +508,24 @@ final class ClipNode extends OpenNode {
   ClipShape? _shapeOf(Object? clip) =>
       clip == _clipOfLayer ? _shape : shapeOfLayerClip(clip);
 
+  /// Whether it cuts nothing off [rect] on the screen, as far as it tells.
+  bool holds(Rect rect) {
+    final shape = _shape;
+    if (shape == null || _behavior == Clip.none) return true;
+    final outside = parent!.world;
+    if (outside.spread > 0 || ScreenPlace.of(outside.base) is Turned) {
+      return false;
+    }
+    final back = Matrix4.tryInvert(outside.base);
+    return back != null &&
+        shape.holds(
+          MatrixUtils.transformRect(
+            back,
+            rect,
+          ).shift(Offset(-outside.dx, -outside.dy)),
+        );
+  }
+
   // Flutter's clips push their children's context with the clip's bounds,
   // and a rect clip holds that very rect.
   @override
@@ -554,7 +577,11 @@ final class ClipNode extends OpenNode {
         !identical(_chainParent, outside.state)) {
       _seen = outside.stamp;
       _clip = outside.reaching(shape.bounds);
-      _chain = StateChain(StateChain(outside.state, shape), behavior);
+      _chain = StateChain(
+        StateChain(outside.state, shape, keepsOpaque: true),
+        behavior,
+        keepsOpaque: true,
+      );
       _chainParent = outside.state;
     }
     return world.set(

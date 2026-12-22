@@ -1174,6 +1174,16 @@ extension ComposedGlassLayer on RenderLiquidGlassLayer {
   /// coordinates, or null before the first paint.
   Rect? get filterMaterialBounds => _filterMaterialBounds;
 
+  /// The material's bounds shape by shape, in the glass's coordinates, where
+  /// its shapes lie apart ([FrameShapes.parts]), or none where they do not
+  /// or a field draws them.
+  Iterable<Rect> get materialParts {
+    if (field != null) return const [];
+    final parts = frameShapes.parts;
+    if (parts.length < 2) return const [];
+    return parts.map((part) => part.inflate(materialOutset));
+  }
+
   /// The clip of the glass's filter in its own coordinates: its material
   /// bounds kept on stable pixel buckets where the compositor has moved it.
   Rect? get filterClip => _filterClip;
@@ -1203,17 +1213,18 @@ extension ComposedGlassLayer on RenderLiquidGlassLayer {
   /// Places the glass's atlas on its page, if it has one.
   void placeAtlas() => _placeAtlas();
 
-  /// Equal while the glass paints the same: an atlas stands as the encode
-  /// that placed it, so asking draws none.
+  /// Equal while the glass paints the same wherever it lies: an atlas stands
+  /// as the encode that placed it, so asking draws none.
   Object get paints => switch (_geometry) {
     AtlasGeometry() => (
-      _backdropDrawOver(
-        _bindingOf(AtlasGeometry.none, bounds: _bufferBounds),
-      ),
+      _paintsOver(_bindingOf(AtlasGeometry.none, bounds: _bufferBounds)),
       _encodes,
     ),
-    _ => _backdropDraw,
+    _ => _paintsOver(_ownBinding),
   };
+
+  GlassDraw _paintsOver(GeometryBinding binding) =>
+      drawOver(binding, mapping: _backdropMapping.anywhere);
 
   /// The sigma the glass's backdrop read blurs by, in logical pixels.
   double get blurSigma => _blurSigmaForCurrentShapes();

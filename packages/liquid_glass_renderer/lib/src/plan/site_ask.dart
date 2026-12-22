@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
-import 'package:meta/meta.dart';
 
 /// What a filter of glass holds that no other site's does.
 @immutable
@@ -122,6 +123,7 @@ final class SiteAsk {
     this.backdropOnly,
     this.pointwise = false,
     this.glows = 0,
+    this.parts = const [],
   }) : hidden = false;
 
   const SiteAsk._none()
@@ -136,6 +138,7 @@ final class SiteAsk {
       paints = null,
       clip = null,
       glows = 0,
+      parts = const [],
       hidden = true;
 
   /// A site that draws nothing this frame.
@@ -143,6 +146,26 @@ final class SiteAsk {
 
   /// What it paints.
   final Rect drawn;
+
+  /// What it paints of [drawn], shape by shape, where its shapes lie apart,
+  /// so that what lies between two of them, as a bar's title between its
+  /// buttons, lies beside its glass. Empty where it paints all of [drawn].
+  final List<Rect> parts;
+
+  /// Whether it paints in [rect].
+  bool paintsIn(Rect rect) =>
+      meets(drawn, rect) &&
+      (parts.isEmpty || parts.any((part) => meets(part, rect)));
+
+  /// Whether it paints where [other] does, inside [clip] if given.
+  bool paintsWhere(SiteAsk other, {Rect? clip}) {
+    if (!other.paintsIn(drawn)) return false;
+    for (final part in parts.isEmpty ? [drawn] : parts) {
+      final shown = clip == null ? part : part.intersect(clip);
+      if (!shown.isEmpty && other.paintsIn(shown)) return true;
+    }
+    return false;
+  }
 
   /// What it reads.
   final Rect reads;
@@ -170,6 +193,10 @@ final class SiteAsk {
   /// backdrop gives it what a copy would, under a scale resampled as
   /// Impeller draws a backdrop through it.
   final bool pointwise;
+
+  /// Whether it draws through a filter of its own that counts the screen's
+  /// pixels, as an app's shader does its `uRect`.
+  bool get countsScreen => look == FilterLook.none && !pointwise;
 
   /// Equal while what it paints is the same in place: what a read over it
   /// holds of it.
@@ -199,7 +226,40 @@ final class SiteAsk {
       other.pointwise == pointwise &&
       other.clip == clip &&
       other.glows == glows &&
+      listEquals(other.parts, parts) &&
       other.hidden == hidden;
+
+  /// How far on the screen this ask lies from [other], in logical pixels,
+  /// where it asks and [paints] the same but for that move, or null.
+  Offset? movedFrom(SiteAsk other) {
+    if (hidden || other.hidden) return null;
+    final by = drawn.topLeft - other.drawn.topLeft;
+    final same =
+        isMoveOf(drawn, other.drawn, by) &&
+        isMoveOf(reads, other.reads, by) &&
+        other.look == look &&
+        other.noJoin == noJoin &&
+        other.groupsBackdrop == groupsBackdrop &&
+        other.backdropOnly == backdropOnly &&
+        other.pointwise == pointwise &&
+        other.glows == glows &&
+        other.paints == paints &&
+        switch ((role, other.role)) {
+          (null, null) => true,
+          (final now?, final was?) => now.isMoveOf(was, by),
+          _ => false,
+        } &&
+        switch ((clip, other.clip)) {
+          (null, null) => true,
+          (final now?, final was?) => isMoveOf(now, was, by),
+          _ => false,
+        } &&
+        parts.length == other.parts.length &&
+        parts.indexed.every(
+          (part) => isMoveOf(part.$2, other.parts[part.$1], by),
+        );
+    return same ? by : null;
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -218,6 +278,7 @@ final class SiteAsk {
     paints,
     clip,
     glows,
+    Object.hashAll(parts),
     hidden,
   );
 }
@@ -226,6 +287,9 @@ final class SiteAsk {
 @immutable
 sealed class SiteRole {
   const SiteRole();
+
+  /// Whether this is [other] moved on the screen by [by], in logical pixels.
+  bool isMoveOf(SiteRole other, Offset by) => this == other;
 }
 
 /// Glass, which draws the read it is the first glass of, with every site the
@@ -245,6 +309,10 @@ final class BandSiteRole extends SiteRole {
 
   /// How it looks where it lies this frame.
   final BandLook look;
+
+  @override
+  bool isMoveOf(SiteRole other, Offset by) =>
+      other is BandSiteRole && look.isMoveOf(other.look, by);
 
   @override
   bool operator ==(Object other) => other is BandSiteRole && other.look == look;
@@ -306,6 +374,15 @@ abstract base class SiteFacts {
   /// What its site asks this frame.
   SiteAsk get ask;
 
+  /// The frame its site last asked for something else, what it paints and
+  /// where it lies included.
+  int get askedAt;
+
+  /// How far on the screen its site moved since the last frame, in logical
+  /// pixels, where it asks for the same but for that move
+  /// ([SiteAsk.movedFrom]), or null.
+  Offset? get movedBy;
+
   /// Whether it is a scroll edge glass over it can draw.
   bool get isBand => ask.role is BandSiteRole;
 }
@@ -335,12 +412,18 @@ enum ReadLimit {
 /// Links are shared while a layer's value holds, so siblings compare by
 /// identity first.
 final class StateChain {
-  /// Adds [token] under [parent], an opacity short of whole where [fades].
-  StateChain(this.parent, this.token, {bool fades = false})
-    : fades = fades || (parent?.fades ?? false);
+  /// Adds [token] under [parent], an opacity short of whole where [fades],
+  /// a clip or nothing at all where it [keepsOpaque] what is.
+  StateChain(
+    this.parent,
+    this.token, {
+    bool fades = false,
+    bool keepsOpaque = false,
+  }) : fades = fades || (parent?.fades ?? false),
+       keepsOpaque = keepsOpaque && (parent?.keepsOpaque ?? true);
 
   /// The state outside every layer.
-  static final StateChain root = StateChain(null, null);
+  static final StateChain root = StateChain(null, null, keepsOpaque: true);
 
   /// The link above.
   final StateChain? parent;
@@ -350,6 +433,10 @@ final class StateChain {
 
   /// Whether an opacity short of whole lies among these links.
   final bool fades;
+
+  /// Whether what is opaque stays opaque under these links, inside their
+  /// clips: they add nothing else.
+  final bool keepsOpaque;
 
   /// Whether both chains hold equal values in the same order.
   bool same(StateChain other) {
