@@ -501,10 +501,16 @@ final class WritableSiteFacts extends SiteFacts {
     _settleClip();
   }
 
-  /// Takes what its site asks this frame; true when it asks the plan for
+  /// The frame its site last asked for something else, what it paints
+  /// included.
+  int get askedAt => _askedAt;
+  int _askedAt = 0;
+
+  /// Takes what its site asks in [frame]; true when it asks the plan for
   /// something else than the last ask ([SiteAsk.plansAs]).
-  bool takeAsk(SiteAsk ask) {
+  bool takeAsk(SiteAsk ask, {int frame = 0}) {
     if (ask == _ask) return false;
+    _askedAt = frame;
     final plansAsBefore = ask.plansAs(_ask);
     _ask = ask;
     _settleClip();

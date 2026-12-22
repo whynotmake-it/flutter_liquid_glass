@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_frost.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_levels.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
-import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/group_atlas.dart';
 import 'package:liquid_glass_renderer/src/composer/rig_fill.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
@@ -372,13 +371,13 @@ final class GlassPlanSite extends TrackedPlanSite {
           return;
         }
         _painter._showScene(read, frame, corner);
-      case ImagePixels(:final copy, :final finisher):
+      case final ImagePixels pixels:
         final frame = _drawingFrame;
         if (frame == null) {
           _rigFill.hide();
           return;
         }
-        _painter._showImage(read, frame, copy, finisher);
+        _painter._showImage(read, frame, pixels);
     }
   }
 
@@ -807,9 +806,9 @@ final class GlassPainter implements ReadPainter {
   void _showImage(
     GlassRead read,
     _Frame frame,
-    ImageCopy copy,
-    GlassFinisher finisher,
+    ImagePixels pixels,
   ) {
+    final ImagePixels(:copy, :finisher, :stillSince) = pixels;
     final glass = _glass;
     if (!kReleaseMode) owner._debugImageCopy = copy;
     final toCanvas = _screenToCanvas(frame);
@@ -842,6 +841,7 @@ final class GlassPainter implements ReadPainter {
     final finished = rig.finished.of(
       finisher,
       key,
+      stillSince: stillSince,
       device: copy.place.paintedOver(quad),
       bounds: bounds,
       draw: (canvas) => glass.shading.paintRect(canvas, drawn.$2, drawn.$1),

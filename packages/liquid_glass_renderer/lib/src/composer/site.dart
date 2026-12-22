@@ -75,13 +75,17 @@ final class ScenePixels extends ReadPixels {
 @internal
 final class ImagePixels extends ReadPixels {
   /// Creates the pixels.
-  const ImagePixels(this.copy, this.finisher);
+  const ImagePixels(this.copy, this.finisher, {required this.stillSince});
 
   /// Where the read's copy lies in its image.
   final ImageCopy copy;
 
   /// What finishes the glass the read draws once it draws the same.
   final GlassFinisher finisher;
+
+  /// The last frame that changed the read: what lies under its glass, or
+  /// what the glass asks.
+  final int stillSince;
 }
 
 /// A [BackdropRead]: the backdrop itself.

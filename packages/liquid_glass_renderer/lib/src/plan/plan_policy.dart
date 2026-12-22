@@ -35,7 +35,7 @@ final class PlanPolicy {
     this.clipDeadRatio = 1.3,
     this.glassWeight = 4,
     this.finishedShare = 1,
-    this.finishAfter = 8,
+    this.finishAfter = const Duration(milliseconds: 64),
     this.forceSource,
   });
 
@@ -143,15 +143,16 @@ final class PlanPolicy {
   /// 1.4 to 1.6 GPU ms a million against 0.35 on the Pixel 6a.
   final double glassWeight;
 
-  /// How many screens of pixels the finished glass of a view holds at most
-  /// ([finishRent]), at 4 bytes a pixel, or 8 on a wide gamut iPhone; 0
-  /// finishes none.
+  /// How many screens of pixels the finished glass of a view holds at most,
+  /// at 4 bytes a pixel, or 8 on a wide gamut iPhone; 0 finishes none.
   final double finishedShare;
 
-  /// How many frames glass draws the same at least before it is finished
-  /// ([finishRent]): less is a finger that holds still for a moment in a drag,
-  /// and the image of a whole sheet would be let go of in the next frame.
-  final int finishAfter;
+  /// How long glass draws the same at least before it is finished, whatever
+  /// its [finishRent]: less is a finger that holds still for a moment in a
+  /// drag, and the image of a whole sheet would be let go of in the next
+  /// frame. Time and not frames, since a screen at rest draws none: a touch
+  /// that ends a rest finds its glass still long enough.
+  final Duration finishAfter;
 
   /// What [ReadForce] a read keeps to in a frame, where it returns one; the
   /// plan decides the rest as it would. A read let go of or bought by force
@@ -191,7 +192,7 @@ final class PlanPolicy {
     double? clipDeadRatio,
     double? glassWeight,
     double? finishedShare,
-    int? finishAfter,
+    Duration? finishAfter,
     ReadForce? Function(GlassRead read, int frame)? forceSource,
   }) => PlanPolicy(
     maxPasses: maxPasses ?? this.maxPasses,
@@ -273,14 +274,11 @@ final class PlanPolicy {
         .ceil(),
   );
 
-  /// How many frames glass over an image must draw the same before [pixels]
-  /// of it are finished into an image of their own: what that image costs,
-  /// [imagePasses] as any, over what the shader takes in a frame
-  /// ([glassWeight]), and no fewer than [finishAfter].
-  int finishRent(double pixels) => math.max(
-    finishAfter,
-    (imagePasses * passPixels / (glassWeight * pixels)).ceil(),
-  );
+  /// How many frames glass over an image must draw the same for an image of
+  /// [pixels] of it, finished, to pay: what that image costs, [imagePasses]
+  /// as any, over what the shader takes in a frame ([glassWeight]).
+  int finishRent(double pixels) =>
+      (imagePasses * passPixels / (glassWeight * pixels)).ceil();
 }
 
 /// What a frame's plan is compiled under beside its sites and the layers

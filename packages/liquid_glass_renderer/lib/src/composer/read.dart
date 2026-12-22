@@ -8,6 +8,7 @@ import 'package:liquid_glass_renderer/src/composer/copy_frost.dart'
 import 'package:liquid_glass_renderer/src/composer/copy_levels.dart';
 import 'package:liquid_glass_renderer/src/composer/copy_read.dart';
 import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
+import 'package:liquid_glass_renderer/src/composer/frame_clock.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
 import 'package:liquid_glass_renderer/src/composer/site.dart';
@@ -16,6 +17,7 @@ import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/impeller.dart';
+import 'package:liquid_glass_renderer/src/plan/ledger.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -598,8 +600,9 @@ final class GlassEmit {
   final _imageCopies = _ImageCopies();
   final _finisher = GlassFinisher();
 
-  /// The first frame that shows glass otherwise under a plan that stands.
-  int get dueAt => _finisher.dueAt;
+  /// Whether the frame [clock] stands at shows glass otherwise under a plan
+  /// that stands.
+  bool isDue(FrameClock clock) => _finisher.isDue(clock);
 
   final _backdropKeys = <BackdropKey>[];
 
@@ -618,9 +621,13 @@ final class GlassEmit {
   /// Tells each site of [form] its fate and draws what the reads need before
   /// the scene is built, the reads that nest the most last, so what a copy
   /// nests is drawn by then.
-  ///
-  void emit(GlassPlan plan, GlassForm form) {
-    _finisher.begin(form.frame, plan.basis);
+  void emit(
+    GlassPlan plan,
+    GlassForm form,
+    PlanLedger ledger,
+    FrameClock clock,
+  ) {
+    _finisher.begin(clock, plan.basis);
     final reads = plan.reads;
     var mostNesting = 0;
     final keep = Set<Object>.identity();
@@ -662,7 +669,15 @@ final class GlassEmit {
           SceneRead() => ScenePixels(
             CornerRead.inFrame(ReplayedCopy(read, form)),
           ),
-          ImageRead() => ImagePixels(_imageCopies.held(read)!, _finisher),
+          ImageRead() => ImagePixels(
+            _imageCopies.held(read)!,
+            _finisher,
+            stillSince: [
+              ledger.reads[read.lead.id]!.changedAt,
+              for (final member in read.members)
+                form.sites[member.index].askedAt,
+            ].reduce(max),
+          ),
           BackdropRead() => BackdropPixels(_backdropKeyOf(read)),
         });
       }

@@ -255,6 +255,48 @@ void runFinishedGlassTests(SubmittedSceneCapture binding) {
     expect(shown.skip(at), everyElement(shown.last));
   }, skip: skipProperGlassTests);
 
+  testWidgets('glass still through a rest of the screen is finished as soon '
+      'as the screen draws again', (tester) async {
+    await drawn(
+      tester,
+      [
+        for (var i = 0; i < 6; i++) _Look(shift: i * 3.0),
+        ...still(3, const _Look(shift: 15)),
+      ],
+      capture: false,
+    );
+    expect(pixelsOf(LiquidGlassPassKind.glass), greaterThan(0));
+    await tester.binding.delayed(const Duration(seconds: 1));
+    final shown = <int>[];
+    for (var i = 0; i < 3; i++) {
+      tester.binding.scheduleFrame();
+      await tester.pump(const Duration(milliseconds: 8));
+      shown.add(pixelsOf(LiquidGlassPassKind.finished));
+    }
+    expect(shown, everyElement(greaterThan(0)));
+  }, skip: skipProperGlassTests);
+
+  testWidgets('glass whose image pays in a frame waits no longer for the '
+      'next after it changed', (tester) async {
+    final finished = <bool>[];
+    await drawn(
+      tester,
+      [
+        for (var i = 0; i < 5; i++)
+          ...still(9, _Look(tint: Color(0x80000000 | i * 0x2A3F55))),
+      ],
+      capture: false,
+      after: (_) => finished.add(pixelsOf(LiquidGlassPassKind.finished) > 0),
+    );
+    final waits = [
+      for (var i = 0; i < 5; i++)
+        finished.sublist(i * 9, i * 9 + 9).indexOf(true),
+    ];
+    // On a device the frames last as long as they take, so a wait may end a
+    // frame earlier or later.
+    expect(waits, everyElement(inInclusiveRange(1, waits.first + 1)));
+  }, skip: skipProperGlassTests);
+
   testWidgets('a view finishes no more glass than its share of the screen '
       'holds', (tester) async {
     await drawn(tester, still(rest), finishedShare: 0.05, capture: false);

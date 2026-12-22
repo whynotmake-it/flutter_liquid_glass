@@ -273,7 +273,7 @@ final class GlassForm implements PlanScenery {
   /// changed, which what lies over it reads.
   void noteAsk(WritableSiteFacts site, SiteAsk ask) {
     final last = site.ask;
-    final asked = site.takeAsk(ask);
+    final asked = site.takeAsk(ask, frame: frame);
     final around = site.noteForLog();
     if (asked || !around) _sitesChanged = true;
     if (around && last.drawn == ask.drawn && last.paints == ask.paints) return;
