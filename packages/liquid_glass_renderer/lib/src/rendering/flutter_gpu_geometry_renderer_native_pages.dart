@@ -169,7 +169,7 @@ final class _Pages {
         final members = tiling.shapeSets.first;
         count = members.length;
         base = _takeRows(count);
-        _packShapes(tiling.shapes, members, base, looks);
+        _packShapes(tiling, members, base);
       }
       for (var i = 0; i < runs.length; i++) {
         strip(i, reach: 0, base: base, count: count);
@@ -185,7 +185,7 @@ final class _Pages {
           if (runs[i].shapes != set) continue;
           if (base < 0) {
             base = _takeRows(count);
-            _packShapes(tiling.shapes, members, base, looks);
+            _packShapes(tiling, members, base);
           }
           strip(i, reach: reach, base: base, count: count);
         }
@@ -482,19 +482,16 @@ final class _Pages {
     }
   }
 
-  // Writes [members] of [shapes], at most geometryMaxShapesPerDraw, into
-  // the block's rows from [base], with their [looks] if any. The strips
-  // name the rows they read, so the other rows hold whatever they held.
-  void _packShapes(
-    ShapeSet shapes,
-    List<int> members,
-    int base,
-    ShapeLooks? looks,
-  ) {
+  // Writes [members] of the shapes of [tiling], at most
+  // geometryMaxShapesPerDraw, into the block's rows from [base], with their
+  // looks if any. The strips name the rows they read, so the other rows hold
+  // whatever they held.
+  void _packShapes(Tiling tiling, List<int> members, int base) {
     assert(
       members.length <= geometryMaxShapesPerDraw,
       'The tiling cuts every set of shapes to one draw.',
     );
+    final Tiling(:shapes, :looks, reach: GlassReach(:outward)) = tiling;
     final floats = _uniformFloats;
     final count = members.length;
     final shapeFloats = ShapeSet.rowFloats;
@@ -522,6 +519,7 @@ final class _Pages {
       }
       floats[lensAt + row * 4] = shapes.lensOf(member);
       floats[lensAt + row * 4 + 1] = shapes.turns[member];
+      floats[lensAt + row * 4 + 2] = outward;
       if (looks != null) _packLook(looks, looks.lookOf[member], base + row);
     }
   }

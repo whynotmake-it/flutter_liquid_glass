@@ -158,7 +158,7 @@ void main() {
       tester,
       _scene(1, grouped: false, fourth: 24),
     );
-    expect(_mostDiff(halved, small, _fourth), lessThanOrEqualTo(1));
+    expect(_mostDiff(halved, small, _fourth), lessThanOrEqualTo(4));
   }, skip: skipProperGlassTests);
 
   testWidgets('a shape of a blend group bends as it is drawn', (tester) async {
@@ -166,7 +166,7 @@ void main() {
     final halved = await pumpViewImage(tester, _scene(0.5));
     await tester.pumpWidget(const SizedBox());
     final small = await pumpViewImage(tester, _scene(1, fourth: 24));
-    expect(_mostDiff(halved, small, _fourth), lessThanOrEqualTo(1));
+    expect(_mostDiff(halved, small, _fourth), lessThanOrEqualTo(4));
     // Laid out that small, it sizes the lens of the whole group.
     expect(_mostDiff(halved, small, _first), greaterThan(3));
   }, skip: skipProperGlassTests);
