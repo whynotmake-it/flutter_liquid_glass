@@ -7,6 +7,16 @@ const _ratios = [1.0, 2.0, 2.625, 3.0];
 const _shares = [1, 2, 4, 8];
 
 void main() {
+  test('an edge half a pixel in keeps its pixel through whole-pixel moves', () {
+    const view = ViewPixels(2.625);
+    const rect = Rect.fromLTWH(16, 440, 44, 44);
+    final size = view.nearest(rect).size;
+    for (var pixels = 0; pixels < 1080; pixels++) {
+      final moved = view.nearest(rect.shift(Offset(pixels / 2.625, 0)));
+      expect(moved.width, moreOrLessEquals(size.width), reason: '$pixels');
+    }
+  });
+
   test('buffer snapping commutes with whole-pixel scroll across zero', () {
     for (final dpr in [1.0, 2.0, 3.0]) {
       final view = ViewPixels(dpr);

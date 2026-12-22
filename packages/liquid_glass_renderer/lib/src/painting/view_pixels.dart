@@ -73,7 +73,8 @@ const _pixelBucket = 64;
 
 // How far off whole pixels of a copy an edge [ViewPixels.cover] keeps on
 // them lies, in that copy's pixels: a rect laid out from a box and scaled
-// back lands a hair off them.
+// back lands a hair off them. [ViewPixels.nearest] takes an edge as far off
+// a tie for one on it.
 const _hair = 1e-6;
 
 // The most device pixels along each side one pixel of a copy holds.
@@ -185,7 +186,10 @@ extension type const ViewPixels(double devicePixelRatio) {
   /// Half-pixel ties go the same way on both sides of zero: roundToDouble
   /// rounds them away from zero, so a buffer moved across the origin would
   /// change size by a pixel, and a retained translated buffer must match one
-  /// rasterized at the destination.
+  /// rasterized at the destination. An edge a hair off a tie goes the way of
+  /// the tie: a control's edge often lies half a pixel in (44 points are 115.5
+  /// pixels at 2.625), and one that moves by whole pixels lands a hair to
+  /// either side of it.
   Rect nearest(Rect rect) => Rect.fromLTRB(
     _nearest(rect.left),
     _nearest(rect.top),
@@ -194,7 +198,8 @@ extension type const ViewPixels(double devicePixelRatio) {
   );
 
   double _nearest(double edge) =>
-      (edge * devicePixelRatio + 0.5).floorToDouble() / devicePixelRatio;
+      (edge * devicePixelRatio + 0.5 + _hair).floorToDouble() /
+      devicePixelRatio;
 
   /// [rect] (logical pixels) grown outward to multiples of 64 device pixels,
   /// for a render target that would otherwise change size every frame.
