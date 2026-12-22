@@ -34,7 +34,7 @@ final class PlanPolicy {
     this.imagePasses = 7.438,
     this.clipDeadRatio = 1.3,
     this.glassWeight = 4,
-    this.finishedShare = 1,
+    this.finishedShare = 2,
     this.finishAfter = const Duration(milliseconds: 64),
     this.forceSource,
   });
@@ -144,7 +144,9 @@ final class PlanPolicy {
   final double glassWeight;
 
   /// How many screens of pixels the finished glass of a view holds at most,
-  /// at 4 bytes a pixel, or 8 on a wide gamut iPhone; 0 finishes none.
+  /// at 4 bytes a pixel, or 8 on a wide gamut iPhone; 0 finishes none. Two
+  /// pages show while one slides over the other, and glass over glass counts
+  /// twice.
   final double finishedShare;
 
   /// How long glass draws the same at least before it is finished, whatever

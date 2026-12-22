@@ -33,10 +33,28 @@ final class _Scene implements PlanScenery {
   String? whyLimited(SiteFacts site) => null;
 
   @override
-  int lastChangedUnder(int order, Rect footprint) => 0;
+  int lastChangedUnder(int order, Rect footprint, {PlanGround? ground}) => 0;
 
   @override
-  int passesUnder(int order, Rect footprint, {required bool flat}) => 0;
+  int passesUnder(
+    int order,
+    Rect footprint, {
+    required bool flat,
+    PlanGround? ground,
+  }) => 0;
+
+  @override
+  PlanGround? groundUnder(
+    int order,
+    Rect copied,
+    Rect footprint, {
+    required int glass,
+    required Rect drawn,
+  }) => null;
+
+  @override
+  ReadSight sightOver(PlanGround ground, int order, Rect seen) =>
+      throw UnsupportedError('Nothing lies on a ground here.');
 }
 
 // The rows of a list, each filled by a filter of its own that maps a pixel

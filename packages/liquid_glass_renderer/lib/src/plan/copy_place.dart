@@ -144,7 +144,7 @@ sealed class CopyPlace {
     Size copy, {
     StripSide side = StripSide.below,
   }) {
-    final grid = _onScreen(zero) + levelAt;
+    final grid = _onScreen(zero - layout.rode) + levelAt;
     return LevelStrip(
       levels,
       devicePixelRatio: devicePixelRatio,
@@ -159,14 +159,17 @@ sealed class CopyPlace {
     );
   }
 
-  // [screen], in logical pixels, in the pixels of a copy whose top left lies
-  // at [grid] on the screen's grid of them.
-  Rect _inCopy(Rect screen, Offset grid) => Rect.fromLTRB(
-    screen.left * pixels - grid.dx,
-    screen.top * pixels - grid.dy,
-    screen.right * pixels - grid.dx,
-    screen.bottom * pixels - grid.dy,
-  );
+  // [screen], in logical pixels, in the pixels of a copy whose top left lay
+  // at [grid] on the screen's grid of them before it [ReadLayout.rode].
+  Rect _inCopy(Rect screen, Offset grid) {
+    final from = grid + layout.rode / share.toDouble();
+    return Rect.fromLTRB(
+      screen.left * pixels - from.dx,
+      screen.top * pixels - from.dy,
+      screen.right * pixels - from.dx,
+      screen.bottom * pixels - from.dy,
+    );
+  }
 
   /// The cells of the copy's fill levels that glass reading its fill inside
   /// [fillReads] and a scroll edge's fill read inside [bandFillReads], each

@@ -719,6 +719,10 @@ final class LiquidGlassBentContent
     Path? clip,
     LiquidGlassLens? parting,
   })
+final class LiquidGlassGroundLayer extends PictureLayer
+  LiquidGlassGroundLayer(Rect rect, {required Color color})
+  final Color color
+  Rect get rect
 typedef LiquidGlassMaskFade = ({Rect rect, Shader shader})
 class LiquidGlassSeededMaskLayer extends ContainerLayer
   LiquidGlassSeededMaskLayer()

@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/rendering.dart';
 import 'package:liquid_glass_renderer/src/composer/glass_form.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
@@ -83,6 +84,127 @@ int? _orderOf(GlassForm form, Layer layer) {
     if (identical(form.nodeAt(i).layer, layer)) return i;
   }
   return null;
+}
+
+// Where the origin of what [layer] holds lies on the screen, in the device
+// pixels the generated trees are laid out in: they only move their layers.
+Offset _originOf(ContainerLayer layer) {
+  var at = Offset.zero;
+  for (ContainerLayer? link = layer; link != null; link = link.parent) {
+    if (link is TransformLayer) {
+      at += MatrixUtils.getAsTranslation(link.transform!)!;
+    }
+    if (link is OffsetLayer) at += link.offset;
+  }
+  return at;
+}
+
+// One thing [ground] and what lies over it show in a band: a picture or the
+// ground's color, where it lies, and what fades, filters and cuts it there.
+typedef _Shown = (Object?, Rect, List<Object>);
+
+// What shows in [logicalBand] from the ground at [ground] up to [lead], worked
+// out from the layers alone, so it knows nothing of the walk it checks.
+List<_Shown> _shownOn(
+  GlassForm form,
+  int ground,
+  Layer lead,
+  Rect logicalBand,
+) {
+  final band = logicalBand.topLeft * _dpr & logicalBand.size * _dpr;
+  // What clips the ground itself cuts nothing that glass on it shows, but
+  // what lies wholly past it is left out.
+  final around = <Layer>{};
+  for (
+    Layer? link = form.nodeAt(ground).layer.parent;
+    link != null;
+    link = link.parent
+  ) {
+    around.add(link);
+  }
+  final shown = <_Shown>[];
+  for (var i = ground; i < form.length; i++) {
+    final layer = form.nodeAt(i).layer;
+    if (identical(layer, lead)) break;
+    final how = <Object>[];
+    var within = Rect.largest;
+    for (var link = layer.parent; link != null; link = link.parent) {
+      final origin = link.parent == null ? Offset.zero : _originOf(link);
+      switch (link) {
+        case OpacityLayer(:final alpha) when alpha != 255:
+          how.add(alpha!);
+        case ImageFilterLayer(:final imageFilter):
+          how.add(imageFilter!);
+        case ClipRectLayer(clipRect: final cut?) ||
+                ClipRRectLayer(clipRRect: RRect(outerRect: final cut))
+            when around.contains(link):
+          within = within.intersect(cut.shift(origin));
+        case ClipRectLayer(:final clipRect):
+          final cut = clipRect!.shift(origin);
+          if (!cut.contains(band.topLeft) || !cut.contains(band.bottomRight)) {
+            how.add(cut);
+          }
+        case ClipRRectLayer(:final clipRRect):
+          final cut = clipRRect!.shift(origin);
+          final corners = [
+            band.topLeft,
+            band.topRight,
+            band.bottomLeft,
+            band.bottomRight,
+          ];
+          if (!corners.every(cut.contains)) how.add(cut.outerRect);
+        default:
+          break;
+      }
+    }
+    final origin = _originOf(layer.parent!);
+    bool shows(Rect rect) {
+      final spread = how.any((e) => e is ui.ImageFilter) ? 20.0 : 0.0;
+      final cut = how.whereType<Rect>().fold(
+        rect.intersect(within),
+        (a, b) => a.intersect(b),
+      );
+      return !cut.isEmpty && cut.inflate(spread).overlaps(band);
+    }
+
+    switch (layer) {
+      case LiquidGlassGroundLayer(:final color) when i == ground:
+        shown.add((color, Rect.zero, how));
+      case PictureLayer(:final picture, :final canvasBounds):
+        final where = canvasBounds.shift(origin);
+        if (shows(where)) shown.add((picture, where, how));
+      case TextureLayer(:final rect) || PlatformViewLayer(:final rect):
+        if (shows(rect.shift(origin))) {
+          shown.add((Object(), Rect.zero, how));
+        }
+      default:
+        break;
+    }
+  }
+  return shown;
+}
+
+bool _movedOnly(List<_Shown> now, List<_Shown> was, Offset by) {
+  bool moved(Rect now, Rect was) {
+    final then = was.shift(by);
+    return (now.topLeft - then.topLeft).distance < 0.01 &&
+        (now.bottomRight - then.bottomRight).distance < 0.01;
+  }
+
+  if (now.length != was.length) return false;
+  for (final (index, (what, where, how)) in now.indexed) {
+    final (before, lay, fared) = was[index];
+    if (what != before || how.length != fared.length) return false;
+    if (what is! Color && !moved(where, lay)) return false;
+    for (final (at, effect) in how.indexed) {
+      final same = switch ((effect, fared[at])) {
+        (final Rect cut, final Rect cutBefore) => moved(cut, cutBefore),
+        (final effect, final before) => effect == before,
+      };
+      if (!same) return false;
+    }
+  }
+  return true;
 }
 
 PictureLayer _picture(Rect rect) {
@@ -316,6 +438,81 @@ void main() {
         held = now;
       }
     }
+  });
+
+  test('a sight that shows what another did, moved, shows the same pictures '
+      'under the same effects', () {
+    var rode = 0;
+    var changed = 0;
+    for (var seed = 0; seed < 600; seed++) {
+      final scene = GeneratedLayers(seed);
+      final random = Random(seed);
+      final form = GlassForm()..lower(scene.root, _dpr, GeneratedLayers.screen);
+      if (form.length == 0) continue;
+      for (var pick = 0; pick < 4; pick++) {
+        final order = random.nextInt(form.length);
+        final lead = form.nodeAt(order).layer;
+        final band = Rect.fromLTWH(
+          random.nextDouble() * 300,
+          random.nextDouble() * 800,
+          40 + random.nextDouble() * 200,
+          40 + random.nextDouble() * 200,
+        );
+        final ground = form.groundUnder(
+          order,
+          band,
+          band,
+          glass: order,
+          drawn: band,
+        );
+        if (ground == null) continue;
+        final page = form.nodeAt(ground.order).layer.parent! as OffsetLayer;
+        final sight = form.sightOver(ground, order, band);
+        final shown = _shownOn(form, ground.order, lead, band);
+        final origin = _originOf(page);
+        final roll = random.nextInt(4);
+        if (roll < 2) {
+          page.offset = Offset(
+            random.nextDouble() * 100,
+            random.nextDouble() * 400,
+          );
+        }
+        if (roll > 0) scene.mutate(draws: roll < 3);
+        form.lower(scene.root, _dpr, GeneratedLayers.screen);
+        final orderNow = _orderOf(form, lead);
+        if (orderNow == null) continue;
+        final by = (_originOf(page) - origin) / _dpr;
+        final bandNow = band.shift(by);
+        final groundNow = form.groundUnder(
+          orderNow,
+          bandNow,
+          bandNow,
+          glass: orderNow,
+          drawn: bandNow,
+        );
+        if (groundNow == null ||
+            !identical(form.nodeAt(groundNow.order).layer.parent, page)) {
+          continue;
+        }
+        final sightNow = form.sightOver(groundNow, orderNow, bandNow);
+        if (!sightNow.shows(sight.movedBy(by))) {
+          changed++;
+          continue;
+        }
+        if (by != Offset.zero) rode++;
+        expect(
+          _movedOnly(
+            _shownOn(form, groundNow.order, lead, bandNow),
+            shown,
+            by * _dpr,
+          ),
+          isTrue,
+          reason: 'seed $seed pick $pick moved $by',
+        );
+      }
+    }
+    expect(rode, greaterThan(100));
+    expect(changed, greaterThan(100));
   });
 
   group('glass under glass', () {

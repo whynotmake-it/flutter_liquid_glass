@@ -32,6 +32,7 @@ final class GlassFinisher {
   int _pass = 0;
   bool _drew = false;
   double _held = 0;
+  final _finished = <FinishedGlass>{};
 
   // The glass that waits: the frame its image pays from, and the frame that
   // last changed it.
@@ -49,12 +50,17 @@ final class GlassFinisher {
       clock.since(since) >= _policy.finishAfter;
 
   /// Begins showing the glass of the frame [clock] stands at under [basis]:
-  /// every glass over an image is shown again.
+  /// every glass over an image is shown again. What the last pass did not
+  /// show, as the glass of a page another covered, is let go of: it would be
+  /// drawn again as it comes back, and holds room for what shows.
   void begin(FrameClock clock, PlanBasis basis) {
     _policy = basis.policy;
     _clock = clock;
     final screen = basis.screen.size * basis.devicePixelRatio;
     _room = _policy.finishedShare * screen.width * screen.height;
+    for (final glass in _finished.toList()) {
+      if (glass._pass != _pass) glass.drop();
+    }
     _pass++;
     _drew = false;
     _waiting.clear();
@@ -131,7 +137,8 @@ final class FinishedGlass {
     }
     finisher
       .._drew = true
-      .._held += pixels;
+      .._held += pixels
+      .._finished.add(this);
     _pixels = pixels;
     _drawnAt = finisher._frame;
     final recorder = ui.PictureRecorder();
@@ -167,7 +174,9 @@ final class FinishedGlass {
     final paid =
         finisher._frame - _drawnAt >= finisher._policy.finishRent(_pixels);
     _misses = paid ? 0 : math.min(_misses + 1, PlanPolicy.maxWaitDoublings);
-    finisher._held -= _pixels;
+    finisher
+      .._held -= _pixels
+      .._finished.remove(this);
     _pixels = 0;
     _layer.layer = null;
     _image?.dispose();

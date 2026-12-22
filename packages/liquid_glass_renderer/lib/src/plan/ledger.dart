@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
+import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 
 /// What is kept between frames for the decisions, with one writer:
 /// [compilePlan] returns edits and the composer applies them.
@@ -14,6 +15,15 @@ final class PlanLedger {
 final class ReadMemo {
   /// The frame its footprint last changed.
   int changedAt = 0;
+
+  /// The frame the glass drawn from it last asked for anything but to move
+  /// along with all it shows.
+  int askedAt = 0;
+
+  /// What it shows on its ground (`LiquidGlassGroundLayer`), or null where
+  /// it lies on none or nothing needs it: a read that shows the same moved
+  /// aside by whole pixels keeps its image and moves it along.
+  ReadSight? sight;
 
   /// Holds that ended before they paid for their image, in a row.
   int misses = 0;
@@ -39,6 +49,10 @@ final class ReadMemo {
   /// image nothing changed around.
   Rect? fresh;
 
+  /// Whether its image holds what of its ground lies past the screen's edge
+  /// (`GlassRead.edge`).
+  bool pastScreen = false;
+
   /// The frame this memo was last used, to forget leads that left.
   int seenAt = 0;
 
@@ -51,18 +65,24 @@ final class ReadMemo {
   Rect? lastFootprint;
 
   /// This memo seen again at [frame], which kept its plan, its footprint
-  /// last changed at [changedAt] and its image [fresh].
+  /// last changed at [changedAt] and its glass at [askedAt], its image
+  /// [fresh] and what it shows its [sight].
   ReadMemo seen(
     int frame, {
     required int changedAt,
+    required int askedAt,
     required Rect? fresh,
+    required ReadSight? sight,
   }) => ReadMemo()
     ..changedAt = changedAt
+    ..askedAt = askedAt
+    ..sight = sight
     ..fresh = fresh
     ..misses = misses
     ..boughtAt = boughtAt
     ..boughtEarly = boughtEarly
     ..layout = layout
+    ..pastScreen = pastScreen
     ..seenAt = frame
     ..nested = nested
     ..lastFootprint = lastFootprint;

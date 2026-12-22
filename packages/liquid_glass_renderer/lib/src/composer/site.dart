@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/composer/finished_glass.dart';
 import 'package:liquid_glass_renderer/src/composer/scene_out.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -132,6 +133,12 @@ final class PainterRole extends GlassSiteRole {
   /// Where the glass's transform puts its origin on the screen this frame, in
   /// logical pixels.
   final Offset originOnScreen;
+
+  @override
+  bool isMoveOf(SiteRole other, Offset by) =>
+      other is PainterRole &&
+      identical(other.painter, painter) &&
+      (originOnScreen - other.originOnScreen - by).distance <= moveSlack;
 
   @override
   bool operator ==(Object other) =>

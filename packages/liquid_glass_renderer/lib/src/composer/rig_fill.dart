@@ -10,6 +10,7 @@ import 'package:liquid_glass_renderer/src/composer/site_placement.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_pass_work.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 import 'package:liquid_glass_renderer/src/plan/work.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
@@ -180,11 +181,11 @@ final class FakeRigFill extends RigFill {
     return ask;
   }
 
-  /// Fills the slot with the filter drawn over [copy].
-  void showImage(ImageCopy copy) {
+  /// Fills the slot with the filter of [read] drawn over [copy].
+  void showImage(GlassRead read, ImageCopy copy) {
     final painted = _fake.painted!;
     final outline = _fake.clipPathLayer!.clipPath!;
-    final at = _at;
+    final at = SitePlacement(copy.screenOf(read).transform(_at.toScreen));
     final frost = _frosts ? painted.filter.frost!.scaledBy(at.scale!) : null;
     final shown = at.shown(painted.clip).intersect(copy.rect);
     show(

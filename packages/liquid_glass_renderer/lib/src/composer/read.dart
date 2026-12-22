@@ -116,7 +116,13 @@ final class ReplayedCopy {
 // Adds what lies before a read's stop in a rect of the screen: past it,
 // nothing of the frame lies under the glass.
 final class _Replay {
-  _Replay(this.out, this.copy, this.at, this.rect) : stop = copy.read.stop;
+  _Replay(this.out, this.copy, this.at, this.rect)
+    : start = switch (copy.read.ground) {
+        final ground? when encloses(ground.shown.inflate(moveSlack), rect) =>
+          ground.order,
+        _ => 0,
+      },
+      stop = copy.read.stop;
 
   final SceneOut out;
   final ReplayedCopy copy;
@@ -124,6 +130,9 @@ final class _Replay {
   // The copy where it is drawn, for the glass it holds.
   final CornerRead at;
   final Rect rect;
+
+  // The ground that hides all below it in [rect], where one does.
+  final int start;
   final int stop;
 
   void from(OpenNode top) {
@@ -141,6 +150,9 @@ final class _Replay {
         : null;
     for (var child = node.first; child != null; child = child.next) {
       if (child.order >= stop) return false;
+      if (child.order < start && (child is! OpenNode || child.end <= start)) {
+        continue;
+      }
       switch (child) {
         case PictureNode(:final screen):
           final layer = child.layer as PictureLayer;
@@ -188,7 +200,8 @@ final class _Replay {
           }
           if (_addRetainedLayer(open, parts)) continue;
           out.mark();
-          open.enter(out, rect);
+          // What clips the ground cuts nothing a copy over it shows.
+          if (open is! ClipNode || open.order >= start) open.enter(out, rect);
           final through = children(open);
           out.leave();
           if (!through) return false;
@@ -672,11 +685,9 @@ final class GlassEmit {
           ImageRead() => ImagePixels(
             _imageCopies.held(read)!,
             _finisher,
-            stillSince: [
-              ledger.reads[read.lead.id]!.changedAt,
-              for (final member in read.members)
-                form.sites[member.index].askedAt,
-            ].reduce(max),
+            stillSince: switch (ledger.reads[read.lead.id]!) {
+              final memo => max(memo.changedAt, memo.askedAt),
+            },
           ),
           BackdropRead() => BackdropPixels(_backdropKeyOf(read)),
         });

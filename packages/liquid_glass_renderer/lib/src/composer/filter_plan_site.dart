@@ -115,9 +115,11 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
 
   Rect get _shown => _at.shown(_layer.clip);
 
-  Matrix4 get _deviceToLocal {
+  Matrix4 get _deviceToLocal => _deviceToLocalAt(_at);
+
+  Matrix4 _deviceToLocalAt(SitePlacement at) {
     final pixel = 1 / _layer.devicePixelRatio;
-    return _at.toLocal()..scaleByDouble(pixel, pixel, 1, 1);
+    return at.toLocal()..scaleByDouble(pixel, pixel, 1, 1);
   }
 
   // The layer's frost as the screen sees it.
@@ -125,11 +127,13 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
       _layer.resolved?.frost?.scaledBy(_scale);
 
   // Where the layer's frost dissolves, in the screen's logical rows.
-  FrostDissolve get _dissolve {
-    if (_at.place case Shifted(:final offset)) {
+  FrostDissolve get _dissolve => _dissolveAt(_at);
+
+  FrostDissolve _dissolveAt(SitePlacement at) {
+    if (at.place case Shifted(:final offset)) {
       return _layer.dissolve.mapped(offset.dy, 1);
     }
-    final m = _at.toScreen.storage;
+    final m = at.toScreen.storage;
     return _layer.dissolve.mapped(m[13] / m[5], m[5]);
   }
 
@@ -335,18 +339,24 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
   void _showImage(GlassRead read, ImageCopy copy) {
     if (!kReleaseMode) _debugImageCopy = copy;
     final painter = _painterOf(_fate);
-    final at = _at;
-    final region = _shown.intersect(copy.rect);
+    final screen = copy.screenOf(read);
+    final at = SitePlacement(screen.transform(_at.toScreen));
+    final shown = at.shown(_layer.clip);
+    final region = shown.intersect(copy.rect);
     final effect = _layer.effect;
     final frost = _frost;
     final band = _bandDrawnFrom(read);
-    final dissolve = _dissolve;
+    final dissolve = _dissolveAt(at);
     final color = _color;
+    final cut = switch (read.inFrame) {
+      final place? => screen.box(place.device),
+      null => null,
+    };
     final key = switch (effect) {
       LiquidGlassShaderFilterEffect() => (
         copy.image,
         copy.placement,
-        _shown,
+        shown,
         at,
         effect,
       ),
@@ -371,7 +381,7 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
     _scene = null;
     _sceneKey = null;
     _imageWork = passOver(
-      (effect is LiquidGlassShaderFilterEffect ? _shown : region).size *
+      (effect is LiquidGlassShaderFilterEffect ? shown : region).size *
           _layer.devicePixelRatio,
     );
     if (key == _imageKey && _imagePicture != null) return;
@@ -380,7 +390,7 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
     _imagePicture = switch ((effect, painter)) {
       (final LiquidGlassShaderFilterEffect shader, _) => _images.recordShaded(
         copy,
-        _shown,
+        shown,
         at.toLocal(),
         (shown) => _shaderFilter.of(shader, shown),
       ),
@@ -390,7 +400,11 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
         at.toLocal(),
         color,
       ),
-      (_, final painter?) => painter.recordImage(read, copy, _deviceToLocal),
+      (_, final painter?) => painter.recordImage(
+        read,
+        copy,
+        _deviceToLocalAt(at),
+      ),
       _ when band != null => _images.recordBand(
         copy,
         region,
@@ -401,7 +415,7 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
           devicePixelRatio: _layer.devicePixelRatio,
         ),
         dissolve: dissolve,
-        cut: read.inFrame?.device,
+        cut: cut,
       ),
       _ => _images.record(
         copy,
@@ -409,7 +423,7 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
         at.toLocal(),
         frost: read.lead.ask.look.need.frostedByShader ? frost! : null,
         dissolve: dissolve,
-        cut: read.inFrame?.device,
+        cut: cut,
       ),
     };
     _layer.markStandInChanged();

@@ -54,12 +54,30 @@ final class _Scene implements PlanScenery {
   String? whyLimited(SiteFacts site) => null;
 
   @override
-  int lastChangedUnder(int order, Rect band) => changedAt;
+  int lastChangedUnder(int order, Rect band, {PlanGround? ground}) => changedAt;
 
   int saved = 0;
 
   @override
-  int passesUnder(int order, Rect band, {required bool flat}) => saved;
+  int passesUnder(
+    int order,
+    Rect band, {
+    required bool flat,
+    PlanGround? ground,
+  }) => saved;
+
+  @override
+  PlanGround? groundUnder(
+    int order,
+    Rect copied,
+    Rect footprint, {
+    required int glass,
+    required Rect drawn,
+  }) => null;
+
+  @override
+  ReadSight sightOver(PlanGround ground, int order, Rect seen) =>
+      throw UnsupportedError('Nothing lies on a ground here.');
 }
 
 FilterLook _look(int look, {bool frost = true}) => FilterLook(

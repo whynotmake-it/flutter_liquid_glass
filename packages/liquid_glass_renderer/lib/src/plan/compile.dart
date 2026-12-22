@@ -201,9 +201,9 @@ String _note(
   for (final read in reads) {
     read.geometryKind = geometryKindOf(read.glass);
   }
-  _resolveLayouts(basis, reads);
+  _resolveLayouts(scene, ledger, basis, reads);
   final dueAt = _chooseSources(scene, ledger, basis, frame, reads, edits);
-  final issued = _keepBudget(ledger, basis, frame, reads, edits, told);
+  final issued = _keepBudget(scene, ledger, basis, frame, reads, edits, told);
   _settleNested(ledger, frame, reads, edits);
   _groupBackdropReads(reads);
   for (final read in reads) {
@@ -291,20 +291,36 @@ void _showAgain(GlassRead read, {required bool changed}) {
     }
   }
   final edits = PlanLedgerEdits();
-  final changes = Map<GlassRead, bool>.identity();
-  bool nestedChanged(GlassRead inner) => changes[inner]!;
+  final kept = Map<GlassRead, (Offset?, PlanGround?)>.identity();
+  Offset? movedOf(GlassRead inner) => kept[inner]!.$1;
   var dueAt = _never;
   for (final read in last.reads) {
     if (read.source is BackdropRead) continue;
     final memo = ledger.reads[read.lead.id];
+    final ground = _groundOf(scene, basis, read);
     if (memo == null ||
-        scene.passesUnder(read.stop, read.footprint, flat: read.flat) !=
+        _edgeOf(basis, read, ground, memo) != read.edge ||
+        scene.passesUnder(
+              read.stop,
+              read.footprint,
+              flat: read.flat,
+              ground: ground,
+            ) !=
             read.passesUnder) {
       return null;
     }
-    final changed = _changedUnder(scene, read, nestedChanged);
+    final stands = _standingOf(
+      scene,
+      basis,
+      frame,
+      read,
+      ground,
+      memo,
+      movedOf,
+    );
+    final changed = stands.by == null;
     if (changed && read.source is ImageRead) return null;
-    changes[read] = changed;
+    kept[read] = (stands.by, ground);
     final changedAt = changed ? frame : memo.changedAt;
     if (read.source case SceneRead(:final wait?)) {
       dueAt = math.min(dueAt, changedAt + wait);
@@ -312,12 +328,17 @@ void _showAgain(GlassRead read, {required bool changed}) {
     edits.writes[read.lead.id] = memo.seen(
       frame,
       changedAt: changedAt,
-      fresh: _freshOf(scene, memo, read.stop, read.footprint),
+      askedAt: _askedAt(basis, frame, read, memo, stands.by),
+      fresh: _freshAfter(scene, stands, memo, memo.layout, read),
+      sight: stands.sight,
     );
   }
   if (frame >= dueAt) return null;
-  for (final MapEntry(key: read, value: changed) in changes.entries) {
-    _showAgain(read, changed: changed);
+  for (final MapEntry(key: read, value: (by, ground)) in kept.entries) {
+    read
+      ..ground = ground
+      ..movedBy = by;
+    _showAgain(read, changed: by == null);
   }
   return (
     GlassPlan(
@@ -332,17 +353,128 @@ void _showAgain(GlassRead read, {required bool changed}) {
   );
 }
 
-// Whether what [read] shows changed this frame: something its copy replays
-// changed over its footprint, its copy stops elsewhere, or a read it holds
-// changed ([nestedChanged]).
-bool _changedUnder(
+// The ground the glass of [read] lies on, if any: one that hides all below it
+// from the whole of its copy.
+PlanGround? _groundOf(PlanScenery scene, PlanBasis basis, GlassRead read) =>
+    scene.groundUnder(
+      read.stop,
+      ReadLayout.mostHeldOf(
+        read.footprint,
+        basis.screen,
+        devicePixelRatio: basis.devicePixelRatio,
+        askedShare: read.askedShare,
+      ),
+      read.footprint,
+      glass: read.members.last.order,
+      drawn: read.members.length == 1 ? read.lead.drawnInClip : read.drawn,
+    );
+
+// What a read shows this frame against what [ReadMemo] holds of it: how far
+// all of it moved ([GlassRead.movedBy]), its sight where it keeps one, and
+// whether anything under it was [touched] at all.
+typedef _Standing = ({Offset? by, ReadSight? sight, bool touched});
+
+// How [read] stands on [ground] in a frame that moved the reads it nests as
+// [movedOf] says.
+//
+// Where nothing its copy replays changed over its footprint, it shows what it
+// did where it did. Where something did, a read on a ground may still show
+// the same: all of it moved along with the ground, or what changed lies below
+// it. A sight tells, against the one of the frame before. A move by less than
+// a whole pixel draws other pixels, so a scroll takes no sight, and neither
+// does a read that stands while what it shows goes by.
+_Standing _standingOf(
   PlanScenery scene,
+  PlanBasis basis,
+  int frame,
   GlassRead read,
-  bool Function(GlassRead inner) nestedChanged,
-) =>
-    scene.dirty.meets(read.stop, read.footprint) ||
-    read.lead.copyFloorMoved ||
-    read.nested.any(nestedChanged);
+  PlanGround? ground,
+  ReadMemo? memo,
+  Offset? Function(GlassRead inner) movedOf,
+) {
+  final step = read.lead.movedBy;
+  final touched =
+      scene.dirty.meets(read.stop, read.footprint) ||
+      read.lead.copyFloorMoved ||
+      read.nested.any((inner) => movedOf(inner) != Offset.zero);
+  if (!touched) {
+    return (
+      by: Offset.zero,
+      sight:
+          ground != null &&
+              step == Offset.zero &&
+              memo?.lastFootprint == read.footprint
+          ? memo?.sight
+          : null,
+      touched: false,
+    );
+  }
+  const other = (by: null, sight: null, touched: true);
+  if (ground == null || step == null) return other;
+  final by = ViewPixels(basis.devicePixelRatio).wholePixels(step);
+  if (by == null) return other;
+  final was = memo?.sight?.movedBy(by / basis.devicePixelRatio);
+  if (was == null &&
+      by == Offset.zero &&
+      scene.lastChangedUnder(read.stop, read.footprint, ground: ground) >=
+          frame) {
+    return other;
+  }
+  final sight = _sightOf(scene, read, ground);
+  return was != null &&
+          sight.shows(was) &&
+          read.nested.every((inner) => movedOf(inner) == by)
+      ? (by: by, sight: was, touched: true)
+      : (by: null, sight: sight, touched: true);
+}
+
+ReadSight _sightOf(PlanScenery scene, GlassRead read, PlanGround ground) =>
+    scene.sightOver(
+      ground,
+      read.stop,
+      read.footprint.intersect(ground.shown),
+    );
+
+// The frame the glass of [read], whose content moved [by], last asked for
+// anything but that move ([ReadMemo.askedAt]).
+int _askedAt(
+  PlanBasis basis,
+  int frame,
+  GlassRead read,
+  ReadMemo? memo,
+  Offset? by,
+) {
+  if (memo == null) {
+    return read.members.map((member) => member.askedAt).reduce(math.max);
+  }
+  final view = ViewPixels(basis.devicePixelRatio);
+  final along = read.members.every(
+    (member) => switch (member.movedBy) {
+      final step? => view.wholePixels(step) == (by ?? Offset.zero),
+      null => false,
+    },
+  );
+  return along ? memo.askedAt : frame;
+}
+
+// What the image at [layout], which moved with [read] as it [stands], still
+// serves of its room.
+Rect? _freshAfter(
+  PlanScenery scene,
+  _Standing stands,
+  ReadMemo? memo,
+  ReadLayout? layout,
+  GlassRead read,
+) {
+  if (!stands.touched || stands.by == null) {
+    return _freshOf(scene, memo, read.stop, read.footprint);
+  }
+  return switch (layout?.room) {
+    // What lies in the room past what the read shows was not compared.
+    final room? => room.intersect(read.footprint),
+    null => null,
+  };
+}
 
 // What the image of [memo], if it has one, still serves of its room
 // ([ReadMemo.fresh]) after this frame's changes before [stop], which leave
@@ -376,7 +508,7 @@ void _decideFates(
       continue;
     }
     final under = scene.limitUnder(site);
-    final (limit, limited) = _limitOf(site, reads, under, basis.copies);
+    final (limit, limited) = _limitOf(scene, basis, site, reads, under);
     GlassRead? joined;
     if (_alone(site, limit, limited) case final why?) {
       notes?.add(_note(why, site, null, scene, basis));
@@ -424,15 +556,26 @@ void _decideFates(
   }
 }
 
-// Decides the reads each copy holds and its lattice, rects and frost.
-void _resolveLayouts(PlanBasis basis, List<GlassRead> reads) {
+// Decides the ground each copy starts at, the reads it holds and its lattice,
+// rects and frost.
+void _resolveLayouts(
+  PlanScenery scene,
+  PlanLedger ledger,
+  PlanBasis basis,
+  List<GlassRead> reads,
+) {
   for (var i = 0; i < reads.length; i++) {
     final read = reads[i];
     if (read.source is BackdropRead) continue;
-    var frostLeftOut = 0.0;
+    final ground = read.ground = _groundOf(scene, basis, read);
+    read.edge = _edgeOf(basis, read, ground, ledger.reads[read.lead.id]);
     for (var j = 0; j < i; j++) {
       final below = reads[j];
-      if (below.source is BackdropRead || !_under(below, read)) continue;
+      if (below.source is BackdropRead ||
+          !_under(below, read) ||
+          (ground != null && _hidden(below, ground))) {
+        continue;
+      }
       // A band under glass that blurs at least as wide everywhere stays out
       // of the glass's copy, and the glass adds the band's frost to its own
       // blur, all of it, where the band's mask narrows it too. NEAR: two
@@ -453,7 +596,7 @@ void _resolveLayouts(PlanBasis basis, List<GlassRead> reads) {
           (need.levels?.bandFill ?? 0) <= 0 &&
           read.leadShaderBlur > 0 &&
           bandFrost <= read.leadShaderBlur) {
-        frostLeftOut = math.max(frostLeftOut, bandFrost);
+        read.frostLeftOut = math.max(read.frostLeftOut, bandFrost);
         continue;
       }
       read.nested.add(below);
@@ -462,36 +605,95 @@ void _resolveLayouts(PlanBasis basis, List<GlassRead> reads) {
           below.members.any((m) => m.ask.countsScreen);
       read.nesting = math.max(read.nesting, below.nesting + 1);
     }
-    final lead = read.lead.ask.look;
-    final imageRead = lead.imageRead;
-    read.layout = ReadLayout.resolve(
-      devicePixelRatio: basis.devicePixelRatio,
-      askedShare: read.askedShare,
-      atScreen: read.holdsScreenPixels,
-      reads: read.footprint,
-      screen: basis.screen,
-      clip: read.lead.clip,
-      nestsGlass: read.nested.isNotEmpty,
-      shaderFrost: read.bandPainter == null ? lead.need.shaderFrost : 0,
-      frostLeftOut: frostLeftOut,
-      filter: imageRead?.look,
-      imageBlur: switch (imageRead) {
-        BlurredImage(:final x, :final y) => math.max(x, y),
-        _ => null,
-      },
-      levels: switch ((read.lead.isBand, read.bandPainter)) {
-        (true, final painter?) => switch ((
-          painter.ask.look.need.levels,
-          lead.need.levels,
-        )) {
-          (final glass?, final band?) => glass.joining(band),
-          (final glass, final band) => glass ?? band,
-        },
-        _ => lead.need.levels,
-      },
-      band: read.lead.isBand ? read.lead.ask.drawn : null,
-    );
+    read.layout = _layoutOn(_boundsOf(basis, ground), read, basis);
   }
+}
+
+// What a copy in the frame may hold: the screen, and no more than the page its
+// glass lies on.
+Rect _boundsOf(PlanBasis basis, PlanGround? ground) =>
+    ground != null && ground.isPage
+    ? basis.screen.intersect(ground.shown)
+    : basis.screen;
+
+// How the copy of [read] lies where [screen] cuts it.
+ReadLayout _layoutOn(
+  Rect screen,
+  GlassRead read,
+  PlanBasis basis, {
+  bool image = false,
+}) {
+  final lead = read.lead.ask.look;
+  final imageRead = lead.imageRead;
+  return ReadLayout.resolve(
+    devicePixelRatio: basis.devicePixelRatio,
+    askedShare: read.askedShare,
+    atScreen: read.holdsScreenPixels,
+    reads: read.footprint,
+    screen: screen,
+    clip: image ? _clipOfImage(read) : read.lead.clip,
+    nestsGlass: read.nested.isNotEmpty,
+    shaderFrost: read.bandPainter == null ? lead.need.shaderFrost : 0,
+    frostLeftOut: read.frostLeftOut,
+    filter: imageRead?.look,
+    imageBlur: switch (imageRead) {
+      BlurredImage(:final x, :final y) => math.max(x, y),
+      _ => null,
+    },
+    levels: switch ((read.lead.isBand, read.bandPainter)) {
+      (true, final painter?) => switch ((
+        painter.ask.look.need.levels,
+        lead.need.levels,
+      )) {
+        (final glass?, final band?) => glass.joining(band),
+        (final glass, final band) => glass ?? band,
+      },
+      _ => lead.need.levels,
+    },
+    band: read.lead.isBand ? read.lead.ask.drawn : null,
+  );
+}
+
+// How an image of [read] lies: as its copy in the frame, but where its ground
+// goes on past the screen's edge the image does too, so glass on a page that
+// slides in is drawn once, whole.
+ReadLayout _imageLayoutOf(GlassRead read, PlanBasis basis) =>
+    _staysOnScreen(basis, read, read.edge) &&
+        read.lead.clip == _clipOfImage(read)
+    ? read.layout
+    : _layoutOn(read.edge, read, basis, image: true);
+
+// The clip an image of [read] ends at. What clips the page it lies on, as the
+// screen's corners do a page that slides, is no edge of what the image holds:
+// a page at rest has no such clip, and its glass takes the image along.
+Rect? _clipOfImage(GlassRead read) => switch (read.ground) {
+  final ground? when ground.isPage && ground.clip == read.lead.clip => null,
+  _ => read.lead.clip,
+};
+
+bool _staysOnScreen(PlanBasis basis, GlassRead read, Rect edge) =>
+    encloses(basis.screen, read.footprint.intersect(edge));
+
+// Where what an image of [read] may hold ends ([GlassRead.edge]).
+//
+// A copy in the frame ends at the screen, past which its glass mirrors it.
+// An image bought at rest ends there too, so that nothing shows of it taking
+// the copy's place. Glass on the move brings along what lies past the edge,
+// and its image keeps that as it stops.
+Rect _edgeOf(
+  PlanBasis basis,
+  GlassRead read,
+  PlanGround? ground,
+  ReadMemo? memo,
+) {
+  if (ground == null) return basis.screen;
+  final bounds = _boundsOf(basis, ground);
+  final moves = (read.lead.movedBy ?? Offset.zero) != Offset.zero;
+  return moves ||
+          (memo?.pastScreen ?? false) ||
+          _staysOnScreen(basis, read, ground.shown)
+      ? ground.shown
+      : bounds;
 }
 
 // The most a band whose copy has [need] blurs by, in logical pixels: the
@@ -510,7 +712,6 @@ int _chooseSources(
   List<GlassRead> reads,
   PlanLedgerEdits edits,
 ) {
-  final screen = basis.screen;
   // A copy draws glass it holds from that glass's image, or else runs the
   // glass again over a cut of the glass's own copy, mirrored past the cut. A
   // copy tinted pixel by pixel hides none of that: 30 pt rows over clear
@@ -536,7 +737,9 @@ int _chooseSources(
   }
   for (final read in reads) {
     if (read.source is BackdropRead) {
-      read.changed = true;
+      read
+        ..changed = true
+        ..movedBy = null;
       continue;
     }
     if (groupOf[read] case final group?) {
@@ -554,23 +757,39 @@ int _chooseSources(
       ..seenAt = frame
       ..lastFootprint = read.footprint;
     final layout = read.layout;
-    final last = memo?.layout;
+    final ground = read.ground;
+    final stands = _standingOf(
+      scene,
+      basis,
+      frame,
+      read,
+      ground,
+      memo,
+      (inner) => inner.movedBy,
+    );
+    final last = memo?.layout?.movedBy(stands.by ?? Offset.zero);
     final force = basis.policy.forceSource?.call(read, frame);
     var room = last?.room;
     final changed =
-        _changedUnder(scene, read, (inner) => inner.changed) ||
-        (last != null && !last.drawsLike(layout));
-    read.changed = changed;
+        stands.by == null || (last != null && !last.drawsLike(layout));
+    final by = read.movedBy = changed ? null : stands.by;
     next
       ..changedAt = changed
           ? frame
-          : memo?.changedAt ?? scene.lastChangedUnder(read.stop, read.footprint)
+          : memo?.changedAt ??
+                scene.lastChangedUnder(
+                  read.stop,
+                  read.footprint,
+                  ground: ground,
+                )
+      ..askedAt = _askedAt(basis, frame, read, memo, by)
       ..misses = memo?.misses ?? 0
       ..boughtEarly = memo?.boughtEarly ?? false;
     read.passesUnder = scene.passesUnder(
       read.stop,
       read.footprint,
       flat: read.flat,
+      ground: ground,
     );
     final rent = basis.policy.imageRent(
       read.footprint,
@@ -579,19 +798,32 @@ int _chooseSources(
       passes: read.sparedPasses,
     );
     var boughtAt = memo?.boughtAt;
-    var fresh = changed
-        ? null
-        : _freshOf(scene, memo, read.stop, read.footprint);
+    var fresh = changed ? null : _freshAfter(scene, stands, memo, last, read);
+    // An image that moved along lies on no grid of the screen's, and stays as
+    // it was drawn while its glass stays on it.
+    final along =
+        stands.touched ||
+        last != null &&
+            last.rode != Offset.zero &&
+            read.lead.movedBy == Offset.zero &&
+            memo!.lastFootprint == read.footprint;
+    final image = _imageLayoutOf(read, basis);
     if (room != null &&
         (force == ReadForce.scene ||
             changed ||
-            !encloses(fresh!, layout.reads) ||
-            !last!.servesAsImage(
-              layout,
-              screen,
-              held: read.inFrame?.held,
-              blursInPlace: read.imageBlursInPlace,
-            ))) {
+            !encloses(fresh!.inflate(moveSlack), layout.reads) ||
+            !(along
+                ? last!.holdsReadsOf(
+                    image,
+                    read.edge,
+                    held: read.heldAt(image),
+                  )
+                : last!.servesAsImage(
+                    image,
+                    read.edge,
+                    held: read.heldAt(image),
+                    blursInPlace: read.blursInPlaceAt(image),
+                  )))) {
       // A hold that ended before it paid makes the next wait longer, unless
       // the image was bought before it could pay or a test let go of it.
       final held = frame - boughtAt!;
@@ -617,7 +849,7 @@ int _chooseSources(
     } else if (allowed &&
         (read.readsNoScene || force == ReadForce.image || paid || early)) {
       read.source = const ImageRead(held: false);
-      room = _withRoom(read, early ? null : memo, rent, screen);
+      room = _withRoom(read, early ? null : memo, rent, basis);
       boughtAt = frame;
       if (early) next.boughtEarly = true;
     } else if (allowed && force == ReadForce.scene) {
@@ -627,21 +859,42 @@ int _chooseSources(
       dueAt = math.min(dueAt, next.changedAt + need);
     }
     if (room != null) {
-      read.layout = layout.withRoom(
-        room,
-        screen,
-        held: read.inFrame?.held,
-        blursInPlace: read.imageBlursInPlace,
-      );
+      read.layout = switch (read.source) {
+        ImageRead(held: true) when along => last!,
+        ImageRead(held: true) => _laidIn(read, image, room, rode: last!.rode),
+        _ => _laidIn(read, image, room),
+      };
     }
+    read.changed = changed || by != Offset.zero && read.source is! ImageRead;
     next
       ..layout = read.layout
+      ..pastScreen = room != null && !_staysOnScreen(basis, read, read.edge)
       ..fresh = fresh
-      ..boughtAt = boughtAt;
+      ..boughtAt = boughtAt
+      ..sight =
+          stands.sight ??
+          (room == null || ground == null
+              ? null
+              : _sightOf(scene, read, ground));
     edits.writes[id] = next;
   }
   return dueAt;
 }
+
+// [image], how an image of [read] lies ([_imageLayoutOf]), with [room] for its
+// glass to move in, its pixels where those of one that [rode] lie.
+ReadLayout _laidIn(
+  GlassRead read,
+  ReadLayout image,
+  Rect room, {
+  Offset rode = Offset.zero,
+}) => image.withRoom(
+  room,
+  read.edge,
+  held: read.heldAt(image),
+  blursInPlace: read.blursInPlaceAt(image),
+  rode: rode,
+);
 
 // Whether the copy of [read] holds only part of the copy the glass of [inner]
 // mixes a fill in from.
@@ -753,6 +1006,10 @@ int _chooseShared(
       (inner.lead.id, inner.source is ImageRead),
   ];
   for (final read in group) {
+    // One image of them all reaches past the ground of each.
+    read
+      ..ground = null
+      ..edge = screen;
     final reads = _shownOf(read, screen);
     shown = shown.isEmpty ? reads : shown.expandToInclude(reads);
     read.passesUnder = scene.passesUnder(stop, read.footprint, flat: read.flat);
@@ -782,7 +1039,9 @@ int _chooseShared(
     }
   }
   final lastRoom = last?.layout?.room;
-  final nestedChanged = first.nested.any((inner) => inner.changed);
+  final nestedChanged = first.nested.any(
+    (inner) => inner.movedBy != Offset.zero,
+  );
   final changed =
       scene.dirty.meets(stop, shown) ||
       (holder?.lead.copyFloorMoved ??
@@ -858,10 +1117,12 @@ int _chooseShared(
         nestedChanged ||
         scene.dirty.meets(stop, _shownOf(read, screen)) ||
         read.lead.copyFloorMoved && ledger.reads[read.lead.id] != null;
+    final by = read.movedBy = read.changed ? null : Offset.zero;
     final next = ReadMemo()
       ..seenAt = frame
       ..lastFootprint = read.footprint
       ..changedAt = changedAt
+      ..askedAt = _askedAt(basis, frame, read, ledger.reads[read.lead.id], by)
       ..misses = misses;
     if (room != null) {
       read
@@ -874,6 +1135,7 @@ int _chooseShared(
           screen,
           held: null,
           blursInPlace: blursInPlace,
+          rode: serves ? last!.layout!.rode : Offset.zero,
         );
       next
         ..boughtAt = serves ? last!.boughtAt : frame
@@ -889,6 +1151,7 @@ int _chooseShared(
 
 // Decides which scene reads become images to keep within the pass budget.
 int _keepBudget(
+  PlanScenery scene,
   PlanLedger ledger,
   PlanBasis basis,
   int frame,
@@ -896,7 +1159,7 @@ int _keepBudget(
   PlanLedgerEdits edits,
   List<String>? notes,
 ) {
-  final PlanBasis(:policy, :screen) = basis;
+  final policy = basis.policy;
   var issued = _passesOf(reads);
   if (issued <= policy.maxPasses) return issued;
   // The read that nests the most first: doubling becomes linear. Then the
@@ -920,14 +1183,18 @@ int _keepBudget(
     );
     read
       ..source = const ImageRead(held: false)
-      ..layout = read.layout.withRoom(
-        _withRoom(read, ledger.reads[id], rent, screen),
-        screen,
-        held: read.inFrame?.held,
-        blursInPlace: read.imageBlursInPlace,
+      ..layout = _laidIn(
+        read,
+        _imageLayoutOf(read, basis),
+        _withRoom(read, ledger.reads[id], rent, basis),
       );
-    edits.writes[id]!
+    final next = edits.writes[id]!;
+    if (read.ground case final ground?) {
+      next.sight ??= _sightOf(scene, read, ground);
+    }
+    next
       ..layout = read.layout
+      ..pastScreen = !_staysOnScreen(basis, read, read.edge)
       ..boughtAt = frame
       ..boughtEarly = true;
     issued = _passesOf(reads);
@@ -992,16 +1259,17 @@ void _groupBackdropReads(List<GlassRead> reads) {
 // What [site]'s read is left, over layers that leave it [under], and why
 // where that is the backdrop alone.
 (ReadLimit, _Apart?) _limitOf(
+  PlanScenery scene,
+  PlanBasis basis,
   SiteFacts site,
   List<GlassRead> reads,
   ReadLimit under,
-  bool copies,
 ) {
   if (site.ask.backdropOnly != null) {
     return (ReadLimit.backdropOnly, _Apart.backdropOnly);
   }
-  if (!copies) return (ReadLimit.backdropOnly, _Apart.copiesOff);
-  if (_seesBackdropGlass(site, reads)) {
+  if (!basis.copies) return (ReadLimit.backdropOnly, _Apart.copiesOff);
+  if (_seesBackdropGlass(scene, basis, site, reads)) {
     return (ReadLimit.backdropOnly, _Apart.overBackdropGlass);
   }
   return (
@@ -1024,13 +1292,27 @@ LiquidGlassBackdropCause _backdropCause(
   _ => LiquidGlassBackdropCause.fades,
 };
 
-bool _seesBackdropGlass(SiteFacts site, List<GlassRead> reads) => reads.any(
-  (read) =>
-      read.source is BackdropRead &&
-      read.members.any(
-        (member) => meets(member.ask.drawn, site.ask.reads),
-      ),
-);
+bool _seesBackdropGlass(
+  PlanScenery scene,
+  PlanBasis basis,
+  SiteFacts site,
+  List<GlassRead> reads,
+) {
+  final seen = reads.where(
+    (read) =>
+        read.source is BackdropRead &&
+        read.members.any(
+          (member) => meets(member.ask.drawn, site.ask.reads),
+        ),
+  );
+  if (seen.isEmpty) return false;
+  final ground = _groundOf(scene, basis, GlassRead(site));
+  return ground == null || seen.any((read) => !_hidden(read, ground));
+}
+
+// Whether all the glass of [read] lies below [ground].
+bool _hidden(GlassRead read, PlanGround ground) =>
+    read.members.last.order < ground.order;
 
 // Whether [below]'s glass lies under [read]'s rather than beside it: glass
 // beside it stays out of what it reads, NEAR: it does not show a neighbour in
@@ -1109,11 +1391,16 @@ bool _sameNested(List<(Object, bool)> a, List<(Object, bool)> b) {
   return true;
 }
 
-Rect _withRoom(GlassRead read, ReadMemo? memo, int rent, Rect screen) {
-  if (read.changed || read.lead.ask.look.imageRead?.clip != null) {
+// The room an image of [read] takes: what it reads, and as far around as its
+// glass moves over what it shows before the image pays its [rent].
+Rect _withRoom(GlassRead read, ReadMemo? memo, int rent, PlanBasis basis) {
+  final by = read.movedBy;
+  if (by == null || read.lead.ask.look.imageRead?.clip != null) {
     return read.footprint;
   }
-  final travel = switch (memo?.lastFootprint) {
+  final travel = switch (memo?.lastFootprint?.shift(
+    by / basis.devicePixelRatio,
+  )) {
     final last? =>
       math.max(
             (last.left - read.footprint.left).abs(),
@@ -1128,5 +1415,5 @@ Rect _withRoom(GlassRead read, ReadMemo? memo, int rent, Rect screen) {
   };
   return read.footprint
       .inflate(math.max(travel, doubledLastRoom))
-      .intersect(screen);
+      .intersect(read.edge);
 }

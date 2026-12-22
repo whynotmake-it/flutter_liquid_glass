@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.d
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
+import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 
 /// Where a read's backdrop comes from.
@@ -148,6 +149,23 @@ final class GlassRead {
   /// the deepest read it nests.
   int nesting = 0;
 
+  /// The ground its glass lies on, which hides all that lies below it: its
+  /// copy starts there. Null where it lies on none, or on none it can tell.
+  PlanGround? ground;
+
+  /// Where what an image of it may hold ends, in logical pixels: at the
+  /// screen's edge, or, for glass that moves onto the screen or off it, at
+  /// its [ground]'s, past which the glass shows something else.
+  Rect edge = Rect.zero;
+
+  /// The frost of the band its copy leaves out ([ReadLayout.frostLeftOut]).
+  double frostLeftOut = 0;
+
+  /// How far, in whole device pixels, all it shows moved since the last
+  /// frame: zero where it stands as it was, null where it shows something
+  /// else.
+  Offset? movedBy = Offset.zero;
+
   /// Where its copy's pixels lie, for a read that takes a copy (not a
   /// [BackdropRead]).
   late ReadLayout layout;
@@ -165,7 +183,8 @@ final class GlassRead {
   /// copy it shows, in logical pixels: 0 under a band.
   double get leadShaderBlur => lead.isBand ? 0 : lead.ask.look.need.leastBlur;
 
-  /// Whether what it holds differs from the last frame.
+  /// Whether what it holds differs from the last frame, or lies elsewhere in
+  /// the frame's scene.
   bool changed = false;
 
   /// The read whose image it draws from, an [ImageRead] over the same layers
@@ -196,8 +215,14 @@ final class GlassRead {
 
   /// Its copy as the frame lays it out, which an image of it holds alike, or
   /// null for a read that only ever reads an image.
-  CornerPlace? get inFrame =>
+  CornerPlace? get inFrame => _inFrameAt(layout);
+
+  CornerPlace? _inFrameAt(ReadLayout layout) =>
       lead.ask.look.imageOnly ? null : CornerPlace.inFrame(layout);
+
+  /// What its copy laid out at [layout] in the frame holds of the screen, in
+  /// device pixels, or null for a read that only ever reads an image.
+  Rect? heldAt(ReadLayout layout) => _inFrameAt(layout)?.held;
 
   /// Whether it reads an image in every frame it can: its lead reads no
   /// scene, or its copy in the frame has no room for its fill
@@ -206,7 +231,10 @@ final class GlassRead {
 
   /// Whether an image of it blurs its copy where it lies
   /// ([ReadLayout.imageBlursInPlace]), as its copy in the frame does.
-  bool get imageBlursInPlace => switch (inFrame) {
+  bool get imageBlursInPlace => blursInPlaceAt(layout);
+
+  /// [imageBlursInPlace] for an image laid out at [layout].
+  bool blursInPlaceAt(ReadLayout layout) => switch (_inFrameAt(layout)) {
     final place? => place.blursInPlace && !place.losesFill,
     null => false,
   };
