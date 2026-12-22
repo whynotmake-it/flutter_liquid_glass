@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
@@ -146,10 +147,14 @@ final class ShapeSet {
               restingBasis.axisY.dy,
             );
 
-      final localSize = shape.renderObject.paintSize;
-      final centerInMatte = MatrixUtils.transformPoint(
-        frameShape.toLayer,
-        localSize.center(Offset.zero),
+      // What the widget above worked out from where it lies on the screen
+      // rounds off otherwise wherever it moves.
+      final localSize = steadySize(shape.renderObject.paintSize);
+      final centerInMatte = steadyOffset(
+        MatrixUtils.transformPoint(
+          frameShape.toLayer,
+          localSize.center(Offset.zero),
+        ),
       );
 
       final outline = shape.shape;

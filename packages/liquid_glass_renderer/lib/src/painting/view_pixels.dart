@@ -41,6 +41,9 @@ extension type const DeviceBox._(Rect rect) {
   DeviceBox intersect(DeviceBox other) =>
       DeviceBox._(rect.intersect(other.rect));
 
+  /// The box moved by [by], whole device pixels.
+  DeviceBox movedBy(Offset by) => DeviceBox._(rect.shift(by));
+
   /// The box grown to whole cells of [share] device pixels along each side,
   /// on a grid anchored at the screen's origin.
   DeviceBox outTo(int share) => share == 1
@@ -70,7 +73,8 @@ const _pixelBucket = 64;
 
 // How far off whole pixels of a copy an edge [ViewPixels.cover] keeps on
 // them lies, in that copy's pixels: a rect laid out from a box and scaled
-// back lands a hair off them.
+// back lands a hair off them. [ViewPixels.nearest] takes an edge as far off
+// a tie for one on it.
 const _hair = 1e-6;
 
 // The most device pixels along each side one pixel of a copy holds.
@@ -104,6 +108,16 @@ extension type const ViewPixels(double devicePixelRatio) {
     );
   }
 
+  /// [by] (logical pixels) in device pixels where it is a whole number of
+  /// them along each side, or null.
+  Offset? wholePixels(Offset by) {
+    final pixels = by * devicePixelRatio;
+    final whole = Offset(pixels.dx.roundToDouble(), pixels.dy.roundToDouble());
+    final off = pixels - whole;
+    const slack = 1e-3;
+    return off.dx.abs() <= slack && off.dy.abs() <= slack ? whole : null;
+  }
+
   /// Whether [rect] (logical pixels) holds some of the screen's pixels at
   /// every share a copy of it is laid out at: it reaches further along each
   /// side than [cover] rounds off its edges at sixteen device pixels a side.
@@ -132,6 +146,19 @@ extension type const ViewPixels(double devicePixelRatio) {
   /// grown out to whole pixels.
   Rect outward(Rect rect) => logical(cover(rect));
 
+  /// [rect] (logical pixels, in any space the screen's pixels are whole in)
+  /// shrunk to the whole pixels it covers, empty where it covers none.
+  Rect inward(Rect rect) {
+    final pixels = devicePixelRatio;
+    final inside = Rect.fromLTRB(
+      (rect.left * pixels - _hair).ceilToDouble() / pixels,
+      (rect.top * pixels - _hair).ceilToDouble() / pixels,
+      (rect.right * pixels + _hair).floorToDouble() / pixels,
+      (rect.bottom * pixels + _hair).floorToDouble() / pixels,
+    );
+    return inside.isEmpty ? Rect.zero : inside;
+  }
+
   /// The device pixels along each side of [size] (logical pixels) grown to
   /// whole pixels: [whole], counted.
   ({int width, int height}) pixelsOf(Size size) => (
@@ -159,7 +186,10 @@ extension type const ViewPixels(double devicePixelRatio) {
   /// Half-pixel ties go the same way on both sides of zero: roundToDouble
   /// rounds them away from zero, so a buffer moved across the origin would
   /// change size by a pixel, and a retained translated buffer must match one
-  /// rasterized at the destination.
+  /// rasterized at the destination. An edge a hair off a tie goes the way of
+  /// the tie: a control's edge often lies half a pixel in (44 points are 115.5
+  /// pixels at 2.625), and one that moves by whole pixels lands a hair to
+  /// either side of it.
   Rect nearest(Rect rect) => Rect.fromLTRB(
     _nearest(rect.left),
     _nearest(rect.top),
@@ -168,7 +198,8 @@ extension type const ViewPixels(double devicePixelRatio) {
   );
 
   double _nearest(double edge) =>
-      (edge * devicePixelRatio + 0.5).floorToDouble() / devicePixelRatio;
+      (edge * devicePixelRatio + 0.5 + _hair).floorToDouble() /
+      devicePixelRatio;
 
   /// [rect] (logical pixels) grown outward to multiples of 64 device pixels,
   /// for a render target that would otherwise change size every frame.

@@ -98,15 +98,15 @@ void main() {
 
       await tester.pumpWidget(group(hidden: 0));
       await tester.pump();
-      expect(bounds().width, moreOrLessEquals(44, epsilon: 2));
+      expect(bounds().width, moreOrLessEquals(40, epsilon: 1));
 
       await tester.pumpWidget(group(hidden: 0.5));
       await tester.pump();
-      expect(bounds().width, moreOrLessEquals(344, epsilon: 2));
+      expect(bounds().width, moreOrLessEquals(340, epsilon: 1));
 
       await tester.pumpWidget(group(hidden: 0));
       await tester.pump();
-      expect(bounds().width, moreOrLessEquals(44, epsilon: 2));
+      expect(bounds().width, moreOrLessEquals(40, epsilon: 1));
     });
 
     testWidgets('generates reusable GPU geometry metadata', (tester) async {

@@ -4,6 +4,7 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/frame_shapes.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
@@ -35,6 +36,31 @@ Widget _scene(double scaleX, {double visibility = 1}) => Directionality(
 );
 
 void main() {
+  group('fusedParts', () {
+    const one = Rect.fromLTWH(0, 0, 100, 40);
+
+    test('leaves a shape with none near it its own bounds', () {
+      expect(fusedParts([one], 40), [one]);
+      final far = one.translate(140, 0);
+      expect(fusedParts([one, far], 40), [one, far]);
+    });
+
+    test('grows shapes near enough to fuse, as one part', () {
+      final near = one.translate(130, 0);
+      expect(fusedParts([one, near], 40), [
+        one.expandToInclude(near).inflate(40 * smoothUnionDepth),
+      ]);
+    });
+
+    test('joins two parts by the shape between them', () {
+      final last = one.translate(260, 0);
+      final between = one.translate(130, 0);
+      expect(fusedParts([one, last, between], 40), [
+        one.expandToInclude(last).inflate(40 * smoothUnionDepth),
+      ]);
+    });
+  });
+
   testWidgets(
     'a shape collapsed by its transform idles and keeps its geometry',
     (
