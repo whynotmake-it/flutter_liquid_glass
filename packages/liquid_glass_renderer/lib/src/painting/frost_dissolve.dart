@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 
 /// The mask of a scroll edge's frost by row: whole at [whole], down to
@@ -49,6 +50,26 @@ final class FrostDissolve {
 
   /// Whether the frost is whole everywhere.
   bool get isNone => whole == none.whole && gone == none.gone;
+
+  /// Whether these are the rows of [other] moved by [by].
+  bool isMoveOf(FrostDissolve other, double by) =>
+      floor == other.floor &&
+      taper == other.taper &&
+      fadesOut == other.fadesOut &&
+      (isNone && other.isNone ||
+          (whole - other.whole - by).abs() <= moveSlack &&
+              (gone - other.gone - by).abs() <= moveSlack);
+
+  /// The rows moved by [by], without what the move rounds off ([steady]).
+  FrostDissolve movedBy(double by) => isNone
+      ? this
+      : FrostDissolve(
+          steady(whole + by),
+          steady(gone + by),
+          floor: floor,
+          taper: taper,
+          fadesOut: fadesOut,
+        );
 
   /// The rows moved by [offset] and then scaled by [factor].
   FrostDissolve mapped(double offset, double factor) => isNone

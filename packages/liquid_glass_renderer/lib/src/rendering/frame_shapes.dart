@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_body.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
+import 'package:liquid_glass_renderer/src/painting/shader_constants.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
 
@@ -149,6 +151,7 @@ final class FrameShapes {
   final List<CommittedGeometry> _geometries = [];
   final List<FrameShape> _drawn = [];
   double? _smallestShortSide;
+  List<Rect>? _parts;
 
   /// The committed geometries in paint order, each with its transform into
   /// the layer.
@@ -158,6 +161,40 @@ final class FrameShapes {
 
   /// The committed shapes the layer draws, in paint order.
   late final List<FrameShape> drawn = UnmodifiableListView(_drawn);
+
+  /// What the layer's shapes cover, in its coordinates: a rect for each shape,
+  /// or for each set of a blend group's shapes near enough to fuse, grown by
+  /// what fusing adds, as the group's own bounds are.
+  List<Rect> get parts => _parts ??= _partsOf(_drawn);
+
+  static List<Rect> _partsOf(List<FrameShape> drawn) {
+    final parts = <Rect>[];
+    final open = <Rect>[];
+    for (final (i, FrameShape(:committed, :shape)) in drawn.indexed) {
+      final blend = committed.cache.blend;
+      var part = shape.shapeBounds;
+      for (var j = open.length - 1; j >= 0; j--) {
+        if (!meets(open[j].inflate(blend), part)) continue;
+        part = part.expandToInclude(open.removeAt(j));
+        j = open.length;
+      }
+      open.add(part);
+      if (i + 1 < drawn.length &&
+          identical(drawn[i + 1].committed, committed)) {
+        continue;
+      }
+      for (final part in open) {
+        parts.add(
+          MatrixUtils.transformRect(
+            committed.toLayer,
+            part.inflate(blend * smoothUnionDepth),
+          ),
+        );
+      }
+      open.clear();
+    }
+    return parts;
+  }
 
   /// The short side the layer's blur and shared color model are worn at:
   /// that of the smallest drawn shape in the layer's logical pixels
@@ -184,6 +221,7 @@ final class FrameShapes {
       ..addAll(geometries);
     _drawn.clear();
     _smallestShortSide = null;
+    _parts = null;
     for (final committed in geometries) {
       for (final shape in committed.cache.shapes) {
         if (!shape.appearance.shows) continue;

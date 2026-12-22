@@ -41,6 +41,9 @@ extension type const DeviceBox._(Rect rect) {
   DeviceBox intersect(DeviceBox other) =>
       DeviceBox._(rect.intersect(other.rect));
 
+  /// The box moved by [by], whole device pixels.
+  DeviceBox movedBy(Offset by) => DeviceBox._(rect.shift(by));
+
   /// The box grown to whole cells of [share] device pixels along each side,
   /// on a grid anchored at the screen's origin.
   DeviceBox outTo(int share) => share == 1
@@ -104,6 +107,16 @@ extension type const ViewPixels(double devicePixelRatio) {
     );
   }
 
+  /// [by] (logical pixels) in device pixels where it is a whole number of
+  /// them along each side, or null.
+  Offset? wholePixels(Offset by) {
+    final pixels = by * devicePixelRatio;
+    final whole = Offset(pixels.dx.roundToDouble(), pixels.dy.roundToDouble());
+    final off = pixels - whole;
+    const slack = 1e-3;
+    return off.dx.abs() <= slack && off.dy.abs() <= slack ? whole : null;
+  }
+
   /// Whether [rect] (logical pixels) holds some of the screen's pixels at
   /// every share a copy of it is laid out at: it reaches further along each
   /// side than [cover] rounds off its edges at sixteen device pixels a side.
@@ -131,6 +144,19 @@ extension type const ViewPixels(double devicePixelRatio) {
   /// [rect] (logical pixels, in any space the screen's pixels are whole in)
   /// grown out to whole pixels.
   Rect outward(Rect rect) => logical(cover(rect));
+
+  /// [rect] (logical pixels, in any space the screen's pixels are whole in)
+  /// shrunk to the whole pixels it covers, empty where it covers none.
+  Rect inward(Rect rect) {
+    final pixels = devicePixelRatio;
+    final inside = Rect.fromLTRB(
+      (rect.left * pixels - _hair).ceilToDouble() / pixels,
+      (rect.top * pixels - _hair).ceilToDouble() / pixels,
+      (rect.right * pixels + _hair).floorToDouble() / pixels,
+      (rect.bottom * pixels + _hair).floorToDouble() / pixels,
+    );
+    return inside.isEmpty ? Rect.zero : inside;
+  }
 
   /// The device pixels along each side of [size] (logical pixels) grown to
   /// whole pixels: [whole], counted.

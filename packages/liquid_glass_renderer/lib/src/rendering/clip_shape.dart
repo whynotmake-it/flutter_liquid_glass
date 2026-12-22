@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:meta/meta.dart';
 
 /// The shape a clip keeps, in its own coordinates.
@@ -12,8 +13,22 @@ import 'package:meta/meta.dart';
 sealed class ClipShape {
   const ClipShape();
 
+  // Whether a convex shape that [contains] each corner of [rect], but for
+  // what moving it here rounded off, holds all of it.
+  static bool _holdsCorners(Rect rect, bool Function(Offset point) contains) {
+    final inside = rect.deflate(moveSlack);
+    return contains(inside.topLeft) &&
+        contains(inside.topRight) &&
+        contains(inside.bottomLeft) &&
+        contains(inside.bottomRight);
+  }
+
   /// The rect around what the clip keeps.
   Rect get bounds;
+
+  /// Whether the clip cuts nothing off [rect], as far as the shape tells: a
+  /// path never does.
+  bool holds(Rect rect);
 
   /// Pushes the clip with [behavior] onto [builder], reusing [oldLayer] where
   /// it is a layer of the same kind.
@@ -38,6 +53,9 @@ final class RectClip extends ClipShape {
 
   @override
   Rect get bounds => rect;
+
+  @override
+  bool holds(Rect rect) => encloses(this.rect.inflate(moveSlack), rect);
 
   @override
   ui.EngineLayer push(
@@ -74,6 +92,9 @@ final class RRectClip extends ClipShape {
   Rect get bounds => rrect.outerRect;
 
   @override
+  bool holds(Rect rect) => ClipShape._holdsCorners(rect, rrect.contains);
+
+  @override
   ui.EngineLayer push(
     ui.SceneBuilder builder,
     Clip behavior, {
@@ -106,6 +127,10 @@ final class RSuperellipseClip extends ClipShape {
 
   @override
   Rect get bounds => rsuperellipse.outerRect;
+
+  @override
+  bool holds(Rect rect) =>
+      ClipShape._holdsCorners(rect, rsuperellipse.contains);
 
   @override
   ui.EngineLayer push(
@@ -152,6 +177,9 @@ final class OvalClip extends ClipShape {
   Rect get bounds => rect;
 
   @override
+  bool holds(Rect rect) => ClipShape._holdsCorners(rect, path.contains);
+
+  @override
   ui.EngineLayer push(
     ui.SceneBuilder builder,
     Clip behavior, {
@@ -186,6 +214,9 @@ final class PathClip extends ClipShape {
 
   @override
   Rect get bounds => _bounds[path] ??= path.getBounds();
+
+  @override
+  bool holds(Rect rect) => false;
 
   @override
   ui.EngineLayer push(
