@@ -275,6 +275,20 @@ void main() {
       expect(unreported.top, 82);
     });
 
+    testWidgets("an iPhone's camera island under a full status band is no "
+        "Duo's cluster: iOS 27.3 reports both", (tester) async {
+      final room = await _roomOf(
+        tester,
+        GlassTestWindows.iPhone,
+        occlusions: const [
+          Rect.fromLTWH(0, 0, 402, 62),
+          Rect.fromLTWH(127, 0, 148, 62),
+        ],
+      );
+      expect(room.top, 62);
+      expect(room.row, (left: 16.0, right: 16.0));
+    });
+
     testWidgets("an iPad window's buttons push the first row's leading items "
         "16 past them, and no row below their line", (tester) async {
       const pose = GlassTestWindows.iPadWindowCompactWidest;

@@ -271,8 +271,10 @@ abstract final class BarRoom() {
 
   // Whether the Duo's status cluster takes the top padding of the box of
   // [context] beside the row: an occlusion from the top down to the
-  // padding, short of the box's width. An iPhone's status bar band spans
-  // the width and ends above the padding (402 x 54 under 62 on the 16 Pro).
+  // padding that ends at one side of the box and is short of its width. An
+  // iPhone's status bar band spans the width, and its camera island, which
+  // iOS 27.3 reports beside the band (148 x 62 at 127 of 402 on the 16
+  // Pro), stands clear of both sides.
   static bool _clusterInRow(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
     if (padding.top <= statusRowTop) return false;
@@ -280,7 +282,9 @@ abstract final class BarRoom() {
     for (final occlusion in GlassEnvironment.of(context).occlusions) {
       if (occlusion.top <= _tolerance &&
           occlusion.bottom >= padding.top - _tolerance &&
-          occlusion.width < width - _tolerance) {
+          occlusion.width < width - _tolerance &&
+          (occlusion.left <= _tolerance ||
+              occlusion.right >= width - _tolerance)) {
         return true;
       }
     }
