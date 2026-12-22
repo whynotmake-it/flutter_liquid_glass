@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_body.dart';
 import 'package:liquid_glass_renderer/src/rendering/drawn_values.dart';
@@ -190,7 +191,7 @@ final class FrameShapes {
         if (basis == null) continue;
         final drawn = FrameShape._(committed, shape, basis);
         _drawn.add(drawn);
-        final side = drawn.restingShortSide;
+        final side = steadySide(drawn.restingShortSide);
         if (side <= 0) continue;
         _smallestShortSide = min(_smallestShortSide ?? side, side);
       }

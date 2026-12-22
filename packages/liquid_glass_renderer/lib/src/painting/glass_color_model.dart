@@ -84,6 +84,16 @@ sealed class GlassColorModel {
 @internal
 typedef WornLook = ({GlassLook look, double side, bool greyTint});
 
+/// [side] without the rounding of the edges it was measured between.
+///
+/// Glass that moves is laid out between edges of a new place every frame, so
+/// one size comes out with other last digits. A look, a blur and a shared
+/// read are held by the size, which must not change with them. The step, about
+/// a millionth of a pixel, is far above that rounding and far below a change
+/// in any pixel.
+@internal
+double steadySide(double side) => (side * 1048576).roundToDouble() / 1048576;
+
 /// A [GlassColorModel] whose face, rim and blur follow the size of the glass
 /// that wears it and the platform's settings ([GlassSystem]).
 ///
