@@ -351,7 +351,8 @@ final class GlassForm implements PlanScenery {
   ///
   /// A leaf's bounds are its layer's canvas bounds, the whole repaint boundary
   /// for a picture that shares one, so labels beside glass in one boundary
-  /// count as under it.
+  /// count as under it. A label of its own between two shapes of the site
+  /// does not ([SiteAsk.parts]).
   int floorOf(SiteFacts site) {
     final drawn = site.ask.drawn;
     final reads = site.ask.reads;
@@ -375,7 +376,7 @@ final class GlassForm implements PlanScenery {
       }
       switch (node) {
         case PictureNode(:final screen):
-          if (meets(screen, drawn)) return i;
+          if (site.ask.paintsIn(screen)) return i;
         case final VolatileZone zone:
           if (zone.reaches(this, reads)) return i;
         case OpenNode() || OutputNode():

@@ -284,6 +284,10 @@ final class GlassPlanSite extends TrackedPlanSite {
       groupsBackdrop: hasGeometry,
       paints: paints,
       glows: glass.glows.count,
+      parts: [
+        for (final part in glass.materialParts)
+          MatrixUtils.transformRect(screen, part),
+      ],
     );
     return (answer, (screen: screen, logical: logical, blur: blur));
   }

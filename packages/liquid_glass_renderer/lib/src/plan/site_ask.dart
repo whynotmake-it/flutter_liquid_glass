@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
-import 'package:meta/meta.dart';
 
 /// What a filter of glass holds that no other site's does.
 @immutable
@@ -122,6 +123,7 @@ final class SiteAsk {
     this.backdropOnly,
     this.pointwise = false,
     this.glows = 0,
+    this.parts = const [],
   }) : hidden = false;
 
   const SiteAsk._none()
@@ -136,6 +138,7 @@ final class SiteAsk {
       paints = null,
       clip = null,
       glows = 0,
+      parts = const [],
       hidden = true;
 
   /// A site that draws nothing this frame.
@@ -143,6 +146,26 @@ final class SiteAsk {
 
   /// What it paints.
   final Rect drawn;
+
+  /// What it paints of [drawn], shape by shape, where its shapes lie apart,
+  /// so that what lies between two of them, as a bar's title between its
+  /// buttons, lies beside its glass. Empty where it paints all of [drawn].
+  final List<Rect> parts;
+
+  /// Whether it paints in [rect].
+  bool paintsIn(Rect rect) =>
+      meets(drawn, rect) &&
+      (parts.isEmpty || parts.any((part) => meets(part, rect)));
+
+  /// Whether it paints where [other] does, inside [clip] if given.
+  bool paintsWhere(SiteAsk other, {Rect? clip}) {
+    if (!other.paintsIn(drawn)) return false;
+    for (final part in parts.isEmpty ? [drawn] : parts) {
+      final shown = clip == null ? part : part.intersect(clip);
+      if (!shown.isEmpty && other.paintsIn(shown)) return true;
+    }
+    return false;
+  }
 
   /// What it reads.
   final Rect reads;
@@ -203,6 +226,7 @@ final class SiteAsk {
       other.pointwise == pointwise &&
       other.clip == clip &&
       other.glows == glows &&
+      listEquals(other.parts, parts) &&
       other.hidden == hidden;
 
   @override
@@ -222,6 +246,7 @@ final class SiteAsk {
     paints,
     clip,
     glows,
+    Object.hashAll(parts),
     hidden,
   );
 }

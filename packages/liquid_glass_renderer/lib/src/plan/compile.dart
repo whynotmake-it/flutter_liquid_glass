@@ -385,7 +385,7 @@ void _decideFates(
         final read = reads[i];
         final bandLeads = read.lead.isBand;
         final overGlass = read.glassMembers.any(
-          (m) => meets(m.ask.drawn, site.ask.drawn),
+          (m) => m.ask.paintsWhere(site.ask),
         );
         if (overGlass) {
           notes?.add('${site.id}: overlaps');
@@ -1037,9 +1037,12 @@ bool _seesBackdropGlass(SiteFacts site, List<GlassRead> reads) => reads.any(
 // what it reads at its rim. Glass draws nothing past its clip.
 bool _under(GlassRead below, GlassRead read) {
   for (final held in below.members) {
-    final heldDrawn = held.drawnInClip;
     for (final member in read.members) {
-      if (meets(heldDrawn, member.drawnInClip)) return true;
+      final clip = switch ((held.clip, member.clip)) {
+        (final a?, final b?) => a.intersect(b),
+        (final a, final b) => a ?? b,
+      };
+      if (held.ask.paintsWhere(member.ask, clip: clip)) return true;
     }
   }
   return false;

@@ -248,6 +248,34 @@ void main() {
       expect(plan.fates.skip(1), everyElement(isA<FollowFate>()));
     });
 
+    test('glass between the shapes of the glass below lies beside it', () {
+      List<GlassRead> readsWith(Rect between) => _plan(
+        _Scene([
+          _site(0, const Rect.fromLTWH(8, 100, 300, 44))..takeAsk(
+            SiteAsk(
+              drawn: const Rect.fromLTWH(8, 100, 300, 44),
+              reads: const Rect.fromLTWH(0, 92, 316, 60),
+              look: _look(0),
+              parts: const [
+                Rect.fromLTWH(8, 100, 44, 44),
+                Rect.fromLTWH(264, 100, 44, 44),
+              ],
+            ),
+          ),
+          _site(2, between, look: 1),
+        ]),
+      ).reads;
+
+      expect(
+        readsWith(const Rect.fromLTWH(100, 100, 100, 44)).last.nested,
+        isEmpty,
+      );
+      expect(
+        readsWith(const Rect.fromLTWH(40, 100, 100, 44)).last.nested,
+        hasLength(1),
+      );
+    });
+
     test('says why glass stays apart when asked', () {
       final sites = _row(3);
       sites[1].settleFloor(sites[0].order + 1);
