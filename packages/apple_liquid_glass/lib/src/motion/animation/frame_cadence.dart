@@ -174,6 +174,10 @@ final class CadencePolicy() {
   static bool _skips(int since, int period) =>
       since + period ~/ 2 < _targetMicros;
 
+  // Whether frames [micros] apart follow each other on screen. A browser can
+  // give two frames one timestamp, and those say nothing about its rate.
+  static bool _isStep(int micros) => micros > 0 && micros < _longestStepMicros;
+
   int get _fullVsyncs => (_fullHold.inMicroseconds / _periodMicros).ceil();
 
   /// A scroll or a finger moved at [pixelsPerSecond].
@@ -208,7 +212,7 @@ final class CadencePolicy() {
     if (_held > 0) _held--;
     if (seen == null || drawn == null) return _draw(vsync, null);
     final period = (vsync - seen).inMicroseconds;
-    if (period < _longestStepMicros) _periodMicros = period;
+    if (_isStep(period)) _periodMicros = period;
     final since = (vsync - drawn).inMicroseconds;
     final capped = _cappedUntil != null && vsync < _cappedUntil!;
     if ((full && !capped) || _next || !_skips(since, period)) {
@@ -220,7 +224,7 @@ final class CadencePolicy() {
   bool _draw(Duration vsync, int? since) {
     _drawn = vsync;
     _next = false;
-    if (since != null && since < _longestStepMicros) _drawnGapMicros = since;
+    if (since != null && _isStep(since)) _drawnGapMicros = since;
     return true;
   }
 
@@ -235,7 +239,8 @@ final class CadencePolicy() {
     _timedAt = vsync;
     if (last == null) return;
     final gap = vsync - last;
-    if (!_skips(gap.inMicroseconds, gap.inMicroseconds)) return;
+    final micros = gap.inMicroseconds;
+    if (!_isStep(micros) || !_skips(micros, micros)) return;
     _frames++;
     if (build > gap || raster > gap) _misses++;
     if (_frames < _window) return;

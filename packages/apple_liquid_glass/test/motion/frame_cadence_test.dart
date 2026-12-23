@@ -154,6 +154,25 @@ void main() {
     expect(_run(policy, count: 4, start: 5 * _vsync120), everyElement(isTrue));
   });
 
+  test('a second frame of one timestamp leaves the measured rate', () {
+    final policy = CadencePolicy();
+    _run(policy, count: 4);
+    _run(policy, count: 1, start: 3 * _vsync120);
+    policy.hold();
+    final drawn = _run(policy, count: 12, start: 4 * _vsync120);
+    expect(drawn.take(8), everyElement(isTrue));
+    expect(drawn.skip(8), contains(false));
+  });
+
+  test('a slow scroll drawn twice at one timestamp stays slow', () {
+    final policy = CadencePolicy();
+    _run(policy, count: 5);
+    policy.drawNext();
+    expect(_run(policy, count: 1, start: 4 * _vsync120).single, isTrue);
+    policy.scrolled(1);
+    expect(_run(policy, count: 4, start: 5 * _vsync120), contains(false));
+  });
+
   group('a device that cannot keep up', () {
     void frames(
       CadencePolicy policy,
@@ -195,6 +214,27 @@ void main() {
       final policy = CadencePolicy();
       _run(policy, count: 4);
       frames(policy, 60, raster: const Duration(milliseconds: 4));
+      expect(
+        _run(
+          policy,
+          count: 4,
+          start: 4 * _vsync120,
+          before: (_) => policy.speed(5000),
+        ),
+        everyElement(isTrue),
+      );
+    });
+
+    test('two frames of one timestamp miss nothing', () {
+      final policy = CadencePolicy();
+      _run(policy, count: 4);
+      for (var i = 0; i < 80; i++) {
+        policy.timed(
+          vsync: Duration(microseconds: i ~/ 2 * _vsync120),
+          build: Duration.zero,
+          raster: const Duration(milliseconds: 4),
+        );
+      }
       expect(
         _run(
           policy,
