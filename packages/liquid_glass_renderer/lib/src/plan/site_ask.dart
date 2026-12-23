@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 
@@ -394,6 +395,26 @@ abstract base class SiteFacts {
   /// The frame its site last asked for something else, what it paints and
   /// where it lies included.
   int get askedAt;
+
+  /// The frame it or what lies under it last changed: what it paints, where
+  /// it lies, or what it reads.
+  int get changedAt;
+
+  /// The frame it began to change as it last did, standing for less than
+  /// [PlanPolicy.stepFrames] at a time since.
+  int get changingSince;
+
+  /// Whether one of [a] and [b] changed for [PlanPolicy.stepFrames] while the
+  /// other stood, and the other did not change since.
+  ///
+  /// Glass that a scroll or a page moves changes together, and stays in step
+  /// at rest; so does glass beside one that changed once.
+  static bool outOfStep(SiteFacts a, SiteFacts b) {
+    final (stood, changed) = a.changedAt < b.changedAt ? (a, b) : (b, a);
+    return changed.changedAt -
+            math.max(stood.changedAt, changed.changingSince) >=
+        PlanPolicy.stepFrames;
+  }
 
   /// How far on the screen its site moved since the last frame, in logical
   /// pixels, where it asks for the same but for that move

@@ -1161,6 +1161,7 @@ void main() {
     test('keeps a plan over what changed under it as it would plan anew', () {
       var kept = 0;
       var planned = 0;
+      var parted = 0;
       for (var seed = 0; seed < 600; seed++) {
         final random = Random(seed);
         final scene = _generated(seed)..changedAt = 100;
@@ -1169,9 +1170,13 @@ void main() {
         var basis = _basis();
         var plan = _plan(scene, ledger: keeping);
         _plan(scene, ledger: fresh);
+        // Something that plays all along, beside glass that stands.
+        final plays = seed.isEven;
+        final strip = Rect.fromLTWH(0, random.nextDouble() * 800, 411, 90);
         for (var frame = 101; frame < 160; frame++) {
           scene.dirty.clear();
-          if (random.nextInt(3) > 0) {
+          if (plays) scene.dirty.add(0, strip);
+          if (random.nextInt(plays ? 20 : 3) > 0 != plays) {
             scene.dirty.add(
               random.nextInt(90),
               Rect.fromLTWH(
@@ -1181,6 +1186,20 @@ void main() {
                 10 + random.nextDouble() * 200,
               ),
             );
+          }
+          scene.sitesAsBefore = true;
+          for (final site in scene.sites) {
+            if (scene.dirty.meets(site.order, site.ask.reads) &&
+                site.noteChange(frame)) {
+              scene.sitesAsBefore = false;
+            }
+          }
+          if (plan.reads.any(
+            (read) => read.members.any(
+              (member) => SiteFacts.outOfStep(read.lead, member),
+            ),
+          )) {
+            parted++;
           }
           PlanBasis changed({
             Rect? screen,
@@ -1263,6 +1282,7 @@ void main() {
         }
       }
       expect(kept, greaterThan(planned));
+      expect(parted, greaterThan(20));
     });
 
     test(

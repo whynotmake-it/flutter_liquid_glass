@@ -166,6 +166,12 @@ final class PlanPolicy {
   /// ([clipDeadRatio]), for its antialiased edge.
   static const double clipApron = 2;
 
+  /// How many frames one glass changes while another stands before the two
+  /// share no read (`SiteFacts.outOfStep`): beside glass over a video, one
+  /// that stands would be drawn again with it in every frame, and on its own
+  /// keeps an image, which that many frames pay for ([imageRent]).
+  static const int stepFrames = 30;
+
   /// The most times a wait doubles after holds that ended before what they
   /// bought paid ([imageRent], [finishRent]): at most 64 times its rent.
   static const int maxWaitDoublings = 6;

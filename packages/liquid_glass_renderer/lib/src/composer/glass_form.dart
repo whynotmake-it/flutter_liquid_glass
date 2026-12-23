@@ -14,6 +14,7 @@ import 'package:liquid_glass_renderer/src/painting/impeller_blur.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/painting/screen_place.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
@@ -89,7 +90,22 @@ final class GlassForm implements PlanScenery {
       node.frameSite.prepare(view, walk: node);
       noteAsk(node.facts, node.site.ask(view, walk: node));
     }
+    _noteChanges();
     _settleFloors();
+  }
+
+  // Notes the sites that changed this frame. Glass that stood may fall into
+  // step with other glass as it changes ([SiteFacts.outOfStep]), so the
+  // sites group anew.
+  void _noteChanges() {
+    for (final site in _sites) {
+      if ((site.askedAt == frame ||
+              site.loggedAt == frame ||
+              dirty.meets(site.order, site.ask.reads)) &&
+          site.noteChange(frame)) {
+        _sitesChanged = true;
+      }
+    }
   }
 
   final List<SiteNode> _siteNodes = [];
@@ -292,6 +308,7 @@ final class GlassForm implements PlanScenery {
     final around = site.noteForLog();
     if (asked || !around) _sitesChanged = true;
     if (around && last.drawn == ask.drawn && last.paints == ask.paints) return;
+    site.loggedAt = frame;
     dirty.add(site.order, _union(last.drawn, ask.drawn));
   }
 

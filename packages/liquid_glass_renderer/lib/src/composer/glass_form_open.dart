@@ -507,6 +507,26 @@ final class WritableSiteFacts extends SiteFacts {
   int get askedAt => _askedAt;
   int _askedAt = 0;
 
+  /// The frame its own glass last stood in the dirty log.
+  int loggedAt = 0;
+
+  @override
+  int get changedAt => _changedAt;
+  int _changedAt = 0;
+
+  @override
+  int get changingSince => _changingSince;
+  int _changingSince = 0;
+
+  /// Notes that it changed in [frame]; true where it had stood for
+  /// [PlanPolicy.stepFrames].
+  bool noteChange(int frame) {
+    final stood = frame - _changedAt >= PlanPolicy.stepFrames;
+    if (stood) _changingSince = frame;
+    _changedAt = frame;
+    return stood;
+  }
+
   @override
   Offset? get movedBy => _movedBy;
   Offset? _movedBy;
@@ -516,6 +536,8 @@ final class WritableSiteFacts extends SiteFacts {
   void askOnFrom(WritableSiteFacts was) {
     _ask = was._ask;
     _askedAt = was._askedAt;
+    _changedAt = was._changedAt;
+    _changingSince = was._changingSince;
   }
 
   /// Takes what its site asks in [frame]; true when it asks the plan for

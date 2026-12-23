@@ -97,6 +97,7 @@ enum _Apart {
   atlasFull,
   glowsFull,
   costsMore,
+  outOfStep,
 }
 
 // Why [site], over content that leaves its read [limit] for the reason
@@ -141,6 +142,10 @@ _Apart? _apart(GlassRead read, SiteFacts site, PlanBasis basis) {
   if (!bandLeads && !(_mergeDelta(read, site, basis) < 0)) {
     return _Apart.costsMore;
   }
+  if (!bandLeads &&
+      read.members.any((member) => SiteFacts.outOfStep(member, site))) {
+    return _Apart.outOfStep;
+  }
   return null;
 }
 
@@ -174,6 +179,7 @@ String _note(
     _Apart.glowsFull => 'shared glows are full',
     _Apart.costsMore =>
       'costs more together: ${_mergeDelta(read!, site, basis).round()} px',
+    _Apart.outOfStep => 'one stands while the other changes',
   };
   return '${site.id}: $text';
 }
@@ -298,6 +304,7 @@ void _showAgain(GlassRead read, {required bool changed}) {
   for (var at = 0; at < last.reads.length; at++) {
     final read = last.reads[at];
     if (read.source is BackdropRead) continue;
+    if (_fellOutOfStep(read)) return null;
     final memo = ledger.reads[read.lead.id];
     final ground = _groundOf(scene, basis, read);
     if (memo == null ||
@@ -354,6 +361,16 @@ void _showAgain(GlassRead read, {required bool changed}) {
     ),
     edits,
   );
+}
+
+// Whether glass that shares [read] would not join it now
+// ([SiteFacts.outOfStep]).
+bool _fellOutOfStep(GlassRead read) {
+  if (read.members.length < 2 || read.lead.isBand) return false;
+  final stood = read.members.reduce(
+    (a, b) => a.changedAt <= b.changedAt ? a : b,
+  );
+  return read.members.any((member) => SiteFacts.outOfStep(member, stood));
 }
 
 // The ground the glass of [read] lies on, if any: one that hides all below it
