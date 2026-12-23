@@ -386,9 +386,9 @@ void _showAgain(GlassRead read, {required bool changed}) {
   );
 }
 
-// Whether one of [sites] stood for [PlanPolicy.stepFrames] while others,
-// those [overTexture], show its new frames, of which the app hears nothing
-// ([SiteFacts.outOfStep]).
+// Whether one of [sites] does not keep changing, or stood for
+// [PlanPolicy.stepFrames] since, while others, those [overTexture], show its
+// new frames, of which the app hears nothing ([SiteFacts.outOfStep]).
 bool _standsBesideTexture(
   List<SiteFacts> sites,
   List<SiteFacts> overTexture,
@@ -397,7 +397,8 @@ bool _standsBesideTexture(
     overTexture.isNotEmpty &&
     sites.any(
       (site) =>
-          frame - site.changedAt >= PlanPolicy.stepFrames &&
+          (!site.keepsChanging ||
+              frame - site.changedAt >= PlanPolicy.stepFrames) &&
           !overTexture.contains(site),
     );
 

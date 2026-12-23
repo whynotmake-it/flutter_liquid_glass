@@ -569,13 +569,22 @@ final class WritableSiteFacts extends SiteFacts {
   int get changingSince => _changingSince;
   int _changingSince = 0;
 
-  /// Notes that it changed in [frame]; true where it had stood for
-  /// [PlanPolicy.stepFrames].
-  bool noteChange(int frame) {
+  @override
+  bool get keepsChanging => _keepsChanging;
+  bool _keepsChanging = false;
+
+  /// Notes that it changed in [frame]; true where that may have it share a
+  /// read with other glass than before: it had stood for
+  /// [PlanPolicy.stepFrames], or [keepsChanging] says something else now in a
+  /// frame that [showsTexture].
+  bool noteChange(int frame, {required bool showsTexture}) {
     final stood = frame - _changedAt >= PlanPolicy.stepFrames;
+    final goesOn = _changedAt > 0 && frame - _changedAt == 1;
+    final other = stood || showsTexture && goesOn != _keepsChanging;
     if (stood) _changingSince = frame;
     _changedAt = frame;
-    return stood;
+    _keepsChanging = goesOn;
+    return other;
   }
 
   @override
@@ -589,6 +598,7 @@ final class WritableSiteFacts extends SiteFacts {
     _askedAt = was._askedAt;
     _changedAt = was._changedAt;
     _changingSince = was._changingSince;
+    _keepsChanging = was._keepsChanging;
   }
 
   /// Takes what its site asks in [frame]; true when it asks the plan for

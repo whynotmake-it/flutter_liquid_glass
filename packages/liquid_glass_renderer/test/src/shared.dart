@@ -11,6 +11,7 @@ import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
+import 'package:liquid_glass_renderer/src/rendering/ground_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
@@ -314,4 +315,34 @@ Widget underlayPage({double shift = 0}) => DecoratedBox(
 /// with a filter always are, for tests of how images are shared and held.
 void copyIntoImages() {
   debugGlassPolicy = const PlanPolicy(maxPasses: 0);
+}
+
+/// A box filled with [color] that says so to the glass on it.
+class const OpaqueGround({required final Color color, super.child, super.key})
+    extends SingleChildRenderObjectWidget {
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderGround(color);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderGround).color = color;
+}
+
+class _RenderGround(Color color) extends RenderProxyBox {
+  Color get color => _color;
+  Color _color = color;
+  set color(Color value) {
+    if (value == _color) return;
+    _color = value;
+    markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    context.addLayer(LiquidGlassGroundLayer(offset & size, color: _color));
+    super.paint(context, offset);
+  }
 }

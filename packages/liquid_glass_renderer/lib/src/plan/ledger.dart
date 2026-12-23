@@ -74,6 +74,15 @@ final class ReadMemo {
   /// Where its footprint was a frame ago, to see how fast it moves.
   Rect? lastFootprint;
 
+  // Its lead leads no read this frame, so its image is gone. How long it waits
+  // for the next stays known.
+  void _letGo() => this
+    ..layout = null
+    ..boughtAt = null
+    ..fresh = null
+    ..stale = const []
+    ..drawnFor = const [];
+
   /// This memo seen again at [frame], which kept its plan, what it reads
   /// last changed at [changedAt] and its glass at [askedAt], its image
   /// [fresh], what it holds [stale] and what it shows its [sight].
@@ -112,8 +121,9 @@ final class PlanLedgerEdits {
   void applyTo(PlanLedger ledger, int frame) {
     ledger.reads.addAll(writes);
     if (ledger.reads.length <= writes.length) return;
-    ledger.reads.removeWhere(
-      (_, memo) => frame - memo.seenAt > _forgetAfterFrames,
-    );
+    ledger.reads.removeWhere((lead, memo) {
+      if (!writes.containsKey(lead)) memo._letGo();
+      return frame - memo.seenAt > _forgetAfterFrames;
+    });
   }
 }

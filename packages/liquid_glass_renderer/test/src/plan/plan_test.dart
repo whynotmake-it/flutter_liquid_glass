@@ -117,6 +117,13 @@ FilterLook _look(int look, {bool frost = true}) => FilterLook(
   glass: GlassLook(drawsBand: frost),
 );
 
+// Notes that every site of [scene] changed in [frame].
+void _change(_Scene scene, int frame) {
+  for (final site in scene.sites) {
+    site.noteChange(frame, showsTexture: scene.texturesBefore >= 0);
+  }
+}
+
 WritableSiteFacts _site(int order, Rect drawn, {int look = 0, int floor = -1}) {
   final site = WritableSiteFacts(Object())
     .._place(order: order)
@@ -1258,7 +1265,10 @@ void main() {
             if (scene.dirty
                     .under(site.order, site.ask.reads)
                     .any(site.ask.readsIn) &&
-                site.noteChange(frame)) {
+                site.noteChange(
+                  frame,
+                  showsTexture: scene.texturesBefore >= 0,
+                )) {
               scene.sitesAsBefore = false;
             }
           }
@@ -1533,6 +1543,39 @@ void main() {
       );
     });
 
+    test('an image notes what it leaves out as its glass comes back to it', () {
+      const badge = Rect.fromLTWH(110, 110, 30, 30);
+      final left = _site(1, const Rect.fromLTWH(20, 100, 44, 44));
+      final shown = left.ask;
+      final scene = _Scene([
+        left,
+        _site(4, const Rect.fromLTWH(200, 100, 44, 44)),
+      ]);
+      final ledger = PlanLedger();
+      var frame = 100;
+      ReadSource? show() {
+        final plan = _plan(scene, ledger: ledger, frame: ++frame);
+        return plan.reads
+            .where((read) => read.lead == left)
+            .firstOrNull
+            ?.source;
+      }
+
+      for (var i = 0; i < 40; i++) {
+        show();
+      }
+      expect(show(), const ImageRead(held: true));
+
+      left.takeAsk(SiteAsk.none);
+      scene.pictures.add(badge);
+      expect(show(), isNull);
+      left.takeAsk(shown);
+      if (show() case ImageRead(:final held)) {
+        expect(held, isFalse);
+        expect(ledger.reads[left.id]!.stale, const [badge]);
+      }
+    });
+
     test('glass that stands parts from glass over a texture, whatever that '
         'glass sees of it', () {
       final scene =
@@ -1544,20 +1587,21 @@ void main() {
             ..texturesBefore = 0
             ..textureAt = const Rect.fromLTWH(20, 100, 40, 40);
       final ledger = PlanLedger();
-      final early = _plan(scene, ledger: ledger, frame: 10);
+      void expectApart(GlassPlan plan) {
+        expect(plan.reads, hasLength(3));
+        expect(plan.reads.last.limit, ReadLimit.none);
+      }
+
+      _change(scene, 10);
+      expectApart(_plan(scene, ledger: ledger, frame: 10));
+      _change(scene, 11);
+      final early = _plan(scene, ledger: ledger, frame: 11);
       expect(early.reads.last.glassMembers, hasLength(2));
       expect(early.settles, isTrue);
-      expect(
-        keepPlan(early, scene, ledger, _basis(), PlanPolicy.stepFrames - 1),
-        isNotNull,
-      );
-      expect(
-        keepPlan(early, scene, ledger, _basis(), PlanPolicy.stepFrames),
-        isNull,
-      );
-      final late = _plan(scene, ledger: ledger, frame: PlanPolicy.stepFrames);
-      expect(late.reads, hasLength(3));
-      expect(late.reads.last.limit, ReadLimit.none);
+      const parts = 11 + PlanPolicy.stepFrames;
+      expect(keepPlan(early, scene, ledger, _basis(), parts - 1), isNotNull);
+      expect(keepPlan(early, scene, ledger, _basis(), parts), isNull);
+      expectApart(_plan(scene, ledger: ledger, frame: parts));
     });
 
     test('plans anew once a ground hides glass over a texture, or hides it no '
@@ -1572,6 +1616,8 @@ void main() {
             ])
             ..texturesBefore = 0
             ..textureAt = const Rect.fromLTWH(340, 200, 40, 40);
+      _change(scene, 3);
+      _change(scene, 4);
       final ledger = PlanLedger();
       for (final (frame, ground) in [(5, null), (10, beside), (15, null)]) {
         scene.ground = ground;

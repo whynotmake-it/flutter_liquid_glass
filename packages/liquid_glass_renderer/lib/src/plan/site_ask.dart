@@ -422,6 +422,10 @@ abstract base class SiteFacts {
   /// [PlanPolicy.stepFrames] at a time since.
   int get changingSince;
 
+  /// Whether it changed in the frame before [changedAt] too, as what moves
+  /// does and what a clock or a subtitle changed does not.
+  bool get keepsChanging;
+
   /// Whether one of [a] and [b] changed for [PlanPolicy.stepFrames] while the
   /// other stood, and the other did not change since.
   ///

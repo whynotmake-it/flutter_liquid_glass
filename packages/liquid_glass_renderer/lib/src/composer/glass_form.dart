@@ -102,11 +102,32 @@ final class GlassForm implements PlanScenery {
     for (final site in _sites) {
       if ((site.askedAt == frame ||
               site.loggedAt == frame ||
-              dirty.under(site.order, site.ask.reads).any(site.ask.readsIn)) &&
-          site.noteChange(frame)) {
+              _changedUnder(site)) &&
+          site.noteChange(frame, showsTexture: _volatileCount > 0)) {
         _sitesChanged = true;
       }
     }
+  }
+
+  // Whether something changed this frame where [site] reads, above the ground
+  // that hides the rest from it.
+  bool _changedUnder(SiteFacts site) {
+    final SiteFacts(:order, :ask) = site;
+    if (!dirty.under(order, ask.reads).any(ask.readsIn)) return false;
+    final ground = _groundOf(site);
+    return ground == null ||
+        lastChangedUnder(order, ask.reads, ground: ground) >= frame;
+  }
+
+  PlanGround? _groundOf(SiteFacts site) {
+    final reads = site.ask.reads;
+    return groundUnder(
+      site.order,
+      reads.inflate(_copyReach / _dpr).intersect(_screen),
+      reads,
+      glass: site.order,
+      drawn: site.drawnInClip,
+    );
   }
 
   final List<SiteNode> _siteNodes = [];
@@ -454,14 +475,7 @@ final class GlassForm implements PlanScenery {
   VolatileZone? _limiting(SiteFacts site) {
     VolatileZone? limiting;
     if (_volatileCount == 0) return null;
-    final reads = site.ask.reads;
-    final ground = groundUnder(
-      site.order,
-      reads.inflate(_copyReach / _dpr).intersect(_screen),
-      reads,
-      glass: site.order,
-      drawn: site.drawnInClip,
-    );
+    final ground = _groundOf(site);
     for (var i = 0; i < _volatileCount; i++) {
       final node = _volatile[i];
       if (node.order >= site.order) continue;

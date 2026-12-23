@@ -209,20 +209,18 @@ final class _Replay {
 
   // Adds [open] as one layer the reader keeps between scenes, while it holds
   // no glass and nothing in it changed: a scroll moves rows, not what lies in
-  // them. False where it has to be walked, as it is for an image, which holds
-  // on to what it takes in between the glass that shares it.
+  // them. False where it has to be walked, as it is where the copy leaves some
+  // of it out.
   bool _addRetainedLayer(OpenNode open) {
-    final read = copy.read;
     final layers = out.retained;
     if (open.holdsComposed ||
         open.flatDrawsOtherwise ||
         open.contentAt == copy._form.frame ||
         layers.retains(open) ||
-        open.end - open.order < _retainedLayers) {
+        open.end - open.order < _retainedLayers ||
+        copy.read.hasGaps && _holdsLeftOut(open)) {
       return false;
     }
-    if (read.leavesOut(open.bounds)) return true;
-    if (read.hasGaps && read.source is ImageRead) return false;
     final moves = open is ShiftNode;
     out.mark();
     if (moves) open.enter(out, rect);
@@ -240,6 +238,21 @@ final class _Replay {
     }
     out.leave();
     return true;
+  }
+
+  bool _holdsLeftOut(OpenNode node) {
+    final read = copy.read;
+    if (!meets(node.bounds, read.footprint)) return false;
+    for (var child = node.first; child != null; child = child.next) {
+      if (switch (child) {
+        PictureNode(picture: _?, :final screen) => read.leavesOut(screen),
+        final OpenNode open => _holdsLeftOut(open),
+        _ => false,
+      }) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // All that [node] holds, wherever it lies now: the next frames' reads keep it

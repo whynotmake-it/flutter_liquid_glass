@@ -9,12 +9,10 @@ library;
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/rendering.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 
 import 'shared.dart';
@@ -22,35 +20,6 @@ import 'submitted_scene_binding.dart';
 
 const _view = Size(780, 1040);
 const _dpr = 2.0;
-
-class const _Ground({required final Color color, super.child})
-    extends SingleChildRenderObjectWidget {
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderGround(color);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderGround renderObject) =>
-      renderObject.color = color;
-}
-
-class _RenderGround(Color color) extends RenderProxyBox {
-  Color get color => _color;
-  Color _color = color;
-  set color(Color value) {
-    if (value == _color) return;
-    _color = value;
-    markNeedsPaint();
-  }
-
-  @override
-  bool get alwaysNeedsCompositing => true;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    context.addLayer(LiquidGlassGroundLayer(offset & size, color: _color));
-    super.paint(context, offset);
-  }
-}
 
 class const _Rows(final int seed) extends CustomPainter {
   @override
@@ -132,7 +101,7 @@ Widget _page(_Look look, {required bool nests}) {
     ],
   );
   return look.ground
-      ? _Ground(color: look.color, child: content)
+      ? OpaqueGround(color: look.color, child: content)
       : ColoredBox(color: look.color, child: content);
 }
 
@@ -184,7 +153,7 @@ Widget _glassOf(int kind, Color? tint) => switch (kind) {
 };
 
 // Glass of every kind side by side.
-Widget _kindsPage(_Look look) => _Ground(
+Widget _kindsPage(_Look look) => OpaqueGround(
   color: look.color,
   child: Stack(
     children: [
@@ -211,7 +180,7 @@ Widget _randomPage(_Look look, int seed) {
     34 + random.nextDouble() * most.height,
   );
   Widget grounded(Color color, Widget child) => look.ground
-      ? _Ground(color: color, child: child)
+      ? OpaqueGround(color: color, child: child)
       : ColoredBox(color: color, child: child);
   final card = rect(const Size(260, 240));
   return grounded(
@@ -274,7 +243,7 @@ Widget _randomPage(_Look look, int seed) {
 // Cards with glass on them, each in a clip of its own, that leave past the top
 // of the screen as the page moves up, as a list's children do. A card's own
 // glass shows its photo, and nothing of any other card.
-Widget _cardsPage(_Look look) => _Ground(
+Widget _cardsPage(_Look look) => OpaqueGround(
   color: look.color,
   child: Stack(
     clipBehavior: Clip.none,

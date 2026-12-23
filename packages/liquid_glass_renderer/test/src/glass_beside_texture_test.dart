@@ -20,23 +20,28 @@ import 'shared.dart';
 
 const _view = Size(400, 600);
 
-Widget _glass(double top, {double height = 80, double opacity = 1}) =>
-    Positioned(
-      left: 40,
-      top: top,
-      width: 200,
-      height: height,
-      child: Opacity(
-        opacity: opacity,
-        child: const RawGlassLayer(
-          settings: GlassOptics.ios27Regular(),
-          child: RawGlass(
-            shape: LiquidRoundedSuperellipse(radius: 24),
-            child: SizedBox.expand(),
-          ),
-        ),
+Widget _glass(
+  double top, {
+  double left = 40,
+  double width = 200,
+  double height = 80,
+  double opacity = 1,
+}) => Positioned(
+  left: left,
+  top: top,
+  width: width,
+  height: height,
+  child: Opacity(
+    opacity: opacity,
+    child: const RawGlassLayer(
+      settings: GlassOptics.ios27Regular(),
+      child: RawGlass(
+        shape: LiquidRoundedSuperellipse(radius: 24),
+        child: SizedBox.expand(),
       ),
-    );
+    ),
+  ),
+);
 
 class _Clock(final ValueNotifier<int> at) extends CustomPainter {
   this : super(repaint: at);
@@ -110,7 +115,13 @@ void main() {
     tester,
   ) async {
     useView(tester, _view * 3, pixelRatio: 3);
-    await tester.pumpWidget(_page([_glass(380), _glass(100)]));
+    final clock = ValueNotifier(0);
+    addTearDown(clock.dispose);
+    await tester.pumpWidget(_page([_glass(380), _glass(100)], clock: clock));
+    for (var i = 0; i < 3; i++) {
+      clock.value++;
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     expect(report.reads.single.glassCount, 2, reason: '$report');
     expect(await settle(tester), greaterThan(PlanPolicy.stepFrames));
     final [still, live] = report.reads;
@@ -152,19 +163,67 @@ void main() {
     final clock = ValueNotifier(0);
     addTearDown(clock.dispose);
     await tester.pumpWidget(_page([_glass(380), _glass(100)], clock: clock));
-    var asked = await settle(tester);
+    await settle(tester);
     for (var change = 0; change < 2; change++) {
       clock.value++;
       await tester.pump(const Duration(milliseconds: 16));
       expect(report.reads.first.source, LiquidGlassReadSource.scene);
-      asked += await settle(tester);
+      expect(await settle(tester), lessThan(PlanPolicy.stepFrames));
       expect(
         report.reads.first.source,
         LiquidGlassReadSource.heldImage,
         reason: '$report',
       );
     }
+  }, skip: skipProperGlassTests);
+
+  testWidgets('glass on a card over the video settles', (tester) async {
+    useView(tester, _view * 3, pixelRatio: 3);
+    await tester.pumpWidget(
+      _page([
+        const Positioned(
+          left: 150,
+          top: 0,
+          width: 250,
+          height: 200,
+          child: OpaqueGround(color: Color(0xFF204080)),
+        ),
+        _glass(60, left: 10, width: 100),
+        _glass(60, left: 230, width: 100),
+      ]),
+    );
+    await settle(tester);
+    expect(sources(), {
+      LiquidGlassReadSource.scene,
+      LiquidGlassReadSource.heldImage,
+    }, reason: '$report');
+  }, skip: skipProperGlassTests);
+
+  testWidgets('a clock that ticks beside a video asks for few frames', (
+    tester,
+  ) async {
+    useView(tester, _view * 3, pixelRatio: 3);
+    final clock = ValueNotifier(0);
+    addTearDown(clock.dispose);
+    await tester.pumpWidget(_page([_glass(380), _glass(100)], clock: clock));
+    await settle(tester);
+    const windows = 3;
+    final seconds = PlanPolicy.settleWindow.inSeconds * windows;
+    var asked = 0;
+    for (var second = 0; second < seconds; second++) {
+      clock.value++;
+      await tester.pump(const Duration(milliseconds: 20));
+      for (var i = 1; i < 50; i++) {
+        if (tester.binding.hasScheduledFrame) {
+          await tester.pump(const Duration(milliseconds: 20));
+          asked++;
+        } else {
+          await tester.binding.delayed(const Duration(milliseconds: 20));
+        }
+      }
+    }
     expect(asked, greaterThan(PlanPolicy.settleFrames));
+    expect(asked, lessThanOrEqualTo(PlanPolicy.settleFrames * windows));
   }, skip: skipProperGlassTests);
 
   testWidgets('no image holds a frame of the video', (tester) async {

@@ -45,6 +45,11 @@ const _shape = RawGlass(
   child: SizedBox.square(dimension: 60),
 );
 
+const _chip = RawGlass(
+  shape: LiquidRoundedSuperellipse(radius: 14),
+  child: SizedBox.square(dimension: 28),
+);
+
 Widget _glass(Widget child, {double? refraction}) => RawGlassLayer(
   settings: const GlassOptics.ios27Regular().copyWith(
     refractionAmount: refraction,
@@ -52,7 +57,11 @@ Widget _glass(Widget child, {double? refraction}) => RawGlassLayer(
   child: child,
 );
 
-Widget _page(ValueNotifier<int> live, List<Widget> glass) => Directionality(
+Widget _page(
+  ValueNotifier<int> live,
+  List<Widget> glass, {
+  Rect where = _between,
+}) => Directionality(
   textDirection: TextDirection.ltr,
   child: Stack(
     children: [
@@ -60,7 +69,7 @@ Widget _page(ValueNotifier<int> live, List<Widget> glass) => Directionality(
         child: RepaintBoundary(child: ColoredBox(color: Color(0xFF4060A0))),
       ),
       Positioned.fromRect(
-        rect: _between,
+        rect: where,
         child: RepaintBoundary(child: CustomPaint(painter: _Live(live))),
       ),
       ...glass,
@@ -176,6 +185,47 @@ void main() {
     );
   }, skip: skipProperGlassTests);
 
+  testWidgets('glass that reads the page shows none of it either', (
+    tester,
+  ) async {
+    final view = CapturingView(
+      tester,
+      physicalSize: _view * 2,
+      devicePixelRatio: 2,
+    );
+    Widget still(Rect at, Color color) => Positioned.fromRect(
+      rect: at,
+      child: RepaintBoundary(child: ColoredBox(color: color)),
+    );
+    Future<void> show() => tester.pumpWidget(
+      View(
+        view: view,
+        child: _page(live, [
+          Positioned.fill(
+            child: RepaintBoundary(
+              child: Stack(
+                children: [
+                  still(_between, const Color(0xFFFFFF00)),
+                  still(
+                    const Rect.fromLTWH(130, 78, 140, 4),
+                    const Color(0xFF204080),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          for (final left in [_between.left - 36, _between.right + 8])
+            at(left, _glass(_chip, refraction: 0)),
+        ], where: const Rect.fromLTWH(150, 60, 10, 4)),
+      ),
+      wrapWithView: false,
+    );
+    await show();
+    await play(tester, 2);
+    expect(report.reads.single.source, LiquidGlassReadSource.scene);
+    expect(await offAnew(tester, view, show), lessThanOrEqualTo(1));
+  }, skip: skipProperGlassTests);
+
   for (final oneLayer in [false, true]) {
     testWidgets('small glass ${oneLayer ? 'of one layer ' : ''}near it shows '
         'none of it', (tester) async {
@@ -184,17 +234,13 @@ void main() {
         physicalSize: _view * 2,
         devicePixelRatio: 2,
       );
-      const chip = RawGlass(
-        shape: LiquidRoundedSuperellipse(radius: 14),
-        child: SizedBox.square(dimension: 28),
-      );
       final gap = _between.inflate(8).width;
       final chips = oneLayer
           ? _glass(
               Row(
                 spacing: gap,
                 mainAxisSize: MainAxisSize.min,
-                children: const [chip, chip],
+                children: const [_chip, _chip],
               ),
               refraction: 0,
             )
@@ -202,8 +248,8 @@ void main() {
               spacing: gap,
               mainAxisSize: MainAxisSize.min,
               children: [
-                _glass(chip, refraction: 0),
-                _glass(chip, refraction: 0),
+                _glass(_chip, refraction: 0),
+                _glass(_chip, refraction: 0),
               ],
             );
       Future<void> show() => tester.pumpWidget(
