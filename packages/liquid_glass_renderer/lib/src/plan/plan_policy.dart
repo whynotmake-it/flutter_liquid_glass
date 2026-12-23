@@ -300,6 +300,7 @@ final class PlanBasis {
     required this.devicePixelRatio,
     this.policy = const PlanPolicy(),
     this.copies = true,
+    this.inImage = false,
     this.explain = false,
   });
 
@@ -316,6 +317,11 @@ final class PlanBasis {
   /// the backdrop's.
   final bool copies;
 
+  /// Whether the scene is an image of some layer of the view, which may reach
+  /// past the screen and past the clips above that layer. Glass they hide is
+  /// drawn there from its backdrop: a copy ends where they do.
+  final bool inImage;
+
   /// Whether the plan says why it is what it is (`GlassPlan.notes`).
   final bool explain;
 
@@ -326,11 +332,12 @@ final class PlanBasis {
       other.devicePixelRatio == devicePixelRatio &&
       other.policy == policy &&
       other.copies == copies &&
+      other.inImage == inImage &&
       other.explain == explain;
 
   @override
   int get hashCode =>
-      Object.hash(screen, devicePixelRatio, policy, copies, explain);
+      Object.hash(screen, devicePixelRatio, policy, copies, inImage, explain);
 }
 
 /// The decisions glass keeps to outside release builds ([glassPolicy]), so a

@@ -84,6 +84,7 @@ enum _Apart {
   scaled,
   backdropOnly,
   copiesOff,
+  offScreen,
   overBackdropGlass,
   limited,
   imageOnly,
@@ -163,6 +164,7 @@ String _note(
     _Apart.scaled => 'scaled glass shares no atlas',
     _Apart.backdropOnly => 'never joins: reads the backdrop alone',
     _Apart.copiesOff => 'never joins: copies are off',
+    _Apart.offScreen => 'never joins: off the screen, in an image',
     _Apart.overBackdropGlass =>
       'never joins: over glass that reads the backdrop',
     _Apart.limited =>
@@ -517,18 +519,21 @@ void _decideFates(
   List<SiteFate> fates,
   List<String>? notes,
 ) {
-  final screen = basis.screen;
   final view = ViewPixels(basis.devicePixelRatio);
   final sites = scene.sites;
   for (var at = 0; at < sites.length; at++) {
     final site = sites[at];
-    if (site.ask.hidden ||
-        !view.holdsPixels(site.drawnInClip.intersect(screen))) {
+    final offScreen = !view.holdsPixels(
+      site.drawnInClip.intersect(basis.screen),
+    );
+    if (site.ask.hidden || offScreen && !basis.inImage) {
       fates.add(const HiddenFate());
       continue;
     }
     final under = scene.limitUnder(site);
-    final (limit, limited) = _limitOf(scene, basis, site, reads, under);
+    final (limit, limited) = offScreen
+        ? (ReadLimit.backdropOnly, _Apart.offScreen)
+        : _limitOf(scene, basis, site, reads, under);
     GlassRead? joined;
     if (_alone(site, limit, limited) case final why?) {
       notes?.add(_note(why, site, null, scene, basis));
@@ -1308,6 +1313,7 @@ LiquidGlassBackdropCause _backdropCause(
 ) => switch (limited) {
   _Apart.backdropOnly => site.ask.backdropOnly!,
   _Apart.copiesOff => LiquidGlassBackdropCause.copiesOff,
+  _Apart.offScreen => LiquidGlassBackdropCause.offScreen,
   _Apart.overBackdropGlass => LiquidGlassBackdropCause.overBackdropGlass,
   _ when limit != ReadLimit.none => LiquidGlassBackdropCause.undrawableUnder,
   _ => LiquidGlassBackdropCause.fades,

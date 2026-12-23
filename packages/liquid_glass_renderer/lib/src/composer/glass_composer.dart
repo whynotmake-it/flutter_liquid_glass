@@ -50,6 +50,7 @@ final class GlassComposer implements GlassPlanner {
     ContainerLayer root, {
     required bool Function() painted,
     required Iterable<FrameSite> sites,
+    bool inImage = false,
   }) {
     final view = root.owner;
     if (view is! RenderView) return;
@@ -72,6 +73,7 @@ final class GlassComposer implements GlassPlanner {
       devicePixelRatio: dpr,
       policy: glassPolicy,
       copies: readsCopies,
+      inImage: inImage,
       explain: listening || debugOnPlan != null,
     );
     final last = _last;
@@ -91,7 +93,7 @@ final class GlassComposer implements GlassPlanner {
       _last = plan;
     }
     final compiled = clock.elapsed;
-    if (kDebugMode && debugWarnLiquidGlassBackdropReads) {
+    if (kDebugMode && debugWarnLiquidGlassBackdropReads && !inImage) {
       debugWarnBackdropReads(_last!, form);
     }
     if (shows) _emit.emit(_last!, form, _ledger, _clock);

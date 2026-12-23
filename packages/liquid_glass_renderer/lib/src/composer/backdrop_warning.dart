@@ -129,6 +129,7 @@ final class _Streak {
   ),
   LiquidGlassBackdropCause.overBackdropGlass ||
   LiquidGlassBackdropCause.fades ||
+  LiquidGlassBackdropCause.offScreen ||
   LiquidGlassBackdropCause.copiesOff => null,
 };
 

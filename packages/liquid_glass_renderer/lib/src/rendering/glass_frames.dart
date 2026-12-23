@@ -30,10 +30,14 @@ abstract interface class GlassPlanner {
   /// [painted] says whether glass painted since the last plan. [sites] are
   /// the sites of the view's glass, for a planner that does not walk the
   /// layers to find them.
+  ///
+  /// With [inImage] the scene is an image of some layer under [root], which
+  /// may reach past the screen and past the clips above that layer.
   void plan(
     ContainerLayer root, {
     required bool Function() painted,
     required Iterable<FrameSite> sites,
+    bool inImage = false,
   });
 
   /// Lets go of what it holds.
@@ -58,6 +62,7 @@ final class DirectReads implements GlassPlanner {
     ContainerLayer root, {
     required bool Function() painted,
     required Iterable<FrameSite> sites,
+    bool inImage = false,
   }) {
     final view = root.owner;
     if (view is! RenderView) return;
@@ -409,10 +414,11 @@ final class GlassFrames extends PipelineOwner {
     ContainerLayer root, {
     required bool Function() painted,
     required Iterable<FrameSite> sites,
+    bool inImage = false,
   }) {
     FrameAncestors.current = FrameAncestors();
     try {
-      planner.plan(root, painted: painted, sites: sites);
+      planner.plan(root, painted: painted, sites: sites, inImage: inImage);
     } finally {
       FrameAncestors.current = null;
       // The atlases of a frame whose plan draws none.
@@ -544,6 +550,7 @@ final class GlassFrames extends PipelineOwner {
         root,
         painted: () => true,
         sites: frames?._sites() ?? const [],
+        inImage: true,
       );
     } finally {
       planner.dispose();

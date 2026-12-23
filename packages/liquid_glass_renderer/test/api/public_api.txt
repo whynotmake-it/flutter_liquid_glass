@@ -110,6 +110,7 @@ enum LiquidGlassBackdropCause
   undrawableUnder,
   overBackdropGlass,
   fades,
+  offScreen,
   copiesOff,
 sealed class LiquidGlassBackdropEffect
 class LiquidGlassBackdropFilter extends SingleChildRenderObjectWidget
