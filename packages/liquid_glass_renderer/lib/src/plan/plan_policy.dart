@@ -172,6 +172,11 @@ final class PlanPolicy {
   /// keeps an image, which that many frames pay for ([imageRent]).
   static const int stepFrames = 30;
 
+  /// How many frames that change nothing the composer asks for in a row over a
+  /// texture, for its glass to settle in: enough for glass to part from the
+  /// glass over it ([stepFrames]), buy its image and be finished.
+  static const int settleFrames = 60;
+
   /// The most times a wait doubles after holds that ended before what they
   /// bought paid ([imageRent], [finishRent]): at most 64 times its rent.
   static const int maxWaitDoublings = 6;

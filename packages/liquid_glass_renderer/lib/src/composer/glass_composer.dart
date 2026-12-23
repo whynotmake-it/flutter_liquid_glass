@@ -97,6 +97,7 @@ final class GlassComposer implements GlassPlanner {
       debugWarnBackdropReads(_last!, form);
     }
     if (shows) _emit.emit(_last!, form, _ledger, _clock);
+    if (!inImage) _settle(form, _last!);
     form.seedMasks();
     for (final node in form.siteNodes) {
       node.frameSite.endFrame();
@@ -116,6 +117,29 @@ final class GlassComposer implements GlassPlanner {
         viewPixels: pixels.countIn(screen),
       );
     }
+  }
+
+  // How many frames in a row [_settle] asked for.
+  int _asked = 0;
+
+  // Asks for the frames the glass of [plan] settles in while a texture shows.
+  // The engine draws the last scene again for each frame of a video or a
+  // camera, and tells the app of none: glass that waits for its image as the
+  // app comes to rest would be read and shaded in all of them. Where it never
+  // settles, as over a clock, it waits for the app's own motion to try again.
+  void _settle(GlassForm form, GlassPlan plan) {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.hasScheduledFrame) {
+      _asked = 0;
+      return;
+    }
+    if (_asked == PlanPolicy.settleFrames ||
+        !(plan.settles || _emit.settles(_clock)) ||
+        !form.showsTexture) {
+      return;
+    }
+    _asked++;
+    scheduler.scheduleFrame();
   }
 
   @override

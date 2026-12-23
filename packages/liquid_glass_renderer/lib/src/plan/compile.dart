@@ -107,6 +107,7 @@ _Apart? _alone(SiteFacts site, ReadLimit limit, _Apart? limited) {
   final own = site.ask.noJoin;
   if (own != null && own != NoJoin.scaled) return _Apart.noJoin;
   if (limit == ReadLimit.backdropOnly) return limited;
+  if (limit.keepsToBackdrop(noScene: site.readsNoScene)) return _Apart.limited;
   if (site.ask.look.imageOnly) return _Apart.imageOnly;
   return null;
 }
@@ -298,7 +299,10 @@ void _showAgain(GlassRead read, {required bool changed}) {
       return null;
     }
   }
-  if (!_seesSameBackdropGlass(last, scene, basis)) return null;
+  if (!_seesSameBackdropGlass(last, scene, basis) ||
+      !_seesSameTextures(last, scene, basis)) {
+    return null;
+  }
   final edits = PlanLedgerEdits();
   final kept = Map<GlassRead, (Offset?, PlanGround?)>.identity();
   Offset? movedOf(GlassRead inner) => kept[inner]!.$1;
@@ -571,7 +575,7 @@ void _decideFates(
     final under = scene.limitUnder(site);
     final (limit, limited) = offScreen
         ? (ReadLimit.backdropOnly, _Apart.offScreen)
-        : _limitOf(scene, basis, site, reads, under);
+        : _limitOf(scene, basis, at, reads, fates, under);
     GlassRead? joined;
     if (_alone(site, limit, limited) case final why?) {
       notes?.add(_note(why, site, null, scene, basis));
@@ -604,7 +608,12 @@ void _decideFates(
       joined.footprint = joined.footprint.expandToInclude(site.ask.reads);
       joined.drawn = joined.drawn.expandToInclude(site.ask.drawn);
       joined.askedShare = math.min(joined.askedShare, site.ask.look.need.share);
-      fates.add(FollowFate(joined, under: under));
+      if (joined.limit != limit) {
+        joined
+          ..limit = ReadLimit.sceneOnly
+          ..partsFromTexture = true;
+      }
+      fates.add(FollowFate(joined, under: under, limit: limit));
       continue;
     }
     final read = GlassRead(site)..limit = limit;
@@ -615,7 +624,7 @@ void _decideFates(
       read.source = BackdropRead(cause: _backdropCause(site, limit, limited));
     }
     reads.add(read);
-    fates.add(LeadFate(read, under: under));
+    fates.add(LeadFate(read, under: under, limit: limit));
   }
 }
 
@@ -1322,15 +1331,18 @@ void _groupBackdropReads(List<GlassRead> reads) {
   close();
 }
 
-// What [site]'s read is left, over layers that leave it [under], and why
-// where that is the backdrop alone.
+// What the read of the site at [at] is left, over layers that leave it
+// [under] and the glass of [reads], whose sites have [fates], and why where
+// that is the backdrop alone.
 (ReadLimit, _Apart?) _limitOf(
   PlanScenery scene,
   PlanBasis basis,
-  SiteFacts site,
+  int at,
   List<GlassRead> reads,
+  List<SiteFate> fates,
   ReadLimit under,
 ) {
+  final site = scene.sites[at];
   if (site.ask.backdropOnly != null) {
     return (ReadLimit.backdropOnly, _Apart.backdropOnly);
   }
@@ -1338,10 +1350,34 @@ void _groupBackdropReads(List<GlassRead> reads) {
   if (_seesBackdropGlass(scene, basis, site, reads)) {
     return (ReadLimit.backdropOnly, _Apart.overBackdropGlass);
   }
-  return (
-    under,
-    under == ReadLimit.backdropOnly ? _Apart.limited : null,
-  );
+  return switch (under) {
+    ReadLimit.backdropOnly => (under, _Apart.limited),
+    ReadLimit.none when _seesTexture(scene, basis, at, fates) => (
+      ReadLimit.sceneOnly,
+      null,
+    ),
+    _ => (under, null),
+  };
+}
+
+// Whether the site at [at] shows glass over a texture, as the [fates] of the
+// sites before it tell: an image of it would hold that glass, and in it a
+// frame of the texture.
+bool _seesTexture(
+  PlanScenery scene,
+  PlanBasis basis,
+  int at,
+  List<SiteFate> fates,
+) {
+  final site = scene.sites[at];
+  final seen = [
+    for (var i = 0; i < at; i++)
+      if (fates[i] case ShownFate(limit: ReadLimit.sceneOnly))
+        if (_liesUnder(scene.sites[i], site)) scene.sites[i],
+  ];
+  if (seen.isEmpty) return false;
+  final ground = _groundOf(scene, basis, GlassRead(site));
+  return ground == null || seen.any((other) => other.order >= ground.order);
 }
 
 // Why [site]'s read keeps to the backdrop, over content that leaves it
@@ -1376,6 +1412,23 @@ bool _seesBackdropGlass(
   if (seen.isEmpty) return false;
   final ground = _groundOf(scene, basis, GlassRead(site));
   return ground == null || seen.any((read) => !_hidden(read, ground));
+}
+
+// Whether the sites of [last] show glass over a texture where they did
+// ([_seesTexture]): a ground may hide it now, or no longer.
+bool _seesSameTextures(GlassPlan last, PlanScenery scene, PlanBasis basis) {
+  final fates = last.fates;
+  bool over(SiteFate fate) =>
+      fate is ShownFate && fate.limit == ReadLimit.sceneOnly;
+  if (!fates.any(over)) return true;
+  for (final (at, fate) in fates.indexed) {
+    if (fate case ShownFate(under: ReadLimit.none, :final limit)
+        when limit != ReadLimit.backdropOnly &&
+            _seesTexture(scene, basis, at, fates) != over(fate)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // Whether each site of [last] keeps to the backdrop over glass that does as
@@ -1427,18 +1480,17 @@ int _hiddenBelow(List<GlassRead> reads, int at, PlanGround? ground) {
 // Whether [below]'s glass lies under [read]'s rather than beside it: glass
 // beside it stays out of what it reads, NEAR: it does not show a neighbour in
 // what it reads at its rim. Glass draws nothing past its clip.
-bool _under(GlassRead below, GlassRead read) {
-  for (final held in below.members) {
-    for (final member in read.members) {
-      final clip = switch ((held.clip, member.clip)) {
-        (final a?, final b?) => a.intersect(b),
-        (final a, final b) => a ?? b,
-      };
-      if (held.ask.paintsWhere(member.ask, clip: clip)) return true;
-    }
-  }
-  return false;
-}
+bool _under(GlassRead below, GlassRead read) => below.members.any(
+  (held) => read.members.any((member) => _liesUnder(held, member)),
+);
+
+bool _liesUnder(SiteFacts held, SiteFacts member) => held.ask.paintsWhere(
+  member.ask,
+  clip: switch ((held.clip, member.clip)) {
+    (final a?, final b?) => a.intersect(b),
+    (final a, final b) => a ?? b,
+  },
+);
 
 // An image draws each read it holds as that read shows in the frame it is
 // drawn ([ReadMemo.nested]): one held over a read that reads otherwise now,

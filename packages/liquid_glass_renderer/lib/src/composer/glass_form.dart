@@ -475,6 +475,22 @@ final class GlassForm implements PlanScenery {
     return limiting;
   }
 
+  /// Whether a texture that takes new frames shows on the screen: the engine
+  /// draws the last scene again for each of them, with no frame of the app's.
+  bool get showsTexture {
+    for (var i = 0; i < _volatileCount; i++) {
+      if (_volatile[i]
+          case VolatileNode(
+            layer: TextureLayer(freeze: false),
+            :final screen,
+          )
+          when meets(screen, _screen)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   ReadLimit limitUnder(SiteFacts site) =>
       _limiting(site)?.kind.limit ?? ReadLimit.none;

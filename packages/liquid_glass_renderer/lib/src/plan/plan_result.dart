@@ -124,9 +124,13 @@ final class GlassRead {
   /// Where the backdrop comes from.
   ReadSource source = const SceneRead();
 
-  /// What its read is left: by the layers under its lead, its place on the
-  /// screen, whether glass reads copies and the backdrop glass it sees.
+  /// What its read is left: the least any glass drawn from it is
+  /// ([ShownFate.limit]).
   ReadLimit limit = ReadLimit.none;
+
+  /// Whether some of its glass lies over a texture and some does not: once
+  /// what does not stands, the two part (`SiteFacts.outOfStep`).
+  bool partsFromTexture = false;
 
   /// Earlier reads whose glass lies in [footprint]: each is drawn again inside
   /// this read, so nesting doubles a read's passes.
@@ -286,25 +290,29 @@ final class HiddenFate extends SiteFate {
 
 /// A site that draws: in a read it leads or follows.
 sealed class ShownFate extends SiteFate {
-  const ShownFate(this.read, {required this.under});
+  const ShownFate(this.read, {required this.under, required this.limit});
 
   /// The read it draws in.
   final GlassRead read;
 
   /// What the layers under the site left its read.
   final ReadLimit under;
+
+  /// What is left of [under] on the site's place on the screen, whether
+  /// glass reads copies, and the glass it sees.
+  final ReadLimit limit;
 }
 
 /// Draws [read]'s filter at its own place.
 final class LeadFate extends ShownFate {
   /// Creates the fate.
-  const LeadFate(super.read, {required super.under});
+  const LeadFate(super.read, {required super.under, required super.limit});
 }
 
 /// Another site's filter draws this glass.
 final class FollowFate extends ShownFate {
   /// Creates the fate.
-  const FollowFate(super.read, {required super.under});
+  const FollowFate(super.read, {required super.under, required super.limit});
 }
 
 /// One frame's plan. Every route the frame takes is a value in here.
@@ -337,4 +345,15 @@ final class GlassPlan {
 
   /// Why the frame is what it is; empty unless asked for.
   final List<String> notes;
+
+  /// Whether frames that change nothing would draw its glass from less:
+  /// within [PlanPolicy.stepFrames] of them a read holds still long enough
+  /// for its image, or glass that stands parts from glass over a texture.
+  bool get settles => reads.any(
+    (read) => switch (read.source) {
+      _ when read.partsFromTexture && !read.lead.isBand => true,
+      SceneRead(:final wait?) => wait <= PlanPolicy.stepFrames,
+      _ => false,
+    },
+  );
 }

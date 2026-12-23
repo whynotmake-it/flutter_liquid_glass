@@ -37,6 +37,7 @@ final class _Scene implements PlanScenery {
   bool sitesAsBefore = true;
 
   int texturesBefore = -1;
+  Rect textureAt = Rect.largest;
   int platformBefore = -1;
   int changedAt = 0;
 
@@ -45,7 +46,9 @@ final class _Scene implements PlanScenery {
     if (site.order > platformBefore && platformBefore >= 0) {
       return ReadLimit.backdropOnly;
     }
-    if (site.order > texturesBefore && texturesBefore >= 0) {
+    if (site.order > texturesBefore &&
+        texturesBefore >= 0 &&
+        site.ask.readsIn(textureAt)) {
       return ReadLimit.sceneOnly;
     }
     return ReadLimit.none;
@@ -1114,8 +1117,7 @@ void main() {
         final stuck = plan.reads.where((read) => read.source is! ImageRead);
         for (final read in stuck) {
           expect(
-            scene.limitUnder(read.lead) != ReadLimit.none ||
-                read.source is BackdropRead,
+            read.limit != ReadLimit.none || read.source is BackdropRead,
             isTrue,
             reason:
                 'seed $seed left ${plan.issuedPasses} targets on a read '
@@ -1123,6 +1125,54 @@ void main() {
           );
         }
       }
+    });
+
+    test('never holds a texture in an image, through other glass neither', () {
+      var images = 0;
+      var through = 0;
+      for (var seed = 0; seed < seeds; seed++) {
+        final random = Random(seed);
+        final scene = _generated(seed)
+          ..platformBefore = -1
+          ..texturesBefore = 0
+          ..textureAt = Rect.fromLTWH(
+            random.nextDouble() * 300,
+            random.nextDouble() * 800,
+            100,
+            100,
+          );
+        final sites = scene.sites;
+        final fading = StateChain(StateChain.root, 0.5, fades: true);
+        for (final site in sites) {
+          if (random.nextInt(4) == 0) site._place(state: fading);
+        }
+        final shows = <WritableSiteFacts>{};
+        for (final (at, site) in sites.indexed) {
+          final over = scene.limitUnder(site) != ReadLimit.none;
+          if (over ||
+              sites
+                  .take(at)
+                  .any(
+                    (other) =>
+                        shows.contains(other) &&
+                        other.ask.paintsWhere(site.ask),
+                  )) {
+            shows.add(site);
+            if (!over) through++;
+          }
+        }
+        for (final read in _plan(scene).reads) {
+          if (read.source is! ImageRead) continue;
+          images++;
+          expect(
+            read.members.any(shows.contains),
+            isFalse,
+            reason: 'seed $seed',
+          );
+        }
+      }
+      expect(images, greaterThan(100));
+      expect(through, greaterThan(100));
     });
 
     test('holds a settings card of twelve rows to the bound', () {
@@ -1184,6 +1234,9 @@ void main() {
         for (var frame = 101; frame < 160; frame++) {
           scene.dirty.clear();
           if (plays) scene.dirty.add(0, strip);
+          if (scene.texturesBefore >= 0) {
+            scene.dirty.add(scene.texturesBefore, scene.textureAt);
+          }
           if (random.nextInt(plays ? 20 : 3) > 0 != plays) {
             scene.dirty.add(
               random.nextInt(90),
@@ -1256,9 +1309,11 @@ void main() {
             case 6:
               basis = changed(explain: !basis.explain);
             case 4:
-              scene.texturesBefore = scene.texturesBefore < 0
-                  ? random.nextInt(60)
-                  : -1;
+              scene
+                ..texturesBefore = scene.texturesBefore < 0
+                    ? random.nextInt(60)
+                    : -1
+                ..textureAt = random.nextBool() ? strip : Rect.largest;
             case 5:
               scene.saved = 1 - scene.saved;
           }
@@ -1412,6 +1467,37 @@ void main() {
         }
       },
     );
+
+    test('plans anew once a ground hides glass over a texture, or hides it no '
+        'more', () {
+      // The ground holds one of the two that share the read over it.
+      const beside = _Ground(2, Rect.fromLTWH(60, 0, 351, 914));
+      final scene =
+          _Scene([
+              _site(1, const Rect.fromLTWH(180, 200, 200, 100)),
+              _site(4, const Rect.fromLTWH(200, 270, 100, 60)),
+              _site(6, const Rect.fromLTWH(8, 270, 40, 60)),
+            ])
+            ..texturesBefore = 0
+            ..textureAt = const Rect.fromLTWH(340, 200, 40, 40);
+      final ledger = PlanLedger();
+      for (final (frame, ground) in [(100, null), (110, beside), (120, null)]) {
+        scene.ground = ground;
+        final plan = _plan(scene, ledger: ledger, frame: frame);
+        expect(plan.reads.last.glassMembers, hasLength(2));
+        expect(
+          plan.reads.last.limit,
+          ground == null ? ReadLimit.sceneOnly : ReadLimit.none,
+          reason: '$frame',
+        );
+        scene.ground = ground == null ? beside : null;
+        expect(
+          keepPlan(plan, scene, ledger, _basis(), frame + 1),
+          isNull,
+          reason: '$frame',
+        );
+      }
+    });
 
     test('draws each read from the geometry of the glass it draws', () {
       const censuses = [

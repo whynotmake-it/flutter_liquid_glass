@@ -617,6 +617,9 @@ final class GlassEmit {
   /// that stands.
   bool isDue(FrameClock clock) => _finisher.isDue(clock);
 
+  /// Whether a few more frames that change nothing would show glass finished.
+  bool settles(FrameClock clock) => _finisher.settles(clock);
+
   final _backdropKeys = <BackdropKey>[];
 
   BackdropKey? _backdropKeyOf(GlassRead read) {
