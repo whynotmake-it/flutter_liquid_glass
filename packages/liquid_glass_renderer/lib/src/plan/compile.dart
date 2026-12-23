@@ -342,6 +342,7 @@ void _showAgain(GlassRead read, {required bool changed}) {
       changedAt: changedAt,
       askedAt: _askedAt(basis, frame, read, memo, stands.by),
       fresh: _freshAfter(scene, stands, memo, memo.layout, read),
+      stale: stands.stale,
       sight: stands.sight,
     );
   }
@@ -392,15 +393,21 @@ PlanGround? _groundOf(PlanScenery scene, PlanBasis basis, GlassRead read) =>
     );
 
 // What a read shows this frame against what [ReadMemo] holds of it: how far
-// all of it moved ([GlassRead.movedBy]), its sight where it keeps one, and
-// whether anything under it was [touched] at all.
-typedef _Standing = ({Offset? by, ReadSight? sight, bool touched});
+// all of it moved ([GlassRead.movedBy]), its sight where it keeps one, whether
+// anything its glass reads was [touched] at all, and what it holds [stale]
+// beside that.
+typedef _Standing = ({
+  Offset? by,
+  ReadSight? sight,
+  bool touched,
+  List<Rect> stale,
+});
 
 // How [read] stands on [ground] in a frame that moved the reads it nests as
 // [movedOf] says.
 //
-// Where nothing its copy replays changed over its footprint, it shows what it
-// did where it did. Where something did, a read on a ground may still show
+// Where nothing its copy replays changed where its glass reads, it shows what
+// it did where it did. Where something did, a read on a ground may still show
 // the same: all of it moved along with the ground, or what changed lies below
 // it. A sight tells, against the one of the frame before. A move by less than
 // a whole pixel draws other pixels, so a scroll takes no sight, and neither
@@ -414,14 +421,24 @@ _Standing _standingOf(
   ReadMemo? memo,
   Offset? Function(GlassRead inner) movedOf,
 ) {
+  const other = (
+    by: null,
+    sight: null,
+    touched: true,
+    stale: <Rect>[],
+  );
   final step = read.lead.movedBy;
+  final changes = scene.dirty.under(read.stop, read.footprint);
   final touched =
-      scene.dirty.meets(read.stop, read.footprint) ||
+      changes.any(read.readsIn) ||
       read.lead.copyFloorMoved ||
       read.nested.any((inner) => movedOf(inner) != Offset.zero);
+  final stale = memo?.stale ?? const [];
   if (!touched) {
+    if (stale.any(read.readsIn)) return other;
     return (
       by: Offset.zero,
+      stale: _staleWith(changes, stale, read),
       sight:
           ground != null &&
               step == Offset.zero &&
@@ -431,7 +448,6 @@ _Standing _standingOf(
       touched: false,
     );
   }
-  const other = (by: null, sight: null, touched: true);
   if (ground == null || step == null) return other;
   final by = ViewPixels(basis.devicePixelRatio).wholePixels(step);
   if (by == null) return other;
@@ -443,11 +459,33 @@ _Standing _standingOf(
     return other;
   }
   final sight = _sightOf(scene, read, ground);
+  final along = [
+    for (final hole in stale) hole.shift(by / basis.devicePixelRatio),
+  ];
   return was != null &&
           sight.shows(was) &&
+          !along.any(read.readsIn) &&
           read.nested.every((inner) => movedOf(inner) == by)
-      ? (by: by, sight: was, touched: true)
-      : (by: null, sight: sight, touched: true);
+      ? (by: by, sight: was, touched: true, stale: along)
+      : (by: null, sight: sight, touched: true, stale: const []);
+}
+
+// [stale] with [changes], which [read] reads nowhere: as few rects as cover
+// them and nothing it reads.
+List<Rect> _staleWith(List<Rect> changes, List<Rect> stale, GlassRead read) {
+  var holes = stale;
+  for (final change in changes) {
+    if (holes.any((hole) => encloses(hole, change))) continue;
+    final at = holes.indexWhere(
+      (hole) => !read.readsIn(hole.expandToInclude(change)),
+    );
+    holes = [
+      for (final (i, hole) in holes.indexed)
+        if (i == at) hole.expandToInclude(change) else hole,
+      if (at < 0) change,
+    ];
+  }
+  return holes;
 }
 
 ReadSight _sightOf(PlanScenery scene, GlassRead read, PlanGround ground) =>
@@ -896,6 +934,7 @@ int _chooseSources(
       ..layout = read.layout
       ..pastScreen = room != null && !_staysOnScreen(basis, read, read.edge)
       ..fresh = fresh
+      ..stale = changed || boughtAt == frame ? const [] : stands.stale
       ..boughtAt = boughtAt
       ..sight =
           stands.sight ??
@@ -1221,6 +1260,7 @@ int _keepBudget(
     next
       ..layout = read.layout
       ..pastScreen = !_staysOnScreen(basis, read, read.edge)
+      ..stale = const []
       ..boughtAt = frame
       ..boughtEarly = true;
     issued = _passesOf(reads);
@@ -1429,6 +1469,7 @@ void _settleNested(
         drawn.source = const ImageRead(held: false);
         edits.writes[drawn.lead.id]!
           ..boughtAt = frame
+          ..stale = const []
           ..fresh = null;
       }
     }

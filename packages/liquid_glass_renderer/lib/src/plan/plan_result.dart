@@ -84,6 +84,10 @@ final class GlassRead {
   SiteFacts? get bandPainter =>
       lead.isBand && members.length > 1 ? members[1] : null;
 
+  /// Whether anything drawn from it reads in [rect]: what lies between two
+  /// of its [members] is in its [footprint] and shows in neither.
+  bool readsIn(Rect rect) => members.any((site) => site.ask.readsIn(rect));
+
   /// Where on the screen its glass reads the fill of its copy: what its
   /// glass members read, refracted reads included.
   Rect get fillReads => _readsOf(glassMembers);

@@ -102,7 +102,7 @@ final class GlassForm implements PlanScenery {
     for (final site in _sites) {
       if ((site.askedAt == frame ||
               site.loggedAt == frame ||
-              dirty.meets(site.order, site.ask.reads)) &&
+              dirty.under(site.order, site.ask.reads).any(site.ask.readsIn)) &&
           site.noteChange(frame)) {
         _sitesChanged = true;
       }

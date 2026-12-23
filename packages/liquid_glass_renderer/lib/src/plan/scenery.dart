@@ -204,13 +204,17 @@ final class DirtyLog {
   static double _area(Rect rect) => rect.width * rect.height;
 
   /// What is left of [room] once every span before [before] that meets it is
-  /// cut off, each along the side that leaves the most: a rect around [keep],
-  /// which none of them [meets].
+  /// cut off, each along the side that leaves the most: a rect around [keep].
+  /// A span that [meets] [keep] cuts nothing.
   Rect cut(int before, Rect room, {required Rect keep}) {
     var left = room;
     for (var i = 0; i < _count; i++) {
       final span = _rects[i];
-      if (_orders[i] >= before || !rects.meets(span, left)) continue;
+      if (_orders[i] >= before ||
+          !rects.meets(span, left) ||
+          rects.meets(span, keep)) {
+        continue;
+      }
       final Rect(left: l, top: t, right: r, bottom: b) = left;
       left = [
         if (span.right <= keep.left) Rect.fromLTRB(span.right, t, r, b),
@@ -230,4 +234,10 @@ final class DirtyLog {
     }
     return false;
   }
+
+  /// The spans before [before] that meet [footprint].
+  List<Rect> under(int before, Rect footprint) => [
+    for (var i = 0; i < _count; i++)
+      if (_orders[i] < before && rects.meets(_rects[i], footprint)) _rects[i],
+  ];
 }

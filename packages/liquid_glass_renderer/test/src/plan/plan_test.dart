@@ -272,6 +272,7 @@ Object _remembered(PlanLedger ledger) => {
       memo.lastFootprint,
       memo.layout?.room,
       memo.fresh,
+      memo.stale,
     ],
 };
 
@@ -1172,7 +1173,14 @@ void main() {
         _plan(scene, ledger: fresh);
         // Something that plays all along, beside glass that stands.
         final plays = seed.isEven;
-        final strip = Rect.fromLTWH(0, random.nextDouble() * 800, 411, 90);
+        final strip = random.nextBool()
+            ? Rect.fromLTWH(0, random.nextDouble() * 800, 411, 90)
+            : Rect.fromLTWH(
+                random.nextDouble() * 380,
+                random.nextDouble() * 800,
+                30,
+                30,
+              );
         for (var frame = 101; frame < 160; frame++) {
           scene.dirty.clear();
           if (plays) scene.dirty.add(0, strip);
@@ -1189,7 +1197,9 @@ void main() {
           }
           scene.sitesAsBefore = true;
           for (final site in scene.sites) {
-            if (scene.dirty.meets(site.order, site.ask.reads) &&
+            if (scene.dirty
+                    .under(site.order, site.ask.reads)
+                    .any(site.ask.readsIn) &&
                 site.noteChange(frame)) {
               scene.sitesAsBefore = false;
             }
@@ -1283,6 +1293,86 @@ void main() {
       }
       expect(kept, greaterThan(planned));
       expect(parted, greaterThan(20));
+    });
+
+    test('holds nothing that changed where its glass reads', () {
+      var held = 0;
+      var heldBeside = 0;
+      for (var seed = 0; seed < 400; seed++) {
+        final random = Random(seed);
+        Rect slot() => Rect.fromLTWH(
+          random.nextInt(6) * 60.0 + 4,
+          100 + random.nextInt(2) * 60.0,
+          44,
+          44,
+        );
+        void lay(WritableSiteFacts site) {
+          final at = slot();
+          final apart = random.nextInt(3) == 0;
+          final drawn = apart ? at.expandToInclude(slot()) : at;
+          site.takeAsk(
+            SiteAsk(
+              drawn: drawn,
+              reads: drawn.inflate(8),
+              look: _look(0),
+              parts: apart
+                  ? [
+                      drawn.topLeft & at.size,
+                      drawn.bottomRight - const Offset(44, 44) & at.size,
+                    ]
+                  : const [],
+            ),
+          );
+        }
+
+        final sites = [
+          for (var i = 0; i < 3; i++) _site(10 + i, Rect.zero),
+        ];
+        final scene = _Scene(sites..forEach(lay));
+        final ledger = PlanLedger();
+        GlassPlan? plan;
+        final since = Map<Object, List<Rect>>.identity();
+        for (var frame = 100; frame < 160; frame++) {
+          final moved = random.nextInt(8) == 0;
+          if (moved) lay(sites[random.nextInt(3)]);
+          final spots = [
+            for (var i = random.nextInt(3); i > 0; i--)
+              slot().topLeft + const Offset(10, 10) & const Size(24, 24),
+          ];
+          final dirty = scene.dirty..clear();
+          for (final spot in spots) {
+            dirty.add(0, spot);
+          }
+          scene.sitesAsBefore = !moved;
+          final last = plan;
+          final (now, edits) =
+              (last == null
+                  ? null
+                  : keepPlan(last, scene, ledger, _basis(), frame)) ??
+              compilePlan(scene, ledger, _basis(), frame);
+          edits.applyTo(ledger, frame);
+          plan = now;
+          for (final read in now.reads) {
+            final id = read.lead.id;
+            if (read.source != const ImageRead(held: true)) {
+              since[id] = [];
+              continue;
+            }
+            held++;
+            final changed = since[id]!..addAll(spots);
+            if (changed.any((spot) => meets(spot, read.footprint))) {
+              heldBeside++;
+            }
+            expect(
+              changed.any(read.readsIn),
+              isFalse,
+              reason: 'seed $seed frame $frame',
+            );
+          }
+        }
+      }
+      expect(held, greaterThan(1000));
+      expect(heldBeside, greaterThan(100));
     });
 
     test(
