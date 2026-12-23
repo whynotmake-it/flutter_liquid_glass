@@ -3,7 +3,7 @@ photos_scroll             frames 204  passes  7  copy 141k  levels 489k/1192k  g
 photos_drag               frames 377  passes  7  copy 140k  levels 486k/1189k  glass 583k  finished 20k/20k
 photo_zoom                frames 179  passes  6  copy 370k  levels 683k/1447k  glass 919k  finished 26k/26k
 controls_still            no glass
-controls_scroll           frames 263  passes  8  copy 355k  levels 695k/1507k  halving 2k  glass 1016k  finished 152k/152k
+controls_scroll           frames 263  passes  9  copy 357k  levels 698k/1512k  halving 2k  glass 1019k  finished 151k/151k
 controls_slider           frames 229  passes  0  copy 4k  levels 10k/24k  glass 259k  finished 191k/191k
 controls_switch_under_bar frames  96  passes 10  copy 125k  levels 381k/1159k  blur 24k  halving 2k  glass 397k  finished 179k/179k
 controls_switch           frames  96  passes  2  copy 34k  levels 51k/188k  glass 318k  finished 157k/157k
@@ -26,8 +26,8 @@ sheet_hold_section        frames 171  passes  0  copy 210k  levels 31k/123k  gla
 sheet_hold_own_rows       frames 171  passes  0  copy 232k  levels 31k/123k  glass 1664k  finished 1335k/1335k
 page_card_swipe           frames 172  passes  0  copy 25k  levels 69k/158k  glass 313k  finished 480k/480k
 glass_page_swipe          frames 172  passes  5  copy 79k  levels 186k/324k  glass 822k  finished 2598k/2598k
-bar_push_pop              frames 230  passes  6  copy 99k  levels 234k/374k  glass 617k  finished 1k/1k
-bar_hide                  frames 210  passes  3  copy 89k  levels 218k/348k  glass 455k  finished 21k/21k
+bar_push_pop              frames 230  passes  6  copy 100k  levels 238k/379k  glass 617k  finished 1k/1k
+bar_hide                  frames 210  passes  3  copy 90k  levels 220k/351k  glass 454k  finished 21k/21k
 toolbar_search_focus      frames 307  passes  0  copy 24k  levels 52k/82k  glass 260k  finished 59k/59k
 bars_scroll_under         frames 233  passes  7  copy 144k  levels 511k/1278k  glass 582k
 sheet_liquid_zoom         frames 214  passes  1  copy 249k  levels 159k/603k  glass 1170k  finished 112k/112k  backdrop 775k
@@ -38,3 +38,5 @@ component_panel           frames 171  passes  5  copy 80k  levels 232k/739k  gla
 component_menu            frames 172  passes  4  copy 70k  levels 188k/726k  glass 1355k  finished 2036k/2036k
 spinners_still            frames  11  passes  0  finished 1389k/1389k
 lava_still                frames  30  passes  7  copy 1849k  levels 220k/358k  glass 2106k
+rows_scroll               frames 262  passes  9  copy 523k  levels 1242k/1902k  glass 1955k  finished 281k/281k
+video_still               frames  30  passes  6  copy 156k  levels 467k/1697k  glass 624k  finished 782k/782k
