@@ -105,4 +105,35 @@ void main() {
       );
     }, skip: skipProperGlassTests);
   });
+
+  testWidgets('an image of a page longer than the screen holds the glass past '
+      'its edge', (tester) async {
+    Future<List<int>> imageOn(double height) async {
+      useView(tester, Size(300, height));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ListView(
+            children: [
+              RepaintBoundary(
+                key: _boundary,
+                child: SizedBox(
+                  height: 600,
+                  child: _page(height: 600, glass: [glassButton(140, 453)]),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pump();
+      return boundaryPixels(tester, find.byKey(_boundary));
+    }
+
+    expect(
+      largestDifference(await imageOn(200), await imageOn(600)),
+      lessThanOrEqualTo(2),
+    );
+  }, skip: skipProperGlassTests);
 }

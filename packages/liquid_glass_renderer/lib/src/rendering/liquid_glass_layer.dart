@@ -740,6 +740,10 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     for (final ancestorClip in ancestorClips) {
       if (ancestorClip != null) captured = captured.intersect(ancestorClip);
     }
+    // Glass they leave nothing of shows only in an image of a layer below
+    // them, as a page longer than the screen is saved, and they cut nothing
+    // there.
+    if (captured.isEmpty) return clip;
     return captured.shift(-translation);
   }
 
