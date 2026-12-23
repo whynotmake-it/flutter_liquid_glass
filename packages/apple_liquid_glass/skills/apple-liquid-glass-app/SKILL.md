@@ -156,7 +156,8 @@ into colored blobs, and under Reduce Transparency glass keeps a wide blur.
 ## An app to start from
 
 `CupertinoIcons` come from the `cupertino_ui` package, their font from
-`cupertino_icons`.
+`cupertino_icons`. A text field's `TextInputAction` and `TextCapitalization` are
+Flutter's and need `package:flutter/services.dart`.
 
 ```dart
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
