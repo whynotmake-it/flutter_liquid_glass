@@ -813,21 +813,28 @@ final class const _Given({
   required final List<_Departure> contents,
 }) {}
 
-/// An island that grew out of a partner or shrank into one in a change
-/// under the container's own animation, as the partner reacts to it: an
-/// island's state or a union's slot, [rect] the partner as the law read it,
-/// [center] the island's, where it rests or was last presented.
+/// What an island did to the partner of a [_Match].
+enum _Meeting() {
+  /// It grew out of the partner.
+  came,
+
+  /// It shrank into the partner.
+  left,
+
+  /// It is the partner, whose glass other content came into.
+  turned,
+}
+
+/// An island that met a partner in a change under the container's own
+/// animation, as the partner reacts to it: an island's state or a union's
+/// slot, [rect] the partner as the law read it, [center] the island's, where
+/// it rests or was last presented.
 final class const _Match(
   final Object partner,
   final Rect rect,
-  final Offset center, {
-  required final bool inserted,
-  // Whether the partner alone changed: other content came into its glass.
-  final bool isTurn = false,
-}) {
-  _Match.turned(Object partner, Rect rect)
-    : this(partner, rect, rect.center, inserted: false, isTurn: true);
-}
+  final Offset center,
+  final _Meeting meeting,
+);
 
 class _GlassContainerState()
     extends State<GlassContainer>
@@ -1926,7 +1933,7 @@ class _GlassContainerState()
       ]);
       final kick = GlassIslandLaw.kickOf(rect, [
         for (final match in own)
-          if (match.inserted) match.center,
+          if (match.meeting == .came) match.center,
       ], style.kickFactor);
       switch (partner) {
         case _UnionSlot(:final motion):
@@ -1951,7 +1958,7 @@ class _GlassContainerState()
             delay: change.wait,
           );
           if (!partner._motion.traits.reduceMotion &&
-              !own.every((match) => match.isTurn)) {
+              !own.every((match) => match.meeting == .turned)) {
             partner._pulse.pulse(now, delay: change.wait);
           }
       }
@@ -2269,7 +2276,7 @@ class _GlassContainerState()
     );
     if (plan case GlassIslandMatches(:final partner?) when change.byContainer) {
       if (partners.owners[partner] case final owner?) {
-        _matched(_Match(owner, partner, global.center, inserted: true));
+        _matched(_Match(owner, partner, global.center, .came));
       }
     }
     slot.motion.appear(
@@ -2705,7 +2712,7 @@ class _GlassContainerState()
     );
     if (plan case GlassIslandMatches(:final partner?)) {
       if (partners.owners[partner] case final owner?) {
-        _matched(_Match(owner, partner, rest.center, inserted: true));
+        _matched(_Match(owner, partner, rest.center, .came));
       }
     }
   }
@@ -3108,7 +3115,7 @@ class _GlassContainerState()
       if (plan case GlassIslandMatches(:final partner?)
           when change.byContainer) {
         if (survivors[partner] case final owner?) {
-          _matched(_Match(owner, partner, presented.center, inserted: false));
+          _matched(_Match(owner, partner, presented.center, .left));
         }
       }
     }
@@ -4416,7 +4423,7 @@ class _GlassIslandState() extends State<GlassIsland> {
         if (partners.owners[partner] case final owner?
             when change.byContainer) {
           container._matched(
-            _Match(owner, partner!, body.center, inserted: true),
+            _Match(owner, partner!, body.center, .came),
           );
         }
         if (back case (final rect, final momentum)?) {
@@ -4467,7 +4474,9 @@ class _GlassIslandState() extends State<GlassIsland> {
       content: _container!._contentsBack.remove(_identity),
     );
     if (_container!._change().byContainer) {
-      _container!._matched(_Match.turned(this, given.rect));
+      _container!._matched(
+        _Match(this, given.rect, given.rect.center, .turned),
+      );
     }
     final part = _part;
     return SourceGeometry(
