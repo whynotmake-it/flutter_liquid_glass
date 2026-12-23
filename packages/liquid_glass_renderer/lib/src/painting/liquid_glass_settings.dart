@@ -237,8 +237,8 @@ final class LiquidGlassCustomSettings extends LiquidGlassSettings {
   /// Glass is modeled as a flat face with a rounded bevel of this width.
   /// Only the bevel refracts; the face beyond it shows the backdrop
   /// undisplaced. Apple calls this the refraction height; iOS 27 glass
-  /// measures `20`, Apple's text loupe `8`. See [refractionFitsShape] for how
-  /// small shapes limit it.
+  /// measures `20`, Apple's text loupe `8.075`. See [refractionFitsShape] for
+  /// how small shapes limit it.
   final double refractionHeight;
 
   /// How far inside the silhouette, in logical pixels, the outermost pixel
@@ -249,7 +249,7 @@ final class LiquidGlassCustomSettings extends LiquidGlassSettings {
   /// the silhouette to `0` at [refractionHeight], so the bevel joins the
   /// face without a crease. The ratio to [refractionHeight] sets how
   /// rod-like the rim reads: above `1`, content near the rim is mirrored.
-  /// iOS 27 glass measures `60`, Apple's text loupe `28`. `0` disables
+  /// iOS 27 glass measures `60`, Apple's text loupe `25.5`. `0` disables
   /// refraction.
   final double refractionAmount;
 

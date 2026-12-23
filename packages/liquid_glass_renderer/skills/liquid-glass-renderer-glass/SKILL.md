@@ -1,16 +1,45 @@
 ---
 name: liquid-glass-renderer-glass
 description: >-
-  Use when adding, styling, moving or debugging glass drawn with the
-  liquid_glass_renderer package (LiquidGlassLayer, LiquidGlass,
-  LiquidGlassBlendGroup, LiquidGlassSettings, LiquidGlassTheme), or when
-  glass draws as fake glass.
+  Use for drawing glass in a Flutter app or a widget library with
+  liquid_glass_renderer itself, without the widgets of apple_liquid_glass: a
+  glass panel, capsule or lens over content, shapes that melt into each other,
+  glass that moves, glows or has a form of its own, tint, blur, refraction.
+  Use it too when such glass looks flat or like a plain blur, or changes right
+  after the launch. Covers LiquidGlassLayer, LiquidGlass, LiquidGlass.live,
+  LiquidGlassBlendGroup, LiquidGlassSettings, LiquidGlassTheme and
+  precacheLiquidGlass.
 ---
 
 # Glass with liquid_glass_renderer
 
-The renderer never animates. Motion belongs to the app or to a widget library
-on top, such as `apple_liquid_glass`.
+The renderer draws glass and never animates it. Motion belongs to the app or to
+a widget library on top, such as `apple_liquid_glass`.
+
+## Look it up before you write it
+
+The API is newer than what you were trained on, and the old one of
+`1.0.0-dev.2` had other names. Fetch the page of what you need. Each holds
+programs that compile, as Markdown:
+`https://tembeon.github.io/flutter_liquid_glass/<page>/index.md`
+
+| For | Page |
+| --- | --- |
+| a layer, its shapes, what refracts what | `renderer/layers` |
+| the kinds of glass, glass of your own numbers | `renderer/settings` |
+| shapes that melt into each other | `renderer/blending` |
+| glass that moves every frame | `renderer/live` |
+| a glow under a finger, shadows | `renderer/light` |
+| tint and color, bending | `renderer/color`, `renderer/refraction` |
+| any path as an outline | `renderer/outlines` |
+| dark mode, contrast, Reduce Transparency | `renderer/theme` |
+| what draws where full glass can't | `renderer/fake-glass` |
+| frost without glass | `renderer/backdrop-filters` |
+
+In an app that has `apple_liquid_glass`, the same pages are installed:
+`dart run apple_liquid_glass:docs show renderer/layers`, and
+`... api LiquidGlass` for a class. Offline and without it, read the `///`
+comments in the package's `lib/src/widgets/` and `lib/src/painting/`.
 
 ## Setup
 
@@ -55,20 +84,10 @@ on top, such as `apple_liquid_glass`.
 - The shapes are `LiquidRoundedSuperellipse` (also `.capsule`, and `.vertical`
   with a top and a bottom radius), `LiquidOval` and `LiquidRoundedRectangle`.
   No shape takes a radius per corner.
-- Any other closed outline is a field. Give `LiquidGlassLayer` a
-  `field: LiquidGlassField.fromPath(path)` and one `LiquidGlass` whose box
-  holds the path, as the star example below does. Use a field only where no
-  shape or blend group draws the body.
-  - The path is in the layer's coordinates, not the shape's.
-  - The shape under the field still gives the look, the tint, the bounds and
-    the clip of its `child`. Clip the content to the path yourself with a
-    `ClipPath`.
-  - A layer shades one field, so each custom body needs a layer of its own.
-  - Compute the field when the path changes and keep it in a `State`, not in
-    `build`: a 300 by 200 body takes about 6 ms in a debug build at the
-    default `step` of 2. For an outline that moves every frame, use a coarser
-    `step`, or fill `LiquidGlassField(samples: ...)` from your own description
-    of the body.
+- Any other closed outline is a field: `LiquidGlassLayer(field:
+  LiquidGlassField.fromPath(path))` over one `LiquidGlass`, on a layer of its
+  own. Compute it when the path changes and keep it in a `State`. In `build` it
+  costs milliseconds every time. `renderer/outlines` has the whole pattern.
 - Shapes blend only inside a `LiquidGlassBlendGroup`, and every `LiquidGlass`
   inside one blends. Where more than 16 shapes blend or sit within a few
   pixels of each other, the extra ones are not drawn.
@@ -76,8 +95,10 @@ on top, such as `apple_liquid_glass`.
   160 points with a grey or a colored tint. Glass past three draws with the
   nearest look, and debug builds say so. Give such glass a layer of its own.
 - Glass that moves every frame is `LiquidGlass.live(frame: ...)` on a
-  `ValueListenable<LiquidGlassShapeFrame>`. Never rebuild the tree each frame
-  to move glass.
+  `ValueListenable<LiquidGlassShapeFrame>`: lay it out in the box it moves in,
+  and write the place into the frame's `rect`. No widget is built. Glass is no
+  target for a touch, so put a detector around it with
+  `HitTestBehavior.opaque`.
 - A touch glow is the frame's `glow`, a `LiquidGlassGlow` in the shape's own
   space, from its top left corner.
 - Fake glass leaves out refraction and the lens. It is not cheaper than full
@@ -233,64 +254,6 @@ class _GlowingButtonState extends State<GlowingButton> {
       ),
     ),
   );
-}
-```
-
-A star of glass, its field computed once and its content clipped to the star:
-
-```dart
-import 'dart:math' as math;
-
-Path starPath(Size size) {
-  final center = size.center(Offset.zero);
-  final outer = size.shortestSide / 2;
-  final path = Path();
-  for (var i = 0; i < 10; i++) {
-    final radius = i.isEven ? outer : outer / 2;
-    final angle = -math.pi / 2 + i * math.pi / 5;
-    final point = center + Offset(math.cos(angle), math.sin(angle)) * radius;
-    i == 0 ? path.moveTo(point.dx, point.dy) : path.lineTo(point.dx, point.dy);
-  }
-  return path..close();
-}
-
-class StarGlass extends StatefulWidget {
-  const StarGlass({required this.child, super.key});
-
-  final Widget child;
-
-  @override
-  State<StarGlass> createState() => _StarGlassState();
-}
-
-class _StarGlassState extends State<StarGlass> {
-  static const _size = Size(160, 160);
-  late final Path _star = starPath(_size);
-  late final LiquidGlassField _field = LiquidGlassField.fromPath(_star);
-
-  @override
-  Widget build(BuildContext context) => SizedBox.fromSize(
-    size: _size,
-    child: LiquidGlassLayer(
-      field: _field,
-      child: LiquidGlass(
-        shape: const LiquidRoundedRectangle(radius: 0),
-        child: ClipPath(clipper: _PathClipper(_star), child: widget.child),
-      ),
-    ),
-  );
-}
-
-class _PathClipper extends CustomClipper<Path> {
-  _PathClipper(this.path);
-
-  final Path path;
-
-  @override
-  Path getClip(Size size) => path;
-
-  @override
-  bool shouldReclip(_PathClipper oldClipper) => oldClipper.path != path;
 }
 ```
 

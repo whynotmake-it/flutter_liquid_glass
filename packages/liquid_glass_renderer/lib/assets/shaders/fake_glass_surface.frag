@@ -29,8 +29,9 @@ layout(location = 0) out vec4 fragColor;
 #define SHAPE_SDF_FIRST_ORDER
 #include "shape_sdf.glsl"
 
-// Deeper than 6 pt inside, where only the soft bevel reads the distance, a superellipse
-// uses its rounded box (they agree to about half a point there).
+// Deeper than 6 pt inside, where only soft shading reads the distance (the
+// bevel, the ring shadow, the highlight's glow), a superellipse uses its
+// rounded box (they agree to about half a point there).
 float fakeGlassShapeDistance(
   float type,
   vec2 p,
