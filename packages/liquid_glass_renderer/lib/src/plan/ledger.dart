@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 
@@ -49,10 +50,14 @@ final class ReadMemo {
   /// image nothing changed around.
   Rect? fresh;
 
-  /// Where something changed since what the read holds was drawn, beside all
-  /// its glass reads: between two shapes that share it. Glass that comes to
-  /// read there needs it drawn again.
+  /// Where its image lacks what lies there now, between the glass that shares
+  /// it: what it left out ([GlassRead.leavesOut]) and what changed since.
+  /// Glass that comes to read there needs it drawn again.
   List<Rect> stale = const [];
+
+  /// What its glass read as its image was drawn ([GlassRead.partReads]): once
+  /// that moved in it, the image may hold what now lies between the glass.
+  List<Rect> drawnFor = const [];
 
   /// Whether its image holds what of its ground lies past the screen's edge
   /// (`GlassRead.edge`).
@@ -85,6 +90,7 @@ final class ReadMemo {
     ..sight = sight
     ..fresh = fresh
     ..stale = stale
+    ..drawnFor = drawnFor
     ..misses = misses
     ..boughtAt = boughtAt
     ..boughtEarly = boughtEarly

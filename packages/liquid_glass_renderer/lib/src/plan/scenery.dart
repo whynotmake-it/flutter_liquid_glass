@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/painting/rects.dart' as rects;
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 import 'package:meta/meta.dart';
 
@@ -46,6 +47,10 @@ abstract interface class PlanScenery {
   /// The frame something meeting [footprint] before [order] last changed, or
   /// the frame the scenery began: nothing below [ground] counts, if any.
   int lastChangedUnder(int order, Rect footprint, {PlanGround? ground});
+
+  /// Where on the screen lies what the copy of [read] leaves out
+  /// ([GlassRead.leavesOut]).
+  Iterable<Rect> leftOutOf(GlassRead read);
 
   /// The passes a copy of [footprint] takes for what lies in it before [order],
   /// beyond its own: each opacity, filter or mask there is a layer drawn

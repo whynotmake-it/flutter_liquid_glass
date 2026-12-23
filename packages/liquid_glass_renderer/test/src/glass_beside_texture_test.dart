@@ -145,6 +145,28 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   }, skip: skipProperGlassTests);
 
+  testWidgets('glass settles again after each change of the page', (
+    tester,
+  ) async {
+    useView(tester, _view * 3, pixelRatio: 3);
+    final clock = ValueNotifier(0);
+    addTearDown(clock.dispose);
+    await tester.pumpWidget(_page([_glass(380), _glass(100)], clock: clock));
+    var asked = await settle(tester);
+    for (var change = 0; change < 2; change++) {
+      clock.value++;
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(report.reads.first.source, LiquidGlassReadSource.scene);
+      asked += await settle(tester);
+      expect(
+        report.reads.first.source,
+        LiquidGlassReadSource.heldImage,
+        reason: '$report',
+      );
+    }
+    expect(asked, greaterThan(PlanPolicy.settleFrames));
+  }, skip: skipProperGlassTests);
+
   testWidgets('no image holds a frame of the video', (tester) async {
     useView(tester, _view * 3, pixelRatio: 3);
     await tester.pumpWidget(

@@ -468,11 +468,27 @@ final class GlassForm implements PlanScenery {
       if (ground != null && node.end <= ground.order) continue;
       // A copy leaves out what such a container holds, glass included.
       final holds = site.order < node.end;
-      if (!holds && !node.reaches(this, site.ask.reads)) continue;
+      if (!holds &&
+          !site.ask.partReads.any((part) => node.reaches(this, part))) {
+        continue;
+      }
       if (node.kind.limit == ReadLimit.backdropOnly) return node;
       limiting ??= node;
     }
     return limiting;
+  }
+
+  @override
+  Iterable<Rect> leftOutOf(GlassRead read) sync* {
+    if (!read.hasGaps) return;
+    for (var i = read.ground?.order ?? 0; i < read.stop && i < _count; i++) {
+      final screen = switch (_flat[i]) {
+        PictureNode(picture: _?, :final screen) => screen,
+        VolatileNode(:final screen) => screen,
+        _ => null,
+      };
+      if (screen != null && read.leavesOut(screen)) yield screen;
+    }
   }
 
   /// Whether a texture that takes new frames shows on the screen: the engine

@@ -60,6 +60,11 @@ final class _Scene implements PlanScenery {
   @override
   int lastChangedUnder(int order, Rect band, {PlanGround? ground}) => changedAt;
 
+  final List<Rect> pictures = [];
+
+  @override
+  Iterable<Rect> leftOutOf(GlassRead read) => pictures.where(read.leavesOut);
+
   int saved = 0;
 
   @override
@@ -1468,6 +1473,93 @@ void main() {
       },
     );
 
+    test('an image notes what it leaves out between its glass, and holds '
+        'nothing else that may change there', () {
+      final left = _site(1, const Rect.fromLTWH(20, 100, 44, 44));
+      final right = _site(4, const Rect.fromLTWH(200, 100, 44, 44));
+      final scene = _Scene([left, right])
+        ..pictures.addAll(const [
+          Rect.fromLTWH(0, 0, 411, 914),
+          Rect.fromLTWH(110, 110, 30, 30),
+        ]);
+      final ledger = PlanLedger();
+      GlassPlan? plan;
+      var frame = 100;
+      ReadSource show({Rect? changes, Rect? moves}) {
+        frame++;
+        scene.dirty.clear();
+        if (changes != null) scene.dirty.add(0, changes);
+        if (moves != null) {
+          left.takeAsk(
+            SiteAsk(drawn: moves, reads: moves.inflate(8), look: _look(0)),
+          );
+        }
+        scene.sitesAsBefore = moves == null;
+        final last = plan;
+        final (now, edits) =
+            (last == null
+                ? null
+                : keepPlan(last, scene, ledger, _basis(), frame)) ??
+            compilePlan(scene, ledger, _basis(), frame);
+        edits.applyTo(ledger, frame);
+        plan = now;
+        return now.reads.single.source;
+      }
+
+      void hold() {
+        for (var i = 0; i < 40; i++) {
+          show();
+        }
+        expect(show(), const ImageRead(held: true));
+      }
+
+      hold();
+      expect(ledger.reads[left.id]!.stale, const [
+        Rect.fromLTWH(110, 110, 30, 30),
+      ]);
+      const gap = Rect.fromLTWH(150, 110, 20, 20);
+      expect(show(changes: gap), const ImageRead(held: true));
+
+      expect(
+        show(moves: const Rect.fromLTWH(24, 100, 44, 44)),
+        const ImageRead(held: true),
+      );
+      expect(show(changes: gap), isA<SceneRead>());
+
+      hold();
+      expect(
+        show(moves: const Rect.fromLTWH(70, 100, 44, 44)),
+        isA<SceneRead>(),
+      );
+    });
+
+    test('glass that stands parts from glass over a texture, whatever that '
+        'glass sees of it', () {
+      final scene =
+          _Scene([
+              _site(1, const Rect.fromLTWH(20, 100, 200, 60)),
+              _site(3, const Rect.fromLTWH(170, 110, 40, 40)),
+              _site(5, const Rect.fromLTWH(240, 110, 40, 40)),
+            ])
+            ..texturesBefore = 0
+            ..textureAt = const Rect.fromLTWH(20, 100, 40, 40);
+      final ledger = PlanLedger();
+      final early = _plan(scene, ledger: ledger, frame: 10);
+      expect(early.reads.last.glassMembers, hasLength(2));
+      expect(early.settles, isTrue);
+      expect(
+        keepPlan(early, scene, ledger, _basis(), PlanPolicy.stepFrames - 1),
+        isNotNull,
+      );
+      expect(
+        keepPlan(early, scene, ledger, _basis(), PlanPolicy.stepFrames),
+        isNull,
+      );
+      final late = _plan(scene, ledger: ledger, frame: PlanPolicy.stepFrames);
+      expect(late.reads, hasLength(3));
+      expect(late.reads.last.limit, ReadLimit.none);
+    });
+
     test('plans anew once a ground hides glass over a texture, or hides it no '
         'more', () {
       // The ground holds one of the two that share the read over it.
@@ -1481,7 +1573,7 @@ void main() {
             ..texturesBefore = 0
             ..textureAt = const Rect.fromLTWH(340, 200, 40, 40);
       final ledger = PlanLedger();
-      for (final (frame, ground) in [(100, null), (110, beside), (120, null)]) {
+      for (final (frame, ground) in [(5, null), (10, beside), (15, null)]) {
         scene.ground = ground;
         final plan = _plan(scene, ledger: ledger, frame: frame);
         expect(plan.reads.last.glassMembers, hasLength(2));

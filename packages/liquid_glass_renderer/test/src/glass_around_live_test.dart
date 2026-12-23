@@ -45,8 +45,10 @@ const _shape = RawGlass(
   child: SizedBox.square(dimension: 60),
 );
 
-Widget _glass(Widget child) => RawGlassLayer(
-  settings: const GlassOptics.ios27Regular(),
+Widget _glass(Widget child, {double? refraction}) => RawGlassLayer(
+  settings: const GlassOptics.ios27Regular().copyWith(
+    refractionAmount: refraction,
+  ),
   child: child,
 );
 
@@ -130,6 +132,27 @@ void main() {
     }
   }, skip: skipProperGlassTests);
 
+  // How far the pixels [tester] shows lie from those of the same page built
+  // anew.
+  Future<int> offAnew(
+    WidgetTester tester,
+    CapturingView view,
+    Future<void> Function() show,
+  ) async {
+    final came = await view.bytes(tester);
+    await tester.pumpWidget(
+      View(view: view, child: const SizedBox()),
+      wrapWithView: false,
+    );
+    await show();
+    final anew = await view.bytes(tester);
+    var most = 0;
+    for (var i = 0; i < anew.length; i++) {
+      most = math.max(most, (came[i] - anew[i]).abs());
+    }
+    return most;
+  }
+
   testWidgets('glass that comes over it shows it as it is now', (
     tester,
   ) async {
@@ -147,18 +170,61 @@ void main() {
     await play(tester, 13);
     expectHeld(3);
     await show(170);
-    final came = await view.bytes(tester);
-
-    await tester.pumpWidget(
-      View(view: view, child: const SizedBox()),
-      wrapWithView: false,
+    expect(
+      await offAnew(tester, view, () => show(170)),
+      lessThanOrEqualTo(6),
     );
-    await show(170);
-    final anew = await view.bytes(tester);
-    var most = 0;
-    for (var i = 0; i < anew.length; i++) {
-      most = math.max(most, (came[i] - anew[i]).abs());
-    }
-    expect(most, lessThanOrEqualTo(6));
   }, skip: skipProperGlassTests);
+
+  for (final oneLayer in [false, true]) {
+    testWidgets('small glass ${oneLayer ? 'of one layer ' : ''}near it shows '
+        'none of it', (tester) async {
+      final view = CapturingView(
+        tester,
+        physicalSize: _view * 2,
+        devicePixelRatio: 2,
+      );
+      const chip = RawGlass(
+        shape: LiquidRoundedSuperellipse(radius: 14),
+        child: SizedBox.square(dimension: 28),
+      );
+      final gap = _between.inflate(8).width;
+      final chips = oneLayer
+          ? _glass(
+              Row(
+                spacing: gap,
+                mainAxisSize: MainAxisSize.min,
+                children: const [chip, chip],
+              ),
+              refraction: 0,
+            )
+          : Row(
+              spacing: gap,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _glass(chip, refraction: 0),
+                _glass(chip, refraction: 0),
+              ],
+            );
+      Future<void> show() => tester.pumpWidget(
+        View(
+          view: view,
+          child: _page(live, [
+            Positioned(left: _between.left - 8 - 28, top: 66, child: chips),
+          ]),
+        ),
+        wrapWithView: false,
+      );
+      await show();
+      for (var i = 0; i < 40; i++) {
+        live.value += live.value == 0 ? 13 : 14;
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expectHeld(oneLayer ? 1 : 2);
+      live.value += 1;
+      await tester.pump(const Duration(milliseconds: 16));
+      expectHeld(oneLayer ? 1 : 2);
+      expect(await offAnew(tester, view, show), lessThanOrEqualTo(1));
+    }, skip: skipProperGlassTests);
+  }
 }

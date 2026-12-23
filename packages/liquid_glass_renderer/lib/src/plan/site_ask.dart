@@ -181,19 +181,23 @@ final class SiteAsk {
   /// What it reads.
   final Rect reads;
 
-  /// Whether it reads in [rect]: as far round each of its [parts] as it
-  /// [reads] round all it paints.
-  bool readsIn(Rect rect) {
-    if (!meets(reads, rect)) return false;
-    if (parts.isEmpty) return true;
-    final reached = Rect.fromLTRB(
-      rect.left - (reads.right - drawn.right),
-      rect.top - (reads.bottom - drawn.bottom),
-      rect.right + (drawn.left - reads.left),
-      rect.bottom + (drawn.top - reads.top),
-    );
-    return parts.any((part) => meets(part, reached));
-  }
+  /// What it [reads], part by part: as far round each of its [parts] as it
+  /// reads round all it paints.
+  Iterable<Rect> get partReads => parts.isEmpty
+      ? [reads]
+      : parts.map(
+          (part) => Rect.fromLTRB(
+            part.left - (drawn.left - reads.left),
+            part.top - (drawn.top - reads.top),
+            part.right + (reads.right - drawn.right),
+            part.bottom + (reads.bottom - drawn.bottom),
+          ),
+        );
+
+  /// Whether one of its [partReads] meets [rect].
+  bool readsIn(Rect rect) =>
+      meets(reads, rect) &&
+      (parts.isEmpty || partReads.any((part) => meets(part, rect)));
 
   /// How far past what it draws, in logical pixels, what lies under it still
   /// shows in it, or null for as far as it [reads].

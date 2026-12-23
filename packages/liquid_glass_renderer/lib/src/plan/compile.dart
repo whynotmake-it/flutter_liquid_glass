@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
@@ -123,7 +124,13 @@ bool _apartByScale(GlassRead read, SiteFacts site) {
 }
 
 // Why [site] does not join [read], or null where it joins.
-_Apart? _apart(GlassRead read, SiteFacts site, PlanBasis basis) {
+_Apart? _apart(
+  GlassRead read,
+  SiteFacts site,
+  ReadLimit limit,
+  PlanBasis basis,
+  int frame,
+) {
   final bandLeads = read.lead.isBand;
   if (read.lead.ask.noJoin != null) return _Apart.leadNoJoin;
   if (_apartByScale(read, site)) return _Apart.scaled;
@@ -145,7 +152,16 @@ _Apart? _apart(GlassRead read, SiteFacts site, PlanBasis basis) {
     return _Apart.costsMore;
   }
   if (!bandLeads &&
-      read.members.any((member) => SiteFacts.outOfStep(member, site))) {
+      (read.members.any((member) => SiteFacts.outOfStep(member, site)) ||
+          (limit == ReadLimit.sceneOnly || read.overTexture.isNotEmpty) &&
+              _standsBesideTexture(
+                [...read.members, site],
+                [
+                  ...read.overTexture,
+                  if (limit == ReadLimit.sceneOnly) site,
+                ],
+                frame,
+              ))) {
     return _Apart.outOfStep;
   }
   return null;
@@ -206,14 +222,14 @@ String _note(
   final reads = <GlassRead>[];
   final fates = <SiteFate>[];
   final edits = PlanLedgerEdits();
-  _decideFates(scene, basis, reads, fates, told);
+  _decideFates(scene, basis, frame, reads, fates, told);
   for (final read in reads) {
     read.geometryKind = geometryKindOf(read.glass);
   }
   _resolveLayouts(scene, ledger, basis, reads);
   final dueAt = _chooseSources(scene, ledger, basis, frame, reads, edits);
   final issued = _keepBudget(scene, ledger, basis, frame, reads, edits, told);
-  _settleNested(ledger, frame, reads, edits);
+  _settleNested(scene, ledger, frame, reads, edits);
   _groupBackdropReads(reads);
   for (final read in reads) {
     read.clipsToGlass = _clipsToGlass(read, basis.policy);
@@ -310,7 +326,7 @@ void _showAgain(GlassRead read, {required bool changed}) {
   for (var at = 0; at < last.reads.length; at++) {
     final read = last.reads[at];
     if (read.source is BackdropRead) continue;
-    if (_fellOutOfStep(read)) return null;
+    if (_fellOutOfStep(read, frame)) return null;
     final memo = ledger.reads[read.lead.id];
     final ground = _groundOf(scene, basis, read);
     if (memo == null ||
@@ -370,10 +386,26 @@ void _showAgain(GlassRead read, {required bool changed}) {
   );
 }
 
-// Whether glass that shares [read] would not join it now
+// Whether one of [sites] stood for [PlanPolicy.stepFrames] while others,
+// those [overTexture], show its new frames, of which the app hears nothing
 // ([SiteFacts.outOfStep]).
-bool _fellOutOfStep(GlassRead read) {
+bool _standsBesideTexture(
+  List<SiteFacts> sites,
+  List<SiteFacts> overTexture,
+  int frame,
+) =>
+    overTexture.isNotEmpty &&
+    sites.any(
+      (site) =>
+          frame - site.changedAt >= PlanPolicy.stepFrames &&
+          !overTexture.contains(site),
+    );
+
+// Whether glass that shares [read] would not join it now
+// ([SiteFacts.outOfStep], [_standsBesideTexture]).
+bool _fellOutOfStep(GlassRead read, int frame) {
   if (read.members.length < 2 || read.lead.isBand) return false;
+  if (_standsBesideTexture(read.members, read.overTexture, frame)) return true;
   final stood = read.members.reduce(
     (a, b) => a.changedAt <= b.changedAt ? a : b,
   );
@@ -433,16 +465,20 @@ _Standing _standingOf(
   );
   final step = read.lead.movedBy;
   final changes = scene.dirty.under(read.stop, read.footprint);
+  final image = memo?.boughtAt != null;
+  final stale = image ? memo!.stale : const <Rect>[];
   final touched =
       changes.any(read.readsIn) ||
+      image &&
+          changes.isNotEmpty &&
+          !listEquals(memo!.drawnFor, read.partReads) ||
       read.lead.copyFloorMoved ||
       read.nested.any((inner) => movedOf(inner) != Offset.zero);
-  final stale = memo?.stale ?? const [];
   if (!touched) {
     if (stale.any(read.readsIn)) return other;
     return (
       by: Offset.zero,
-      stale: _staleWith(changes, stale, read),
+      stale: image ? _staleWith(changes, stale, read) : const [],
       sight:
           ground != null &&
               step == Offset.zero &&
@@ -476,7 +512,11 @@ _Standing _standingOf(
 
 // [stale] with [changes], which [read] reads nowhere: as few rects as cover
 // them and nothing it reads.
-List<Rect> _staleWith(List<Rect> changes, List<Rect> stale, GlassRead read) {
+List<Rect> _staleWith(
+  Iterable<Rect> changes,
+  List<Rect> stale,
+  GlassRead read,
+) {
   var holes = stale;
   for (final change in changes) {
     if (holes.any((hole) => encloses(hole, change))) continue;
@@ -557,6 +597,7 @@ Rect? _freshOf(
 void _decideFates(
   PlanScenery scene,
   PlanBasis basis,
+  int frame,
   List<GlassRead> reads,
   List<SiteFate> fates,
   List<String>? notes,
@@ -590,7 +631,7 @@ void _decideFates(
           notes?.add('${site.id}: overlaps');
           break;
         }
-        final why = _apart(read, site, basis);
+        final why = _apart(read, site, limit, basis, frame);
         if (why == null) {
           joined = read;
           break;
@@ -608,10 +649,10 @@ void _decideFates(
       joined.footprint = joined.footprint.expandToInclude(site.ask.reads);
       joined.drawn = joined.drawn.expandToInclude(site.ask.drawn);
       joined.askedShare = math.min(joined.askedShare, site.ask.look.need.share);
-      if (joined.limit != limit) {
+      if (limit == ReadLimit.sceneOnly) {
         joined
-          ..limit = ReadLimit.sceneOnly
-          ..partsFromTexture = true;
+          ..limit = limit
+          ..overTexture.add(site);
       }
       fates.add(FollowFate(joined, under: under, limit: limit));
       continue;
@@ -623,6 +664,7 @@ void _decideFates(
     )) {
       read.source = BackdropRead(cause: _backdropCause(site, limit, limited));
     }
+    if (limit == ReadLimit.sceneOnly) read.overTexture.add(site);
     reads.add(read);
     fates.add(LeadFate(read, under: under, limit: limit));
   }
@@ -943,17 +985,24 @@ int _chooseSources(
       ..layout = read.layout
       ..pastScreen = room != null && !_staysOnScreen(basis, read, read.edge)
       ..fresh = fresh
-      ..stale = changed || boughtAt == frame ? const [] : stands.stale
+      ..stale = room == null ? const [] : stands.stale
+      ..drawnFor = memo?.drawnFor ?? const []
       ..boughtAt = boughtAt
       ..sight =
           stands.sight ??
           (room == null || ground == null
               ? null
               : _sightOf(scene, read, ground));
+    if (boughtAt == frame) _noteDrawn(scene, next, read);
     edits.writes[id] = next;
   }
   return dueAt;
 }
+
+// Notes in [memo] what the image [read] draws this frame lacks, and what for.
+void _noteDrawn(PlanScenery scene, ReadMemo memo, GlassRead read) => memo
+  ..stale = _staleWith(scene.leftOutOf(read), const [], read)
+  ..drawnFor = read.hasGaps ? read.partReads : const [];
 
 // [image], how an image of [read] lies ([_imageLayoutOf]), with [room] for its
 // glass to move in, its pixels where those of one that [rode] lie.
@@ -1266,10 +1315,10 @@ int _keepBudget(
     if (read.ground case final ground?) {
       next.sight ??= _sightOf(scene, read, ground);
     }
+    _noteDrawn(scene, next, read);
     next
       ..layout = read.layout
       ..pastScreen = !_staysOnScreen(basis, read, read.edge)
-      ..stale = const []
       ..boughtAt = frame
       ..boughtEarly = true;
     issued = _passesOf(reads);
@@ -1500,6 +1549,7 @@ bool _liesUnder(SiteFacts held, SiteFacts member) => held.ask.paintsWhere(
 // share an image hold the same ones, so they are settled together where
 // the first of them is reached.
 void _settleNested(
+  PlanScenery scene,
   PlanLedger ledger,
   int frame,
   List<GlassRead> reads,
@@ -1519,10 +1569,10 @@ void _settleNested(
         _holdsOtherwise(ledger, carrier)) {
       for (final drawn in drawnFrom[carrier] ?? [carrier]) {
         drawn.source = const ImageRead(held: false);
-        edits.writes[drawn.lead.id]!
+        final memo = edits.writes[drawn.lead.id]!
           ..boughtAt = frame
-          ..stale = const []
           ..fresh = null;
+        _noteDrawn(scene, memo, drawn);
       }
     }
     edits.writes[read.lead.id]?.nested = _nestedOf(read);

@@ -145,9 +145,6 @@ final class _Replay {
   // False once the replay reached the lead.
   bool children(OpenNode node) {
     final read = copy.read;
-    final parts = read.members.length > 1 && read.source is SceneRead
-        ? read.members
-        : null;
     for (var child = node.first; child != null; child = child.next) {
       if (child.order >= stop) return false;
       if (child.order < start && (child is! OpenNode || child.end <= start)) {
@@ -159,9 +156,7 @@ final class _Replay {
           // Glass moved its shadows into its slot this frame.
           if (!identical(layer.parent, node.layer)) continue;
           if (layer.picture == null || !meets(screen, rect)) continue;
-          if (parts != null && !parts.any((m) => meets(screen, m.ask.reads))) {
-            continue;
-          }
+          if (read.leavesOut(screen)) continue;
           if (!kReleaseMode) GlassWork.replayed++;
           out.picture(layer.picture!);
         case OutputNode(:final site?):
@@ -173,7 +168,9 @@ final class _Replay {
           layer: final TextureLayer texture,
           :final screen,
         ):
-          if (meets(screen, rect)) out.texture(texture);
+          if (meets(screen, rect) && !read.leavesOut(screen)) {
+            out.texture(texture);
+          }
         case VolatileZone():
           break;
         case final SiteNode site:
@@ -198,7 +195,7 @@ final class _Replay {
               !meets(open.bounds, rect)) {
             continue;
           }
-          if (_addRetainedLayer(open, parts)) continue;
+          if (_addRetainedLayer(open)) continue;
           out.mark();
           // What clips the ground cuts nothing a copy over it shows.
           if (open is! ClipNode || open.order >= start) open.enter(out, rect);
@@ -212,8 +209,10 @@ final class _Replay {
 
   // Adds [open] as one layer the reader keeps between scenes, while it holds
   // no glass and nothing in it changed: a scroll moves rows, not what lies in
-  // them. False where it has to be walked.
-  bool _addRetainedLayer(OpenNode open, List<SiteFacts>? parts) {
+  // them. False where it has to be walked, as it is for an image, which holds
+  // on to what it takes in between the glass that shares it.
+  bool _addRetainedLayer(OpenNode open) {
+    final read = copy.read;
     final layers = out.retained;
     if (open.holdsComposed ||
         open.flatDrawsOtherwise ||
@@ -222,9 +221,8 @@ final class _Replay {
         open.end - open.order < _retainedLayers) {
       return false;
     }
-    if (parts != null && !parts.any((m) => meets(open.bounds, m.ask.reads))) {
-      return true;
-    }
+    if (read.leavesOut(open.bounds)) return true;
+    if (read.hasGaps && read.source is ImageRead) return false;
     final moves = open is ShiftNode;
     out.mark();
     if (moves) open.enter(out, rect);

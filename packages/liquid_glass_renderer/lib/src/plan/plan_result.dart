@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
@@ -84,9 +85,23 @@ final class GlassRead {
   SiteFacts? get bandPainter =>
       lead.isBand && members.length > 1 ? members[1] : null;
 
-  /// Whether anything drawn from it reads in [rect]: what lies between two
-  /// of its [members] is in its [footprint] and shows in neither.
+  /// What it is read for, part by part ([SiteAsk.partReads]).
+  List<Rect> get partReads => [
+    for (final site in members) ...site.ask.partReads,
+  ];
+
+  /// Whether anything drawn from it reads in [rect].
   bool readsIn(Rect rect) => members.any((site) => site.ask.readsIn(rect));
+
+  /// Whether its [footprint] may hold what nothing drawn from it reads:
+  /// between two of its [partReads].
+  bool get hasGaps => members.length > 1 || lead.ask.parts.length > 1;
+
+  /// Whether its copy leaves out what lies in [rect]: it lies in the
+  /// [footprint] and in none of its [partReads]. Drawn, it would show in no
+  /// glass but tint all of it, whose fill averages the whole copy.
+  bool leavesOut(Rect rect) =>
+      hasGaps && meets(footprint, rect) && !readsIn(rect);
 
   /// Where on the screen its glass reads the fill of its copy: what its
   /// glass members read, refracted reads included.
@@ -128,9 +143,16 @@ final class GlassRead {
   /// ([ShownFate.limit]).
   ReadLimit limit = ReadLimit.none;
 
-  /// Whether some of its glass lies over a texture and some does not: once
-  /// what does not stands, the two part (`SiteFacts.outOfStep`).
-  bool partsFromTexture = false;
+  /// The members over a texture, whose [ShownFate.limit] is
+  /// [ReadLimit.sceneOnly].
+  final List<SiteFacts> overTexture = [];
+
+  /// Whether some of its glass lies over a texture and some does not: what
+  /// does not parts from it once it stands.
+  bool get partsFromTexture =>
+      !lead.isBand &&
+      overTexture.isNotEmpty &&
+      overTexture.length < members.length;
 
   /// Earlier reads whose glass lies in [footprint]: each is drawn again inside
   /// this read, so nesting doubles a read's passes.
@@ -351,7 +373,7 @@ final class GlassPlan {
   /// for its image, or glass that stands parts from glass over a texture.
   bool get settles => reads.any(
     (read) => switch (read.source) {
-      _ when read.partsFromTexture && !read.lead.isBand => true,
+      _ when read.partsFromTexture => true,
       SceneRead(:final wait?) => wait <= PlanPolicy.stepFrames,
       _ => false,
     },

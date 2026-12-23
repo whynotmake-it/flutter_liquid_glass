@@ -129,15 +129,12 @@ final class GlassComposer implements GlassPlanner {
   // settles, as over a clock, it waits for the app's own motion to try again.
   void _settle(GlassForm form, GlassPlan plan) {
     final scheduler = SchedulerBinding.instance;
-    if (scheduler.hasScheduledFrame) {
+    if (scheduler.hasScheduledFrame ||
+        !(plan.settles || _emit.settles(_clock))) {
       _asked = 0;
       return;
     }
-    if (_asked == PlanPolicy.settleFrames ||
-        !(plan.settles || _emit.settles(_clock)) ||
-        !form.showsTexture) {
-      return;
-    }
+    if (_asked == PlanPolicy.settleFrames || !form.showsTexture) return;
     _asked++;
     scheduler.scheduleFrame();
   }
