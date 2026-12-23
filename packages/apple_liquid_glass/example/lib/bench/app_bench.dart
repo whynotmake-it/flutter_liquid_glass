@@ -24,6 +24,7 @@ import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass_example/app.dart';
 import 'package:apple_liquid_glass_example/backdrop.dart';
 import 'package:apple_liquid_glass_example/bench/stand/bars_page.dart';
+import 'package:apple_liquid_glass_example/bench/stand/feed_page.dart';
 import 'package:apple_liquid_glass_example/bench/stand/rows_page.dart';
 import 'package:apple_liquid_glass_example/bench/stand/sheet_source_page.dart';
 import 'package:apple_liquid_glass_example/bench/stand/stand_home.dart';
@@ -571,6 +572,11 @@ final _steps = <_Step>[
     act: (j, open) => j.scrolling(open),
   ),
   _Step('video_still', enter: (j) => j.stand(const VideoPage())),
+  _Step(
+    'feed_scroll',
+    enter: (j) => j.stand(const FeedPage()),
+    act: (j, open) => j.scrolling(open),
+  ),
 ];
 
 /// The names of the bench's steps, in the order the journey runs them.
