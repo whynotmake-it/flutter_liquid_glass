@@ -200,7 +200,7 @@ scene.split drag 6 2 4 2 51
 scene.split rest 6 2 6 4 9
 scene.split secondary only rest 3 1 1 2 3
 scene.split slide 6 2 6 4 51
-scene.split stacked rest 3 1 1 2 18
+scene.split stacked rest 3 1 1 2 17
 scene.tab hidesTabBar push 6 2 1 3 57
 scene.tab minimized 7 2 5 2 44
 scene.tab search open 6 4 5 7 47
@@ -218,7 +218,7 @@ scene.zoom full screen dragged 0 1 0 2 0
 scene.zoom full screen opening 3 1 0 1 2
 scene.zoom full screen shown 0 1 0 0 0
 scene.zoom page back 4 1 3 3 21
-scene.zoom page opening 3 1 3 2 3
+scene.zoom page opening 3 1 3 2 2
 scene.zoom page shown 4 1 3 3 21
 scene.zoom sheet back 3 2 3 1 2
 scene.zoom sheet closing 3 2 3 1 1
@@ -227,7 +227,7 @@ scene.zoom sheet liquid closing 3 2 3 1 1
 scene.zoom sheet liquid closing docked 3 2 3 1 2
 scene.zoom sheet liquid opening 6 2 3 2 5
 scene.zoom sheet liquid repainted 3 2 0 0 0
-scene.zoom sheet liquid scrubbed 3 2 3 1 1
+scene.zoom sheet liquid scrubbed 3 2 3 2 3
 scene.zoom sheet liquid shown 3 2 3 3 3
 scene.zoom sheet opening 6 2 3 2 3
 scene.zoom sheet scrubbed 3 2 3 1 1
