@@ -31,6 +31,7 @@ Run them here, in `website/`. On a fresh clone, `melos bootstrap` at the root, `
 | `npm run dev` | the site with live reload |
 | `npm run api` | reads the packages' public API into `src/generated/api.json` |
 | `npm run samples` | compiles every fence and demo, and resolves their names |
+| `npm run package-docs` | writes the pages as Markdown into `packages/apple_liquid_glass/doc/`, where `dart run apple_liquid_glass:docs` reads them; commit what it writes. Needs the output of `api` and `samples` |
 | `npm run media` | records the demos whose code changed; all of them take 36 minutes on an M3 Pro ([what it costs](demos/README.md#what-draws-it)) |
 | `npm run media:check` | lists the recordings that are missing or stale |
 | `npm run media:release -- owner/repo` | uploads the recordings to the release `docs-media`, where a deploy takes them from |
@@ -38,7 +39,7 @@ Run them here, in `website/`. On a fresh clone, `melos bootstrap` at the root, `
 | `npm run webgl` | builds `glass-webgl/dist/`, the live glass of the home page, `<Tune>` and the lab ([how it works](glass-webgl/README.md)) |
 | `npm run webgl:compare` | holds that glass against the renderer's own pixels |
 | `npm run check:lab` | analyzes and runs the Dart the glass lab writes, for its presets and fifty random looks |
-| `npm run check` | everything CI holds: strict build, coverage of the API, links |
+| `npm run check` | everything CI holds: strict build, coverage of the API, the pages in the package, links |
 
 ## Publishing
 
@@ -161,4 +162,5 @@ is the contract.
 - Every public name of the files the site map gives the page is explained on it, with the detail a
   reader would otherwise have to open the source for.
 - `npm run samples -- --only widgets/switch` compiles, and the page builds with no `[docs]` warning.
+- `npm run package-docs` has run, and what it wrote is in the same commit.
 - You looked at each recording and at the page itself, light and dark, at 1440 and 390 wide.

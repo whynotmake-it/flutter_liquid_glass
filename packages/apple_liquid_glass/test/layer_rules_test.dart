@@ -69,6 +69,9 @@ const _motionCode = {'lib/src/motion/', 'lib/motion/'};
 /// body's shape and field are the renderer's, and foundation lays a body out
 /// as live glass does.
 ///
+/// `docs` is the command `dart run apple_liquid_glass:docs` and no part of an
+/// app: it imports no library here and none imports it.
+///
 /// The library files are the public API: what the glass libraries share
 /// among themselves goes through their sources, in the order of the table,
 /// and stays out of it.
@@ -107,6 +110,7 @@ final _rules = LayerRules(
       'motion/widgets',
     },
     'widgets': {'foundation', 'motion_laws', 'surfaces', 'raw', ..._motion},
+    'docs': {},
   },
   umbrella: 'apple_liquid_glass',
   umbrellaLibraries: const {
@@ -119,6 +123,7 @@ final _rules = LayerRules(
   },
   otherUmbrellas: const {'motion': _motion},
   unchecked: const {'motion/testing'},
+  sourceOnly: const {'docs'},
   sourceSharedWithin: const {'motion'},
   otherLibrariesThroughSource: true,
   closedNamespaces: const {'motion'},

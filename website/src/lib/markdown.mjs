@@ -1,11 +1,26 @@
 import { aboutNeighbors, api, apiPath, neighborsOf, resolveName, samples } from './data.mjs';
 import { shortValue, symbolsOfPage } from '../components/api/model.mjs';
-import { href, repoUrl, site, sourceUrl } from '../site.mjs';
+import { href, repoFile, site, sourceUrl } from '../site.mjs';
 
 const absolute = (path) => new URL(href(path), site.url).href;
 const joined = (parts) => (parts ?? []).map((part) => (typeof part === 'string' ? part : part.text)).join('');
+
+/**
+ * Where the links of a page lead: to a name of the API, to another page and
+ * to a file of the repository, each with the text it stands under.
+ */
+const siteLinks = {
+  api: (id, text) => `[${text}](${absolute(apiPath(id))})`,
+  page: (path, text) => `[${text}](${absolute(path)})`,
+  source: (path, line, text) => `[${text}](${sourceUrl(path, line)})`,
+};
+let links = siteLinks;
+
+const linkedText = String.raw`\[((?:[^\[\]]|\[[^\[\]]*\])*)\]`;
 const linked = (text) =>
-  text.replace(/\]\(api:([^)]+)\)/g, (_, id) => `](${absolute(apiPath(decodeURIComponent(id)))})`);
+  text.replace(new RegExp(String.raw`${linkedText}\(api:([^)]+)\)`, 'g'), (_, text, id) =>
+    links.api(decodeURIComponent(id), text),
+  );
 const oneLine = (text) => linked(text ?? '').replace(/\s*\n\s*/g, ' ').trim();
 const fence = (code, lang = 'dart') => `\`\`\`${lang}\n${code.trimEnd()}\n\`\`\``;
 
@@ -32,7 +47,10 @@ const components = {
     if (!demo || code === 'none') return text;
     const shown = (region ? demo.regions[region] : demo.full) ?? demo.code;
     const neighbors = neighborsOf(shown).map((names) => {
-      const linked = names.map(({ name, target }) => `[\`${name}\`](${repoUrl(target)})`);
+      const linked = names.map(({ name, target }) => {
+        const { path, line } = repoFile(target);
+        return links.source(path, line, `\`${name}\``);
+      });
       return `${linked.length > 1 ? `${linked.slice(0, -1).join(', ')} and ${linked.at(-1)}` : linked[0]} ${aboutNeighbors(names)}`;
     });
     return [text, fence(shown.text), ...neighbors].filter(Boolean).join('\n\n');
@@ -56,7 +74,7 @@ const components = {
   },
   Source({ path, region }) {
     const source = samples().sources[region ? `${path}#${region}` : path];
-    return `[${path}](${sourceUrl(path)})${source ? `\n\n${fence(source.text)}` : ''}`;
+    return `${links.source(path, undefined, path)}${source ? `\n\n${fence(source.text)}` : ''}`;
   },
   Params({ of, constructor: chosen }) {
     const symbol = symbolOf(of);
@@ -89,10 +107,14 @@ const components = {
   },
 };
 
-const named = (symbol) => `- [${symbol.name}](${absolute(apiPath(symbol.id))}): ${oneLine(symbol.summary)}`;
+const named = (symbol) => `- ${links.api(symbol.id, symbol.name)}: ${oneLine(symbol.summary)}`;
 
-/** A page as Markdown a reader without the site's components can use. */
-export function pageMarkdown(entry) {
+/**
+ * A page as Markdown a reader without the site's components can use, its links
+ * written by [to].
+ */
+export function pageMarkdown(entry, to = siteLinks) {
+  links = to;
   const slug = entry.id.replace(/\/index$/, '');
   const parts = entry.body.split(/(^```[\s\S]*?^```[^\n]*$)/m).map((part, index) => {
     if (index % 2 === 1) return part;
@@ -109,11 +131,10 @@ export function pageMarkdown(entry) {
       .replace(/<(svg|style|script)[\s\S]*?<\/\1>/g, '')
       .replace(/<TabItem label="([^"]*)"[^>]*>/g, '**$1**')
       .replace(/<\/?(?:figure|figcaption|div|span|details|summary|section|Steps|Tabs|TabItem|p)\b[^>]*>/g, '')
-      .replace(/\]\((\/[^)]*)\)/g, (_, path) => `](${absolute(path)})`);
+      .replace(new RegExp(String.raw`${linkedText}\((\/[^)]*)\)`, 'g'), (_, text, path) => links.page(path, text));
   });
   const body = parts.join('').replace(/\n{3,}/g, '\n\n').trim();
   return `# ${entry.data.title}\n\n${entry.data.description ? `${entry.data.description}\n\n` : ''}${body}\n`;
 }
 
-export const apiLine = named;
 export const absoluteUrl = absolute;

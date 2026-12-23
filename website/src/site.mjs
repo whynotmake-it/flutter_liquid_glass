@@ -19,8 +19,13 @@ export function sourceUrl(path, line) {
   return `${site.repo}/blob/${site.branch}/${path}${line ? `#L${line}` : ''}`;
 }
 
-/** Where a sample's link to another file of the repository, `repo:<path>#L<line>`, leads; null for any other link. */
-export function repoUrl(target) {
+/** The file and line a sample's link into the repository, `repo:<path>#L<line>`, names; null for any other link. */
+export function repoFile(target) {
   const [, path, line] = /^repo:(.+)#L(\d+)$/.exec(target) ?? [];
-  return path ? sourceUrl(path, line) : null;
+  return path ? { path, line } : null;
+}
+
+export function repoUrl(target) {
+  const file = repoFile(target);
+  return file && sourceUrl(file.path, file.line);
 }
