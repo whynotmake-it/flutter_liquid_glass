@@ -1,0 +1,1 @@
+const stray = 0;

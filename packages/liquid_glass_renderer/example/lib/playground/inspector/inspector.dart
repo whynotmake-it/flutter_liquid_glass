@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/playground/backdrops.dart';
@@ -146,7 +146,7 @@ class _MaterialControls extends StatelessWidget {
                 if (material.style.followsSlider)
                   SliderRow(
                     title: 'Liquid Glass',
-                    value: material.tintAmount,
+                    value: material.sliderPosition,
                     min: 0,
                     max: 1,
                     minLabel: 'Clear',
@@ -154,7 +154,7 @@ class _MaterialControls extends StatelessWidget {
                     onChanged: (amount) => state.material.value = state
                         .material
                         .value
-                        .withTintAmount(amount),
+                        .withSliderPosition(amount),
                   ),
                 if (scene.usesBlending)
                   ValueListenableBuilder(
@@ -335,24 +335,35 @@ class _ActionsState extends State<_Actions> {
   }
 }
 
-/// Dart source for [settings], listing only fields that differ from the
-/// defaults.
+/// Dart source for [settings]: an iOS 27 kind as it is, custom glass with
+/// only the fields that differ from the defaults.
 String settingsSource(LiquidGlassSettings settings) {
-  // ignore: experimental_member_use
-  final defaults = const LiquidGlassSettings().toJson();
-  String literal(Object value) => switch (value) {
-    final double v =>
-      v
-          .toStringAsFixed(3)
-          .replaceFirst(RegExp(r'0+$'), '')
-          .replaceFirst(RegExp(r'\.$'), '.0'),
-    _ => '$value',
-  };
+  if (settings is! LiquidGlassCustomSettings) return 'const $settings';
+  final defaults = _arguments(
+    asCustom(LiquidGlassSettings.custom(colorModel: settings.colorModel)),
+  );
   final fields = [
-    // ignore: experimental_member_use
-    for (final MapEntry(:key, :value) in settings.toJson().entries)
-      if (value != defaults[key]) '  $key: ${literal(value)},',
+    '  colorModel: ${settings.colorModel},',
+    for (final MapEntry(:key, :value) in _arguments(settings).entries)
+      if (value != defaults[key]) '  $key: ${_literal(value)},',
   ];
-  if (fields.isEmpty) return 'const LiquidGlassSettings()';
-  return 'const LiquidGlassSettings(\n${fields.join('\n')}\n)';
+  return 'const LiquidGlassSettings.custom(\n${fields.join('\n')}\n)';
 }
+
+Map<String, Object?> _arguments(LiquidGlassCustomSettings settings) => {
+  'refractionHeight': settings.refractionHeight,
+  'refractionAmount': settings.refractionAmount,
+  'refractionFitsShape': settings.refractionFitsShape,
+  'lens': settings.lens,
+  'blur': settings.blur,
+  'shadows': settings.shadows.isEmpty ? null : settings.shadows,
+};
+
+String _literal(Object? value) => switch (value) {
+  final double v =>
+    v
+        .toStringAsFixed(3)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '.0'),
+  _ => '$value',
+};

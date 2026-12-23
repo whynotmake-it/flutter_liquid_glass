@@ -1,12 +1,17 @@
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/flutter_gpu_geometry_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/multi_shader_builder.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
-import 'package:liquid_glass_renderer/src/shaders.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/rendering/flutter_gpu_geometry_renderer.dart';
+import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
+import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
+import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 import 'submitted_scene_binding.dart';
@@ -17,7 +22,9 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
   for (final fake in [true, false]) {
     for (final clipped in [false, true]) {
       testWidgets(
-        'outer optical fade fake=$fake clipped=$clipped',
+        'glass under a fading Opacity draws, from the first frame, the blend '
+        'of opaque glass and the page, and keeps its atlas '
+        '(fake=$fake, clipped=$clipped)',
         (tester) async {
           final oldSize = (binding.captureWidth, binding.captureHeight);
           binding
@@ -37,28 +44,29 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
           final alpha = AnimationController(vsync: tester, value: 1);
           addTearDown(alpha.dispose);
           await tester.runAsync(
-            () => MultiShaderBuilder.precacheShaders([
-              ShaderKeys.fakeGlassSurface,
-              ShaderKeys.liquidGlassRender,
-              ShaderKeys.liquidGlassMaterialRender,
-              ShaderKeys.liquidGlassTintRender,
+            () => GlassShaderPrograms.precacheShaders([
+              ShaderProgram.fakeGlassSurface.key,
             ]),
           );
-          final Widget layer = LiquidGlassLayer(
+          final Widget layer = RawGlassLayer(
             fake: fake,
-            defaultAppearance: const LiquidGlassAppearance(),
-            settings: const LiquidGlassSettings(
-              frost: 8,
+            defaultAppearance: const GlassAppearance(
+              colorModel: GlassColorModel.direct(
+                brightness: Brightness.light,
+                glintStrength: 0,
+              ),
+            ),
+            settings: const GlassOptics(
+              blur: 8,
               refractionAmount: 0,
-              highlight: 0,
             ),
             child: const Stack(
               children: [
                 Positioned(
                   left: 60,
                   top: 40,
-                  child: LiquidGlass.grouped(
-                    shape: LiquidRoundedRectangle(borderRadius: 20),
+                  child: RawGlass(
+                    shape: LiquidRoundedRectangle(radius: 20),
                     child: SizedBox(width: 120, height: 120),
                   ),
                 ),
@@ -92,30 +100,13 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
             );
             expect(scopes, hasLength(1));
             expect(
-              scopes.every((scope) => !scope.consolidatesFakeBackdrop),
+              scopes.every((scope) => !scope.fake),
               isTrue,
             );
           }
           Future<Uint8List> capture(double opacity) async {
             alpha.value = opacity;
-            binding
-              ..captured = null
-              ..captureNextScene = true
-              ..scheduleFrame();
-            await tester.pump();
-            final image = (await tester.runAsync(() => binding.captured!))!;
-            try {
-              final bytes = (await tester.runAsync(image.toByteData))!;
-              return Uint8List.fromList(
-                bytes.buffer.asUint8List(
-                  bytes.offsetInBytes,
-                  bytes.lengthInBytes,
-                ),
-              );
-            } finally {
-              image.dispose();
-              binding.captured = null;
-            }
+            return binding.nextFrameBytes(tester);
           }
 
           final full = await capture(1);
@@ -179,7 +170,7 @@ void runIndependentOpacityPaintOrderTests(SubmittedSceneCapture binding) {
               expect(
                 FlutterGpuGeometryRenderer.debugTotalRenderCount,
                 originalWork,
-                reason: 'Outer fade must reuse its full geometry matte.',
+                reason: 'Outer fade must reuse its full atlas.',
               );
             }
           }

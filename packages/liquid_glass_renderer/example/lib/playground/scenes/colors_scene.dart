@@ -1,12 +1,14 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/playground/scenes/draggable_glass.dart';
 
-/// Shapes with different appearances in one layer and one blend group.
+/// Shapes of one glass with tints of their own, in one blend group.
 ///
-/// Appearance is per shape, so light, dark, clear and tinted glass share a
-/// single backdrop capture, and their colors blend where the shapes merge.
+/// A tint is a shape's own, so tinted glass shares the layer's one read of
+/// what lies under it, and the tints blend where the shapes merge, as iOS 27
+/// fuses tinted members of one glass container. Glass of another style
+/// would go on a layer of its own and not fuse.
 class ColorsScene extends StatelessWidget {
   const ColorsScene({required this.blend, super.key});
 
@@ -14,30 +16,28 @@ class ColorsScene extends StatelessWidget {
 
   static const _swatches = [
     (
-      label: 'Light',
+      label: 'Plain',
       offset: Offset(-50, -50),
       glyph: Color(0xFF000000),
-      appearance: LiquidGlassAppearance.ios27RegularLight(),
-    ),
-    (
-      label: 'Dark',
-      offset: Offset(50, -50),
-      glyph: Color(0xFFFFFFFF),
-      appearance: LiquidGlassAppearance.ios27RegularDark(),
-    ),
-    (
-      label: 'Clear',
-      offset: Offset(-50, 50),
-      glyph: Color(0xFFFFFFFF),
-      appearance: LiquidGlassAppearance.ios27Clear(),
+      tint: null,
     ),
     (
       label: 'Blue',
+      offset: Offset(50, -50),
+      glyph: Color(0xFFFFFFFF),
+      tint: Color(0xFF0A84FF),
+    ),
+    (
+      label: 'Orange',
+      offset: Offset(-50, 50),
+      glyph: Color(0xFFFFFFFF),
+      tint: Color(0xFFFF9F0A),
+    ),
+    (
+      label: 'Green',
       offset: Offset(50, 50),
       glyph: Color(0xFFFFFFFF),
-      appearance: LiquidGlassAppearance.ios27RegularLight(
-        tint: Color(0xFF0A84FF),
-      ),
+      tint: Color(0xFF30D158),
     ),
   ];
 
@@ -58,8 +58,7 @@ class ColorsScene extends StatelessWidget {
                   offset: swatch.offset,
                   size: const Size.square(108),
                   shape: const LiquidOval(),
-                  grouped: true,
-                  appearance: swatch.appearance,
+                  tint: swatch.tint,
                   child: Text(
                     swatch.label,
                     style: TextStyle(

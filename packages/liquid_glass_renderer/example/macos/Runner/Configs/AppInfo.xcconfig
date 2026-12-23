@@ -12,3 +12,10 @@ PRODUCT_BUNDLE_IDENTIFIER = com.example.liquidGlassRendererExample
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025 com.example. All rights reserved.
+
+// A device test, an app built from integration_test/, runs behind the apps in
+// use (BackgroundRun in MainFlutterWindow.swift). The benchmark measures a
+// window on the screen, so it runs as any other app does.
+RUNS_UNSEEN = $(RUNS_UNSEEN_FROM_$(FLUTTER_TARGET:dir:identifier):default=0)
+RUNS_UNSEEN_FROM_integration_test_ = $(RUNS_UNSEEN_AS_$(FLUTTER_TARGET:base):default=1)
+RUNS_UNSEEN_AS_benchmark_test = 0

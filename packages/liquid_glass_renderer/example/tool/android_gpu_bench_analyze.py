@@ -13,7 +13,7 @@ from statistics import median
 from typing import Any, Iterable
 
 try:
-    from perfetto.trace_processor import TraceProcessor
+    from perfetto.trace_processor import TraceProcessor, TraceProcessorConfig
 except ImportError:
     sys.stderr.write(
         "error: the 'perfetto' module is missing.\n"
@@ -91,6 +91,18 @@ def _avg_mw(first: float, last: float, duration_s: float) -> float | None:
 
 
 def _classify_rail(name: str) -> str:
+    # Trace processor names the Pixel's ODPM rails power.rails.* since v50.
+    if name.startswith("power.rails."):
+        rail = name[len("power.rails.") :]
+        if rail == "gpu":
+            return "gpu"
+        if rail.startswith("cpu."):
+            return "cpu"
+        if rail.startswith("ddr.") or rail == "memory.interface":
+            return "ddr"
+        if rail == "display":
+            return "display"
+        return "other"
     upper = name.upper()
     if "S2S_VDD_GPU" in upper and "INFRA" not in upper:
         return "gpu"
@@ -154,7 +166,9 @@ def _weighted_freq(points: list[tuple[int, float]]) -> dict[str, Any]:
     }
 
 
-def _analyze_trace(trace_path: Path, package: str) -> dict[str, Any]:
+def _analyze_trace(
+    trace_path: Path, package: str, uid: str | None
+) -> dict[str, Any]:
     result: dict[str, Any] = {
         "trace": str(trace_path),
         "available": False,
@@ -163,6 +177,7 @@ def _analyze_trace(trace_path: Path, package: str) -> dict[str, Any]:
         "gpu_freq": {},
         "frames": {},
         "gpu_work_period_slices": None,
+        "app_gpu_active_ms": None,
         "gpu_tracks": [],
         "raster_thread_slices": {
             "threadNames": [],
@@ -174,7 +189,10 @@ def _analyze_trace(trace_path: Path, package: str) -> dict[str, Any]:
         result["error"] = "missing trace"
         return result
     try:
-        tp = TraceProcessor(trace=str(trace_path))
+        tp = TraceProcessor(
+            trace=str(trace_path),
+            config=TraceProcessorConfig(ingest_ftrace_in_raw=True),
+        )
     except Exception as error:  # noqa: BLE001
         result["error"] = f"TraceProcessor open failed: {error}"
         return result
@@ -185,7 +203,7 @@ def _analyze_trace(trace_path: Path, package: str) -> dict[str, Any]:
             SELECT ct.name AS name, c.ts AS ts, c.value AS value
             FROM counter c
             JOIN counter_track ct ON c.track_id = ct.id
-            WHERE ct.name GLOB 'power.*_uws'
+            WHERE ct.name GLOB 'power.*_uws' OR ct.name GLOB 'power.rails.*'
             ORDER BY ct.name, c.ts
             """,
         )
@@ -283,6 +301,23 @@ def _analyze_trace(trace_path: Path, package: str) -> dict[str, Any]:
             result["gpu_work_period_slices"] = int(
                 _num(getattr(work[0], "n", None)) or 0
             )
+        if uid and uid.isdigit():
+            # The kernel's power/gpu_work_period events of the app's uid,
+            # where the sysfs uid_time_in_state node is gone.
+            active = _rows(
+                tp,
+                f"""
+                SELECT SUM(extract_arg(arg_set_id, 'total_active_duration_ns'))
+                  AS ns
+                FROM ftrace_event
+                WHERE name = 'gpu_work_period'
+                  AND extract_arg(arg_set_id, 'uid') = {uid}
+                  AND extract_arg(arg_set_id, 'gpu_id') = 0
+                """,
+            )
+            ns = _num(getattr(active[0], "ns", None)) if active else None
+            if ns:
+                result["app_gpu_active_ms"] = ns / 1e6
         tracks = _rows(
             tp,
             """
@@ -495,6 +530,14 @@ def _delta_map(begin: dict[str, float], end: dict[str, float]) -> dict[str, floa
     return {key: end.get(key, 0.0) - begin.get(key, 0.0) for key in sorted(keys)}
 
 
+def _trace_busy_pct(trace: dict[str, Any], wall_s: float | None) -> float | None:
+    active_ms = _num(trace.get("app_gpu_active_ms"))
+    duration_s = _num(trace.get("duration_s")) or wall_s
+    if active_ms is None or not duration_s:
+        return None
+    return 100.0 * (active_ms / 1000.0) / duration_s
+
+
 def _snapshot_metrics(run_dir: Path, uid: str | None, wall_s: float | None) -> dict[str, Any]:
     begin = run_dir / "begin"
     end = run_dir / "end"
@@ -566,7 +609,7 @@ def _analyze_run(run_dir: Path) -> dict[str, Any]:
             "error": f"skipped: {meta.get('failureReason') or 'no-frames'}",
         }
     else:
-        trace = _analyze_trace(run_dir / "trace.pftrace", package)
+        trace = _analyze_trace(run_dir / "trace.pftrace", package, uid)
     if wall_s is None:
         wall_s = _num(trace.get("duration_s"))
     sysfs = _snapshot_metrics(run_dir, uid, wall_s)
@@ -612,7 +655,11 @@ def _analyze_run(run_dir: Path) -> dict[str, Any]:
         "vbatt_mw": rails.get("vbatt"),
         "gpu_mhz_mean": gpu_freq.get("mean_mhz"),
         "gpu_off_pct": gpu_freq.get("off_pct"),
-        "gpu_busy_pct_app": sysfs.get("gpu_busy_pct_app"),
+        "gpu_busy_pct_app": (
+            sysfs.get("gpu_busy_pct_app")
+            if sysfs.get("gpu_busy_pct_app") is not None
+            else _trace_busy_pct(trace, wall_s)
+        ),
         "skin_delta_c": (
             skin_end - skin_begin
             if skin_begin is not None and skin_end is not None

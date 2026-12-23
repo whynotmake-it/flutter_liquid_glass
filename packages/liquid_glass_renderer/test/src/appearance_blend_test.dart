@@ -1,7 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/ios27/ios27_looks.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 
@@ -15,20 +19,46 @@ class _MergedAppearances extends StatelessWidget {
   const _MergedAppearances();
 
   static const _swatches = [
-    (Offset(-50, -50), LiquidGlassAppearance.ios27RegularLight()),
-    (Offset(50, -50), LiquidGlassAppearance.ios27RegularDark()),
-    (Offset(-50, 50), LiquidGlassAppearance.ios27Clear()),
+    (
+      Offset(-50, -50),
+      GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
+      ),
+    ),
+    (
+      Offset(50, -50),
+      GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.dark,
+        ),
+      ),
+    ),
+    (
+      Offset(-50, 50),
+      GlassAppearance(
+        colorModel: Ios27ClearLook(
+          brightness: Brightness.light,
+        ),
+      ),
+    ),
     (
       Offset(50, 50),
-      LiquidGlassAppearance.ios27RegularLight(tint: Color(0xFF0A84FF)),
+      GlassAppearance(
+        colorModel: Ios27RegularLook(
+          brightness: Brightness.light,
+        ),
+        tint: Color(0xFF0A84FF),
+      ),
     ),
   ];
 
   @override
   Widget build(BuildContext context) => ColoredBox(
     color: const Color(0xFF8C8C8C),
-    child: LiquidGlassLayer(
-      settings: LiquidGlassSettings.ios27Regular(brightness: Brightness.dark),
+    child: RawGlassLayer(
+      settings: const GlassOptics.ios27Regular(),
       child: LiquidGlassBlendGroup(
         blend: 24,
         child: Stack(
@@ -37,7 +67,7 @@ class _MergedAppearances extends StatelessWidget {
               Positioned(
                 left: _sceneSize / 2 + offset.dx - 54,
                 top: _sceneSize / 2 + offset.dy - 54,
-                child: LiquidGlass.grouped(
+                child: RawGlass(
                   appearance: appearance,
                   shape: const LiquidOval(),
                   child: const SizedBox.square(dimension: 108),
@@ -54,10 +84,7 @@ void main() {
   testWidgets(
     'merged appearances blend across the bridge without a seam',
     (tester) async {
-      tester.view
-        ..devicePixelRatio = _dpr
-        ..physicalSize = const Size.square(_sceneSize * _dpr);
-      addTearDown(tester.view.reset);
+      useView(tester, const Size.square(_sceneSize * _dpr), pixelRatio: _dpr);
       final key = GlobalKey();
       await tester.pumpWidget(
         Directionality(
@@ -68,16 +95,18 @@ void main() {
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
-      final boundary =
-          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: _dpr);
-      final bytes = (await tester.runAsync(image.toByteData))!;
-      final width = image.width;
-      image.dispose();
+      final image = await boundaryImage(
+        tester,
+        find.byKey(key),
+        pixelRatio: _dpr,
+      );
 
       List<int> pixel(double x, double y) {
-        final offset = ((y * _dpr).round() * width + (x * _dpr).round()) * 4;
-        return bytes.buffer.asUint8List(bytes.offsetInBytes + offset, 3);
+        final (:r, :g, :b, a: _) = image.rgbaAt(
+          (x * _dpr).round(),
+          (y * _dpr).round(),
+        );
+        return [r, g, b];
       }
 
       // Each bridge is crossed along the direction its appearance changes,

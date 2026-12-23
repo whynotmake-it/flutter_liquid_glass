@@ -1,3 +1,83 @@
+## 1.0.0-beta.1
+
+> Note: This release has breaking changes.
+
+The beta reworks the `1.0.0-dev` API around one idea: a layer is one glass.
+`dart fix --apply` makes the renames; the README's "Upgrading from
+1.0.0-dev.2 or dev.3" lists the changes that need a hand.
+
+### Breaking changes
+
+- **A layer is one glass.** `LiquidGlassSettings` is one sealed value:
+  `ios27Regular()`, `ios27Clear()`, the lifted lenses (`ios27Lens`,
+  `ios27SwitchThumb`, `ios27SliderThumb`) or `custom(colorModel: ...)` with
+  refraction, a `LiquidGlassLens`, a fixed `blur` and `LiquidGlassShadow`s.
+  A shape picks only its outline and its `tint`. `LiquidGlassAppearance`,
+  `LiquidGlass.appearance`, `LiquidGlass.shadows`,
+  `LiquidGlassLayer.defaultAppearance` and the frost presets are gone.
+- **System state lives in `LiquidGlassTheme`:** the appearance, Increase
+  Contrast, the Liquid Glass slider (was `tintAmount`), Reduce Transparency
+  and where fake glass draws (`LiquidGlassFallback`, was
+  `LiquidGlassLayer(fake: true)` and `FakeGlass`). By default glass now
+  draws fake glass on slow GPUs too (`whereWeak`).
+- **iOS 27 regular glass casts iOS 27's shadow**
+  (`ios27Regular(castsShadow: false)` casts none).
+- **The renderer animates nothing.** `GlassGlow`, `GestureMode`,
+  `LiquidStretch`, `RawLiquidStretch` and `GlassGlowLayer` are gone: drive
+  glass with `LiquidGlass.live` frames and their `LiquidGlassGlow`, or use a
+  widget library such as `apple_liquid_glass`.
+- **Where glass draws is where the tree puts it.** `LiquidGlass.grouped`,
+  `LiquidGlass.withOwnLayer`, `LiquidGlass.auto`, `LiquidGlassCapture`,
+  `useBackdropGroup` and `backdropKey` are gone; every `LiquidGlass` inside a
+  `LiquidGlassBlendGroup` blends.
+- **Renames:** `LiquidGlassSettings.of` to `LiquidGlassLayer.settingsOf`,
+  `LiquidGlass.precache()` to `precacheLiquidGlass()` (which returns a
+  `LiquidGlassSupport`), `borderRadius:` to `radius:` on the rounded shapes,
+  `ios27RegularLight()` and `ios27RegularDark()` to `ios27Regular()`.
+- **Libraries.** The main import holds `painting.dart` and `widgets.dart`;
+  `rendering.dart` (with `debugPaintLiquidGlassGeometry`) and `composer.dart`
+  import by name.
+- **Removed:** `LgrLogs` and the `logging` dependency, `Equatable` on the
+  values, `toJson` and `fromJson`, `LiquidGlassColorModel(parameters)`,
+  `Offset.withResistance`, `LiquidGlassLayer.existsIn` and
+  `LiquidGlassBlendGroup.maxShapesPerLayer`.
+
+### New
+
+- **The frame composer** (`composer.dart`, opt-in with
+  `installLiquidGlassComposer()`): glass and backdrop filters draw from
+  copies of the layers under them instead of reading the backdrop, glass
+  that lies together shares one copy, glass at rest over a still page is
+  shaded once, beside a video too, and a frame with no backdrop read skips
+  Impeller's offscreen pass. Glass on a page that says it is opaque
+  (`LiquidGlassGroundLayer`, in `rendering.dart`) slides along with it as it
+  was drawn. Measured on a Pixel 6a: glass-heavy
+  screens took 43 to 70 % less GPU time. `LiquidGlassFrameReports` tell what
+  each frame's glass read and cost, `debugWarnLiquidGlassBackdropReads`
+  names glass that keeps reading the backdrop or stays half faded under an
+  `Opacity`,
+  `LiquidGlassUnderlay.registerLayer` teaches the composer a layer type, and
+  `registerRenderObjects` a layout of your own, so that list rows built with
+  it share a read.
+- **`LiquidGlassBackdropFilter`:** frost, an image filter or your own
+  shader (`LiquidGlassFilterEffect`) under a panel, drawn from the same
+  copies as glass.
+- **`LiquidGlass.live` and `LiquidGlassLayer.live`:** glass whose shape,
+  tint, visibility and glow follow a listenable frame by frame, with no
+  rebuild.
+- **`LiquidGlassField.fromPath`:** glass of any closed outline.
+- **The iOS 27 kinds are worn at each shape's size**, follow the slider, and
+  draw iOS 27's Reduce Transparency look.
+- **A geometry atlas on Flutter GPU:** a layer renders any number of shapes,
+  at most 16 of them blending or touching; only the tiles near an edge are
+  drawn, and a group moving as one only moves its mapping.
+- **Windows and Linux** draw full glass on Impeller.
+- `precacheLiquidGlass(warmUp: true)` creates the GPU pipelines offscreen
+  before the first glass frame.
+- `dart fix` data for every rename from `1.0.0-dev.3`.
+- Agent skills (`dart run skills@ get`): setting up glass, its cost, and
+  upgrading.
+
 ## 1.0.0-dev.3
 
  - **FIX**(deps): restore the Dart SDK upper bound (#272).
