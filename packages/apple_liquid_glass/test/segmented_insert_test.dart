@@ -266,4 +266,34 @@ void main() {
     await tester.settleMotion();
     expect(probe.body.rect, isNull);
   });
+
+  for (final (name, before, given) in [
+    ('no segments', <String>[], 'c'),
+    ('nothing selected', ['a', 'b'], null),
+  ]) {
+    testWidgets('segments that come with the selected one after $name put the '
+        'lens on it, and a tap elsewhere selects', (tester) async {
+      final probe = _Probe();
+      final picked = <String>[];
+      Widget control(List<String> values, String? selected) => _app(
+        GlassSegmentedControl<String>(
+          segments: [
+            for (final value in values)
+              GlassSegment(value: value, label: Text(value)),
+          ],
+          groupValue: selected,
+          onChanged: picked.add,
+          style: GlassSegmentedStyle(builder: probe.build),
+        ),
+      );
+      await tester.pumpWidget(control(before, given));
+      await tester.settleMotion();
+      await tester.pumpWidget(control(['a', 'b', 'c'], 'c'));
+      await tester.settleMotion();
+      expect(probe.lens.rect!.center.dx, closeTo(250, 1));
+      await tester.tapAt(tester.getCenter(_item(const ValueKey('a'))));
+      await tester.settleMotion();
+      expect(picked, ['a']);
+    });
+  }
 }

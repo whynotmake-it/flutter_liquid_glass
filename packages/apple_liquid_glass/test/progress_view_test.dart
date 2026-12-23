@@ -1,4 +1,5 @@
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:apple_liquid_glass/motion/widgets.dart';
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -233,6 +234,64 @@ void main() {
       await tester.pumpWidget(timer());
       final drawn = await framesDrawn(tester, count: 125);
       expect(drawn, inInclusiveRange(9, 11), reason: '2 s at 5 a second');
+    });
+
+    testWidgets('leaves the tree with no error while other glass lays out', (
+      tester,
+    ) async {
+      final shown = ValueNotifier(true);
+      addTearDown(shown.dispose);
+      final bar = timer();
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ValueListenableBuilder(
+            valueListenable: shown,
+            builder: (context, shown, _) => Column(
+              children: [
+                if (shown) bar,
+                MotionMeasure(
+                  onSize: (_, _) {},
+                  child: SizedBox(height: shown ? 10 : 20),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      shown.value = false;
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.byType(GlassProgressView), findsNothing);
+    });
+
+    testWidgets('steps by its new length once its box grew from nothing', (
+      tester,
+    ) async {
+      final bar = GlobalKey();
+      final now = DateTime.now();
+      Widget at(double width) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            child: GlassTestScope(
+              key: bar,
+              child: GlassProgressView.timer(
+                start: now,
+                end: now.add(const Duration(minutes: 3)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(at(0));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(at(_width));
+      final drawn = await framesDrawn(tester, count: 125);
+      expect(drawn, greaterThan(8));
     });
 
     testWidgets('steps finer for a builder, whose fill may go round', (

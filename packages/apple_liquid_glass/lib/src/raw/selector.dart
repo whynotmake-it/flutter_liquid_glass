@@ -396,10 +396,7 @@ class _RawGlassSelectorState()
       );
       _presses.removeWhere((key, _) => !present.contains(key));
       _keys = keys;
-      final selected = widget._selected;
-      if (selected != null && oldWidget.selectedIndex != null) {
-        _motion.selected = selected;
-      }
+      if (widget._selected case final selected?) _motion.selected = selected;
     }
   }
 

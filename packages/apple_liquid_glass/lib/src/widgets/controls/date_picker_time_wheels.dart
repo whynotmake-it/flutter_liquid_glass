@@ -3,8 +3,8 @@ part of 'date_picker.dart';
 class _TimeWheelsState() extends State<GlassTimePicker> {
   late int _hour = _bounded(widget.value).hour;
   late int _minute = _rounded(_bounded(widget.value).minute);
-  // Whether a time was reported since the widget last changed: the answer,
-  // the same time, a bounded one or none, is what the wheels show next.
+  // Whether a time was reported since the last build: the answer, the same
+  // time, a bounded one or none, is what the wheels show next.
   bool _asked = false;
   bool? _twentyFourShown;
   bool _meridiemSteps = false;
@@ -21,11 +21,7 @@ class _TimeWheelsState() extends State<GlassTimePicker> {
   @override
   void didUpdateWidget(GlassTimePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final reformatted = _formatChanged();
-    final asked = _asked;
-    _asked = false;
-    if (asked ||
-        reformatted ||
+    if (_formatChanged() ||
         widget.value != oldWidget.value ||
         widget.minuteInterval != oldWidget.minuteInterval ||
         widget.minimumDate != oldWidget.minimumDate ||
@@ -60,11 +56,11 @@ class _TimeWheelsState() extends State<GlassTimePicker> {
   void _rested(int _) {
     final shown = _bounded(widget.value);
     if (_hour == shown.hour && _minute == _rounded(shown.minute)) return;
-    _asked = true;
     final v = widget.value;
     widget.onChanged?.call(
       _bounded(DateTime(v.year, v.month, v.day, _hour, _minute)),
     );
+    if (mounted) setState(() => _asked = true);
   }
 
   String _hourText(int h) {
@@ -100,6 +96,10 @@ class _TimeWheelsState() extends State<GlassTimePicker> {
 
   @override
   Widget build(BuildContext context) {
+    if (_asked) {
+      _asked = false;
+      _sync(_bounded(widget.value));
+    }
     final look = GlassDatePickerStyleInternal.resolve(context, widget.style);
     final loc = GlassLocalizations.of(context);
     final twelve = !_twentyFour;

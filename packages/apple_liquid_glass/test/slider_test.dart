@@ -492,6 +492,43 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keys leave a thumb that glides alone: the change ends at the '
+      'last value it reported', (tester) async {
+    final focus = FocusNode();
+    addTearDown(focus.dispose);
+    final values = <double>[];
+    final ended = <double>[];
+    var value = 0.0;
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => GlassSlider(
+            value: value,
+            onChanged: (next) {
+              values.add(next);
+              setState(() => value = next);
+            },
+            onChangeEnd: ended.add,
+            focusNode: focus,
+          ),
+        ),
+      ),
+    );
+    focus.requestFocus();
+    await tester.pump();
+    final gesture = await tester.startGesture(_thumbStart(tester));
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(14, 0));
+      await tester.pump(const Duration(milliseconds: 8));
+    }
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 8));
+    expect(ended, isEmpty, reason: 'the thumb glides');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.settleMotion();
+    expect(ended, [values.last]);
+  });
+
   testWidgets('right to left, the value grows to the left', (tester) async {
     final values = <double>[];
     await tester.pumpWidget(

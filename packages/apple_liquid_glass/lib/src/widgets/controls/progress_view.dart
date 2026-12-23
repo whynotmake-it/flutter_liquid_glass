@@ -272,22 +272,14 @@ class _GlassProgressViewState() extends State<GlassProgressView> {
   }
 
   ProgressMotion _start() {
-    final motion = ProgressMotion(
-      progress: _fraction,
-      travel: _travel,
-      clock: _clock,
-    );
+    final motion = ProgressMotion(progress: _fraction, clock: _clock);
     _runTimer(motion);
     return motion;
   }
 
   // A builder's fill may go round the view, which is the longest way it has.
-  double _travel() {
-    if (!mounted) return 0;
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return 0;
-    return box.size.longestSide * (_builds ? math.pi : 1);
-  }
+  void _measured(double t, Size size) =>
+      _motion.travel = size.longestSide * (_builds ? math.pi : 1);
 
   bool _builds = false;
 
@@ -388,19 +380,22 @@ class _GlassProgressViewState() extends State<GlassProgressView> {
       child: VisibleTickerMode(
         child: MotionScope(
           motion: _motion,
-          child:
-              builder?.call(context, details) ??
-              GlassProgressBar(
-                details: details,
-                progressColor: GlassTheme.tintOf(
-                  context,
-                  color: look.progressColor,
+          child: MotionMeasure(
+            onSize: _measured,
+            child:
+                builder?.call(context, details) ??
+                GlassProgressBar(
+                  details: details,
+                  progressColor: GlassTheme.tintOf(
+                    context,
+                    color: look.progressColor,
+                  ),
+                  trackColor: GlassDynamicColor.resolve(
+                    look.trackColor!,
+                    context,
+                  ),
                 ),
-                trackColor: GlassDynamicColor.resolve(
-                  look.trackColor!,
-                  context,
-                ),
-              ),
+          ),
         ),
       ),
     );

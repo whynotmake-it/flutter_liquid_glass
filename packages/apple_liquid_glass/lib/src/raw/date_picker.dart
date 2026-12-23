@@ -97,7 +97,8 @@ part 'package:apple_liquid_glass/src/raw/date_picker_views.dart';
 ///  * `GlassDatePickerDayCell`, its day, which a [dayBuilder] may keep.
 ///  * `RawGlassWheel`, the wheel the default month and year wheels turn on.
 class const RawGlassDatePicker({
-  /// The picked day; its time of day is kept when another day is picked.
+  /// The picked day; its time of day is kept when another day is picked, as
+  /// far as [minimumDate] and [maximumDate] let it.
   required final DateTime value,
 
   /// Called with the day the user picks, at [value]'s time of day; null
@@ -402,9 +403,11 @@ class _RawGlassDatePickerState()
   void didUpdateWidget(RawGlassDatePicker oldWidget) {
     super.didUpdateWidget(oldWidget);
     final value = _shown;
-    if (!_sameDay(_bounded(oldWidget.value), value) &&
-        !(value.year == _month.year && value.month == _month.month)) {
-      _month = DateTime(value.year, value.month);
+    final month = DateTime(value.year, value.month);
+    final before = oldWidget._bounds.clamp(oldWidget.value);
+    if (month != _month &&
+        (!_sameDay(before, value) || !widget._bounds.offersMonth(_month))) {
+      _month = month;
       _previousMonth = null;
       _reported = _month;
       _keepMonth();
@@ -504,7 +507,9 @@ class _RawGlassDatePickerState()
     final onChanged = widget.onChanged;
     if (onChanged == null || !_selectable(day)) return;
     final v = widget.value;
-    onChanged(DateTime(day.year, day.month, day.day, v.hour, v.minute));
+    onChanged(
+      _bounded(DateTime(day.year, day.month, day.day, v.hour, v.minute)),
+    );
   }
 
   void _pickMonth(DateTime picked) {
@@ -519,7 +524,10 @@ class _RawGlassDatePickerState()
         v.minute,
       ),
     );
-    final next = _nearestSelectable(day);
+    final next = switch (_nearestSelectable(day)) {
+      final day? => _bounded(day),
+      null => null,
+    };
     // A wheel at rest shows its month without a turn.
     setState(() {
       _previousMonth = null;

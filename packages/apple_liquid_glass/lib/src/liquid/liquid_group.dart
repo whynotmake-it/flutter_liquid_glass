@@ -149,7 +149,9 @@ class _LiquidGroupState() extends State<_LiquidGroup> {
       _groupClear = clear;
       _writeFrame();
     }
-    _runAfterBuild(this, () => setState(() {}));
+    runAfterBuild(() {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -322,21 +324,4 @@ final class _Lifted(final ValueListenable<GlassFrame> frame)
 
   @override
   void removeListener(VoidCallback listener) => frame.removeListener(listener);
-}
-
-/// Runs [callback] now, or after the frame while the framework builds or
-/// finalizes the tree, if [state] is still mounted then: a callback may
-/// rebuild ancestors, and a cancel from a widget's own update or dispose
-/// arrives in those phases.
-void _runAfterBuild(State<StatefulWidget> state, VoidCallback callback) {
-  if (SchedulerBinding.instance.schedulerPhase ==
-      SchedulerPhase.persistentCallbacks) {
-    // After the frame: a callback may rebuild ancestors, which the build
-    // and finalize phases it arrives in do not allow.
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      if (state.mounted) callback();
-    });
-    return;
-  }
-  callback();
 }

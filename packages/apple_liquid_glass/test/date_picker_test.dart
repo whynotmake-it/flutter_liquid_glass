@@ -1117,6 +1117,53 @@ void main() {
     });
   });
 
+  testWidgets('the time wheels turn back to the value an app keeps when the '
+      'time they show is out of bounds', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(402, 874));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final time = ValueNotifier(DateTime(2026, 10, 3, 15));
+    addTearDown(time.dispose);
+    final asked = <DateTime>[];
+    await tester.pumpWidget(
+      _App(
+        home: Center(
+          child: ValueListenableBuilder(
+            valueListenable: time,
+            builder: (context, value, _) => GlassTimePicker(
+              value: value,
+              minimumDate: DateTime(2026, 10, 3, 15),
+              use24HourFormat: true,
+              onChanged: (next) {
+                asked.add(next);
+                time.value = next;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    int hour() =>
+        (tester
+                    .widgetList<ListWheelScrollView>(
+                      find.byType(ListWheelScrollView),
+                    )
+                    .first
+                    .controller!
+                as FixedExtentScrollController)
+            .selectedItem %
+        24;
+    expect(hour(), 15);
+    await tester.drag(
+      find.byType(ListWheelScrollView).first,
+      const Offset(0, 70),
+      touchSlopY: 0,
+    );
+    await settlePicker(tester);
+    expect(asked, [time.value]);
+    expect(hour(), 15);
+  });
+
   group('GlassDatePicker month and year wheels', () {
     Future<List<DateTime>> open(
       WidgetTester tester, {
@@ -1858,6 +1905,55 @@ void main() {
       expect(secondFocus.hasPrimaryFocus, isFalse);
       expect(firstFocus.hasFocus, isFalse);
       expect(second.value, {WidgetState.hovered, WidgetState.focused});
+    });
+  });
+
+  group('a calendar whose bounds change', () {
+    Widget calendar({
+      required DateTime value,
+      DateTime? minimum,
+      DateTime? maximum,
+      ValueChanged<DateTime>? onChanged,
+    }) => _App(
+      home: Center(
+        child: GlassDatePicker(
+          value: value,
+          minimumDate: minimum,
+          maximumDate: maximum,
+          onChanged: onChanged ?? (_) {},
+        ),
+      ),
+    );
+
+    testWidgets('turns to the month of its value when its own is no longer '
+        'offered', (tester) async {
+      await tester.pumpWidget(calendar(value: DateTime(2026, 1, 20)));
+      expect(find.text('January 2026'), findsOneWidget);
+      final march = DateTime(2026, 3, 10);
+      await tester.pumpWidget(calendar(value: march, minimum: march));
+      await tester.settleMotion();
+      expect(find.text('March 2026'), findsOneWidget);
+      final november = DateTime(2025, 11, 5);
+      await tester.pumpWidget(calendar(value: march, maximum: november));
+      await tester.settleMotion();
+      expect(find.text('November 2025'), findsOneWidget);
+    });
+
+    testWidgets('hands over a time inside them on the day they cut', (
+      tester,
+    ) async {
+      final picked = <DateTime>[];
+      final minimum = DateTime(2026, 1, 8, 15);
+      await tester.pumpWidget(
+        calendar(
+          value: DateTime(2026, 1, 20, 10),
+          minimum: minimum,
+          onChanged: picked.add,
+        ),
+      );
+      await tester.tap(find.text('8'));
+      await tester.tap(find.text('9'));
+      expect(picked, [minimum, DateTime(2026, 1, 9, 10)]);
     });
   });
 }

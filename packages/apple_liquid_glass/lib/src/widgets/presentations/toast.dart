@@ -263,7 +263,7 @@ class const _ToastStack({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final padding = MediaQuery.paddingOf(context);
+    final padding = GlassInsets.paddingAboveKeyboardOf(context);
     final GlassToastMetrics(:margin, :gap, :maxWidth) = metrics;
     return Padding(
       padding: EdgeInsets.fromLTRB(

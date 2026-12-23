@@ -697,6 +697,43 @@ void main() {
     );
     await gesture.up();
   });
+
+  testWidgets('disabled while held, a stepper ends its change once, and an app '
+      'that rebuilds on it does not throw', (tester) async {
+    final enabled = ValueNotifier(true);
+    addTearDown(enabled.dispose);
+    final ended = <double>[];
+    final probe = _Probe();
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => ValueListenableBuilder(
+            valueListenable: enabled,
+            builder: (context, enabled, _) => RawGlassStepper(
+              value: 5,
+              onChanged: enabled ? (_) {} : null,
+              onChangeEnd: (value) => setState(() => ended.add(value)),
+              builder: probe.build,
+            ),
+          ),
+        ),
+      ),
+    );
+    final finger = await tester.startGesture(
+      _half(tester, GlassStepperHalf.increment),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(probe.pressed, GlassStepperHalf.increment);
+    enabled.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(probe.pressed, isNull);
+    expect(ended, [5]);
+    await finger.up();
+    await tester.pump();
+    expect(ended, [5]);
+  });
 }
 
 class const _French() extends DefaultGlassLocalizations {

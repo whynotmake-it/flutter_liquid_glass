@@ -97,7 +97,8 @@ bool use24HourFormatAt(BuildContext context, bool? given) =>
 ///  * [GlassTimePicker], the wheels of a time of day.
 ///  * `GlassCompactDatePicker`, which shows it in an overlay.
 class const GlassDatePicker({
-  /// The picked day; its time of day is kept when another day is picked.
+  /// The picked day; its time of day is kept when another day is picked, as
+  /// far as [minimumDate] and [maximumDate] let it.
   required final DateTime value,
 
   /// Called with the day the user picks; null disables the picker.

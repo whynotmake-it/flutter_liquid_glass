@@ -123,8 +123,8 @@ class _MonthYearWheelsState() extends State<_MonthYearWheels> {
   static const _years = 9999;
   late int _month;
   late int _year;
-  // Whether a month was reported since the widget last changed: the answer,
-  // the same month, a clamped one or none, is what the wheels show next.
+  // Whether a month was reported since the last build: the answer, the same
+  // month, a clamped one or none, is what the wheels show next.
   bool _asked = false;
 
   @override
@@ -136,9 +136,7 @@ class _MonthYearWheelsState() extends State<_MonthYearWheels> {
   @override
   void didUpdateWidget(_MonthYearWheels oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final asked = _asked;
-    _asked = false;
-    if (asked || _details.month != oldWidget.details.month) _sync();
+    if (_details.month != oldWidget.details.month) _sync();
   }
 
   void _sync() {
@@ -149,12 +147,16 @@ class _MonthYearWheelsState() extends State<_MonthYearWheels> {
   void _rested(int _) {
     final shown = _details.month;
     if (_year == shown.year && _month == shown.month) return;
-    _asked = true;
     _details.onChanged(DateTime(_year, _month));
+    if (mounted) setState(() => _asked = true);
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_asked) {
+      _asked = false;
+      _sync();
+    }
     final look = widget.look;
     final loc = GlassLocalizations.of(context);
     const geometry = _MonthYearMetrics.geometry;

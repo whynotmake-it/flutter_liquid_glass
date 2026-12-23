@@ -540,6 +540,33 @@ void main() {
       throwsA(isA<FlutterError>()),
     );
   });
+
+  testWidgets('a toaster at the bottom shows its toasts above the keyboard', (
+    tester,
+  ) async {
+    toastWindow.apply(tester);
+    motionOnTestClock(tester);
+    await tester.pumpWidget(
+      GlassTestApp(
+        builder: (context, child) => GlassToaster(
+          alignment: Alignment.bottomCenter,
+          child: child!,
+        ),
+        home: const SizedBox.expand(key: _page),
+      ),
+    );
+    final window = tester.view.physicalSize / tester.view.devicePixelRatio;
+    tester.view.viewInsets = FakeViewPadding(
+      bottom: 300 * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.resetViewInsets);
+    _toast(_context(tester), 'Sent');
+    await _pumpRest(tester);
+    expect(
+      _rect(tester, 'Sent').bottom,
+      inInclusiveRange(window.height - 330, window.height - 300),
+    );
+  });
 }
 
 class const _ShowsInBuild({

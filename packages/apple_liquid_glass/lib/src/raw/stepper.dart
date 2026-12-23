@@ -4,6 +4,7 @@ import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion/input.dart';
 import 'package:apple_liquid_glass/motion/widgets.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass/src/foundation/after_build.dart';
 import 'package:apple_liquid_glass/src/raw/still.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
@@ -459,7 +460,7 @@ class _RawGlassStepperState()
     extends State<RawGlassStepper>
     with ControlStates<RawGlassStepper> {
   late final _StepperInput _input = _StepperInput(
-    onPressed: (half) => setState(() => _pressed = half),
+    onPressed: _pressedTurned,
     canStep: _canStep,
     onStep: _stepBy,
     onCommand: _command,
@@ -546,6 +547,13 @@ class _RawGlassStepperState()
     widget.onChanged?.call(next);
   }
 
+  void _pressedTurned(GlassStepperHalf? half) {
+    _pressed = half;
+    runAfterBuild(() {
+      if (mounted) setState(() {});
+    });
+  }
+
   void _began() {
     _touched = _value;
     widget.onChangeStart?.call(_value);
@@ -554,7 +562,9 @@ class _RawGlassStepperState()
   void _ended() {
     final value = _value;
     _touched = null;
-    widget.onChangeEnd?.call(value);
+    runAfterBuild(() {
+      if (mounted) widget.onChangeEnd?.call(value);
+    });
   }
 
   void _command(ValueCommand command) {
@@ -631,7 +641,7 @@ class _RawGlassStepperState()
             (context, states) => widget.builder(
               context,
               GlassStepperDetails(
-                pressed: _pressed,
+                pressed: enabled ? _pressed : null,
                 canDecrement: _canStep(GlassStepperHalf.decrement),
                 canIncrement: _canStep(GlassStepperHalf.increment),
                 states: states,

@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion/widgets.dart';
+import 'package:apple_liquid_glass/src/foundation/after_build.dart';
 import 'package:apple_liquid_glass/src/foundation/outline.dart';
 import 'package:apple_liquid_glass/src/liquid/lens_content.dart';
 import 'package:apple_liquid_glass/src/liquid/lens_shadows.dart';
@@ -14,7 +15,6 @@ import 'package:apple_liquid_glass/src/surfaces/solid_backdrop.dart';
 import 'package:apple_liquid_glass/surfaces.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:liquid_glass_renderer/painting.dart';
 import 'package:liquid_glass_renderer/widgets.dart';
@@ -324,7 +324,9 @@ class _LiquidSurfaceState() extends State<_LiquidSurface> {
   void _onFrame() {
     _shape.value = _shapeFrame;
     if (_placementIn(_source.value) != _placement) {
-      _runAfterBuild(this, () => setState(() {}));
+      runAfterBuild(() {
+        if (mounted) setState(() {});
+      });
     }
   }
 

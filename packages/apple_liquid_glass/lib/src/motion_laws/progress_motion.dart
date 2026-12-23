@@ -20,18 +20,24 @@ import 'package:apple_liquid_glass/motion/animation.dart';
 ///  * `GlassProgressView`, the widget that runs it.
 final class ProgressMotion({
   required final double _progress,
-
-  /// How far the fill travels from an empty bar to a full one, in logical
-  /// pixels, asked as it moves: how often a slow fill shows a step.
-  ///
-  /// Null, it moves in every frame.
-  final double Function()? travel,
   super.clock,
 }) extends Motion {
   /// Creates the motion standing at `progress` on [clock].
   this;
 
   static const double _step = 1 / 3;
+
+  /// How far the fill travels from an empty bar to a full one, in logical
+  /// pixels: how often a slow fill shows a step.
+  ///
+  /// Until the bar tells it, about a screen's length.
+  double get travel => _travel;
+  double _travel = 1000;
+  set travel(double value) {
+    if (value == _travel) return;
+    _travel = value;
+    changed();
+  }
 
   /// The shortest change that shows or hides the fill, in seconds.
   static const double fadeDuration = 0.2;
@@ -40,10 +46,7 @@ final class ProgressMotion({
   late final MotionValue<double> fraction = own(
     MotionValue<double>(
       _progress,
-      restDistance: switch (travel) {
-        null => null,
-        final travel => () => _step / math.max(1, travel()),
-      },
+      restDistance: () => _step / math.max(1, travel),
     ),
   );
 
