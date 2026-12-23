@@ -154,6 +154,9 @@ final class GlassForm implements PlanScenery {
   // The innermost repaint boundary round what the walk reads.
   _Boundary? _boundary;
 
+  // The boundaries right under each one the walk of this frame looked in.
+  final _boundariesUnder = <_Boundary, Map<Layer, RenderObject>>{};
+
   /// Compares [root]'s tree with the last frame's, on a [screen] in logical
   /// pixels.
   void lower(ContainerLayer root, double devicePixelRatio, Rect screen) {
@@ -192,6 +195,7 @@ final class GlassForm implements PlanScenery {
       _ => null,
     };
     _top!.refreshIn(this, _outside);
+    _boundariesUnder.clear();
     _flat.length = _count;
     _volatile.length = _volatileCount;
     if (_foreignSeen && !_checkingForeign) {
@@ -396,11 +400,12 @@ final class GlassForm implements PlanScenery {
   /// Walks back from the site, skipping groups its rects miss, so it usually
   /// stops at the card under the glass a few nodes back.
   ///
-  /// A leaf's bounds are its layer's canvas bounds, the whole repaint boundary
-  /// for a picture that shares one, so labels beside glass in one boundary
-  /// count as under it. A label of its own between two shapes of the site
-  /// does not ([SiteAsk.parts]).
+  /// A picture has the bounds of the repaint boundary round it, and glass lies
+  /// clear of a label in it by what the render objects say they painted
+  /// ([PictureNode.inkOnScreen]). A label between two shapes of the site lies
+  /// under neither ([SiteAsk.parts]).
   int floorOf(SiteFacts site) {
+    var beside = 0;
     final drawn = site.ask.drawn;
     final reads = site.ask.reads;
     var i = site.order - 1;
@@ -424,7 +429,8 @@ final class GlassForm implements PlanScenery {
       switch (node) {
         case PictureNode(:final screen):
           if (site.ask.paintsIn(screen) &&
-              node.inkOnScreen.any(site.ask.shows)) {
+              (++beside > _mostBeside ||
+                  node.inkOnScreen.any(site.ask.shows))) {
             return i;
           }
         case final VolatileZone zone:
@@ -436,6 +442,10 @@ final class GlassForm implements PlanScenery {
     }
     return -1;
   }
+
+  // The pictures whose bounds hold a site, painted beside it, that it looks
+  // past for its floor: the rows of a long list painted in one boundary.
+  static const int _mostBeside = 24;
 
   // The most device pixels along each side a copy reaches past what a site
   // reads: a coarse copy holds whole pixels of its own.

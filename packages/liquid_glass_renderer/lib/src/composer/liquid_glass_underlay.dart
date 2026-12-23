@@ -1,7 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart'
-    show RenderTapRegion, RenderTapRegionSurface;
+    show
+        RenderAbstractLayoutBuilderMixin,
+        RenderTapRegion,
+        RenderTapRegionSurface;
 import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
 import 'package:meta/meta.dart';
 
@@ -107,8 +110,8 @@ abstract final class LiquidGlassUnderlay {
   /// say where in its repaint boundary it draws, so the composer asks the
   /// render objects round the glass: one of a type it does not know may have
   /// painted under all it holds, which keeps glass in it apart, as each row
-  /// of a list whose rows are laid out by one. Flutter's own that lay out,
-  /// listen or annotate are known.
+  /// of a list whose rows are laid out by one. Flutter's own boxes that lay
+  /// out, listen or annotate are known, but for a table; its slivers are not.
   ///
   /// It holds for a type exactly: a subtype can paint.
   static void registerRenderObjects(Set<Type> types) =>
@@ -125,19 +128,27 @@ abstract final class LiquidGlassUnderlay {
 LiquidGlassUnderlayEffects? underlayEffectsOf(Layer layer) =>
     LiquidGlassUnderlay._effects[layer.runtimeType]?.call(layer);
 
-/// What render objects of [type] paint of their own: nothing where Flutter's
-/// lay out, clip, fade, listen or annotate, and nothing before their children
-/// where they registered with [LiquidGlassUnderlay.registerRenderObjects].
+/// What [object] paints of its own: nothing where it is one of Flutter's that
+/// lay out, clip, fade, listen or annotate, and nothing before its children
+/// where its type is registered with
+/// [LiquidGlassUnderlay.registerRenderObjects].
 @internal
-OwnPaint ownPaintOf(Type type) => _paintsNothing.contains(type)
-    ? OwnPaint.none
-    : LiquidGlassUnderlay._seenThrough.contains(type)
-    ? OwnPaint.over
-    : OwnPaint.any;
+OwnPaint ownPaintOf(RenderObject object) {
+  final type = object.runtimeType;
+  // The render objects of a LayoutBuilder have no type to name.
+  if (_paintsNothing.contains(type) ||
+      object is RenderAbstractLayoutBuilderMixin) {
+    return OwnPaint.none;
+  }
+  return LiquidGlassUnderlay._seenThrough.contains(type)
+      ? OwnPaint.over
+      : OwnPaint.any;
+}
 
 const _paintsNothing = <Type>{
   RenderAbsorbPointer,
   RenderAnimatedOpacity,
+  RenderAnimatedSize,
   RenderAspectRatio,
   RenderBaseline,
   RenderBlockSemantics,
@@ -159,6 +170,7 @@ const _paintsNothing = <Type>{
   RenderIgnoreBaseline,
   RenderIgnorePointer,
   RenderIndexedSemantics,
+  RenderIndexedStack,
   RenderIntrinsicHeight,
   RenderIntrinsicWidth,
   RenderLimitedBox,

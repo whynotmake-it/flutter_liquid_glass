@@ -1,4 +1,9 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart' show precisionErrorTolerance;
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/rendering/live_paint_size.dart';
 import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
@@ -39,7 +44,7 @@ final class PaintedInkWalk {
   final RenderObject _glass;
   final Layer _cut;
   final Layer? Function(RenderObject object) _layerOf;
-  final OwnPaint Function(Type type) _ownPaintOf;
+  final OwnPaint Function(RenderObject object) _ownPaintOf;
 
   // The render objects a walk reads before it gives up: a row of a list holds
   // tens.
@@ -71,6 +76,8 @@ final class PaintedInkWalk {
       }
     }
     for (var above = at.parent; above != null; above = at.parent) {
+      // It says where it stood in the last scene, not where it stands.
+      if (above is RenderFollowerLayer) return null;
       _steps.add(_placeOf(at, above));
       if (!_began) {
         if (_ownPaint(above, _ownPaintOf) == OwnPaint.any) return null;
@@ -184,16 +191,17 @@ const int _mostInBoundary = 512;
 /// What the render objects of [boundary] say it paints past its bounds, which
 /// are the bounds of its pictures, as a rect in its coordinates that holds
 /// all it paints; null where it stays inside them, or holds more than
-/// [_mostInBoundary].
+/// [_mostInBoundary] that may not.
 ///
 /// A shadow, a badge hung over a corner or a child moved by a transform
 /// paints there. A painter that draws past its own size does so untold.
 @internal
 Rect? paintedPast(
   RenderObject boundary,
-  OwnPaint Function(Type type) ownPaintOf,
+  OwnPaint Function(RenderObject object) ownPaintOf,
 ) {
   final canvas = boundary.paintBounds;
+  final held = canvas.inflate(precisionErrorTolerance);
   var painted = canvas;
   var read = 0;
   void visit(RenderObject object, Matrix4 place, Rect? clip) {
@@ -204,18 +212,17 @@ Rect? paintedPast(
       if (!shown.isEmpty) painted = painted.expandToInclude(shown);
     }
     object.visitChildren((child) {
+      if (read > _mostInBoundary) return;
       if (child.isRepaintBoundary || !object.paintsChild(child)) return;
-      final cut = switch (object.describeApproximatePaintClip(child)) {
-        final cut? => MatrixUtils.transformRect(place, cut),
-        null => null,
-      };
+      var shown = clip;
+      if (object.describeApproximatePaintClip(child) case final cut?) {
+        final here = MatrixUtils.transformRect(place, cut);
+        shown = clip == null ? here : here.intersect(clip);
+        if (shown.isEmpty || encloses(held, shown)) return;
+      }
       final inner = place.clone();
       object.applyPaintTransform(child, inner);
-      visit(
-        child,
-        inner,
-        cut == null || clip == null ? cut ?? clip : cut.intersect(clip),
-      );
+      visit(child, inner, shown);
     });
   }
 
@@ -227,10 +234,10 @@ Rect? paintedPast(
 // frame of it hold a box and paint nothing but their children.
 OwnPaint _ownPaint(
   RenderObject object,
-  OwnPaint Function(Type type) ownPaintOf,
+  OwnPaint Function(RenderObject object) ownPaintOf,
 ) => switch (object) {
   RenderLiquidGlassGeometry() || LivePaintSize() => OwnPaint.none,
-  _ => ownPaintOf(object.runtimeType),
+  _ => ownPaintOf(object),
 };
 
 // A child a parent leaves out of its layout, as an overlay does what an
@@ -254,24 +261,61 @@ bool _mayPaintAnywhere(RenderObject object) => switch (object) {
 // Where [object] paints of its own, as far as it says.
 Rect _boundsOf(RenderObject object) {
   switch (object) {
-    case RenderParagraph(:final textSize):
-      return object.paintBounds.expandToInclude(Offset.zero & textSize);
-    case RenderDecoratedBox(:final decoration):
-      final shadows = switch (decoration) {
-        BoxDecoration(:final boxShadow) => boxShadow,
-        ShapeDecoration(:final shadows) => shadows,
-        _ => null,
+    case RenderParagraph(:final textSize, :final text):
+      return _withShadows(
+        object.paintBounds.expandToInclude(Offset.zero & textSize),
+        _shadowsIn(text),
+      );
+    case RenderDecoratedBox(:final decoration) ||
+        RenderDecoratedSliver(:final decoration):
+      final (shadows, border) = switch (decoration) {
+        BoxDecoration(:final boxShadow, :final border) => (boxShadow, border),
+        ShapeDecoration(:final shadows, :final shape) => (shadows, shape),
+        _ => (null, null),
       };
-      var bounds = object.paintBounds;
-      for (final shadow in shadows ?? const <BoxShadow>[]) {
-        bounds = bounds.expandToInclude(
-          object.paintBounds
-              .shift(shadow.offset)
-              .inflate(shadow.spreadRadius + shadow.blurRadius),
-        );
-      }
-      return bounds;
+      final bounds = object.paintBounds;
+      return _withShadows(
+        bounds,
+        shadows ?? const [],
+      ).expandToInclude(bounds.inflate(math.max(0, _outsetOf(border))));
     default:
       return object.paintBounds;
   }
 }
+
+Rect _withShadows(Rect box, List<ui.Shadow> shadows) {
+  var bounds = box;
+  for (final shadow in shadows) {
+    final spread = shadow is BoxShadow ? shadow.spreadRadius : 0;
+    bounds = bounds.expandToInclude(
+      box.shift(shadow.offset).inflate(spread + shadow.blurRadius),
+    );
+  }
+  return bounds;
+}
+
+List<ui.Shadow> _shadowsIn(InlineSpan text) {
+  final shadows = <ui.Shadow>[];
+  text.visitChildren((span) {
+    if (span.style?.shadows case final own?) shadows.addAll(own);
+    return true;
+  });
+  return shadows;
+}
+
+// How far [border] draws past the box it borders.
+double _outsetOf(ShapeBorder? border) => switch (border) {
+  OutlinedBorder(:final side) => side.strokeOutset,
+  Border(:final top, :final right, :final bottom, :final left) => _most([
+    top,
+    right,
+    bottom,
+    left,
+  ]),
+  BorderDirectional(:final top, :final end, :final bottom, :final start) =>
+    _most([top, end, bottom, start]),
+  _ => 0,
+};
+
+double _most(List<BorderSide> sides) =>
+    sides.map((side) => side.strokeOutset).reduce(math.max);

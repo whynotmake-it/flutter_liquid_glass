@@ -254,6 +254,13 @@ void main() {
         ),
       ),
     ),
+    'an avatar laid out by what room it has, in a box that grows': (_) =>
+        LayoutBuilder(
+          builder: (context, room) => AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            child: _beside(_avatar),
+          ),
+        ),
     'a shadow that ends short of it': (_) => _beside(
       const DecoratedBox(
         decoration: BoxDecoration(
@@ -290,6 +297,49 @@ void main() {
         decoration: BoxDecoration(
           color: _ink,
           boxShadow: [BoxShadow(blurRadius: 16)],
+        ),
+        child: SizedBox.square(dimension: 40),
+      ),
+    ),
+    'the glow of a title': (_) => _beside(
+      const Text(
+        'Person',
+        style: TextStyle(shadows: [Shadow(blurRadius: 24)]),
+      ),
+    ),
+    'the glow of a word in a title': (_) => _beside(
+      const Text.rich(
+        TextSpan(
+          text: 'Per',
+          children: [
+            TextSpan(
+              text: 'son',
+              style: TextStyle(shadows: [Shadow(blurRadius: 24)]),
+            ),
+          ],
+        ),
+      ),
+    ),
+    'a border drawn outside its box': (_) => _beside(
+      DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border.all(
+            width: 16,
+            strokeAlign: BorderSide.strokeAlignOutside,
+          ),
+        ),
+        child: const SizedBox.square(dimension: 40),
+      ),
+    ),
+    'an outline drawn outside its shape': (_) => _beside(
+      const DecoratedBox(
+        decoration: ShapeDecoration(
+          shape: CircleBorder(
+            side: BorderSide(
+              width: 16,
+              strokeAlign: BorderSide.strokeAlignOutside,
+            ),
+          ),
         ),
         child: SizedBox.square(dimension: 40),
       ),
@@ -406,6 +456,56 @@ void main() {
       );
     }
     expect(shared, greaterThan(20));
+  }, skip: !ui.ImageFilter.isShaderFilterSupported);
+
+  testWidgets('glass on a card that follows another box shows the card in the '
+      'frame it comes up', (tester) async {
+    final link = LayerLink();
+    Widget page({required bool open}) => _page(
+      (i) => i > 0
+          ? const SizedBox()
+          : SizedBox(
+              height: 340,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  _glass(),
+                  Positioned(
+                    top: 240,
+                    child: CompositedTransformTarget(
+                      link: link,
+                      child: const SizedBox(width: 1, height: 1),
+                    ),
+                  ),
+                  if (open)
+                    CompositedTransformFollower(
+                      link: link,
+                      child: Row(
+                        children: [
+                          const RepaintBoundary(child: _avatar),
+                          const SizedBox(width: 20),
+                          Stack(
+                            children: [
+                              const SizedBox(
+                                width: 160,
+                                height: 60,
+                                child: ColoredBox(color: _ink),
+                              ),
+                              _glass(),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+    useView(tester, _view * _dpr, pixelRatio: _dpr);
+    await tester.pumpWidget(page(open: false));
+    await tester.pump();
+    await tester.pumpWidget(page(open: true));
+    expect(report.reads, hasLength(2), reason: report.notes.join('\n'));
   }, skip: !ui.ImageFilter.isShaderFilterSupported);
 
   testWidgets('what a layer carries under glass without a repaint is seen '

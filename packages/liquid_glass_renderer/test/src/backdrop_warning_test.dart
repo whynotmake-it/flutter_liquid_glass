@@ -152,6 +152,16 @@ void main() {
     expect(
       await warningsOver(
         tester,
+        Opacity(opacity: 0.5, child: filtered(frost)),
+      ),
+      isEmpty,
+      reason: 'a filter has no visibility of its own to fade by',
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await warningsOver(
+        tester,
         null,
         overAt: (frame) => Opacity(
           opacity: (frame / 30).clamp(0.01, 1),

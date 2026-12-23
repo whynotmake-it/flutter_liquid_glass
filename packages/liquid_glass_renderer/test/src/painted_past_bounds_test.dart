@@ -67,6 +67,24 @@ Widget _page(Widget content, {required bool apart, double lower = 0}) {
   );
 }
 
+/// Says when it is asked what it holds paints.
+class const _Asked(final VoidCallback onAsked)
+    extends SingleChildRenderObjectWidget {
+  this : super(child: const SizedBox(height: 4, child: _black));
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderAsked(onAsked);
+}
+
+class _RenderAsked(final VoidCallback onAsked) extends RenderProxyBox {
+  @override
+  bool paintsChild(RenderBox child) {
+    onAsked();
+    return super.paintsChild(child);
+  }
+}
+
 void main() {
   setUp(() => debugLiquidGlassReadsCopies = true);
 
@@ -273,6 +291,44 @@ void main() {
         ),
         isNull,
       );
+    });
+
+    testWidgets('where a border is drawn outside its box', (tester) async {
+      expect(
+        await past(
+          tester,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(
+                width: 6,
+                strokeAlign: BorderSide.strokeAlignOutside,
+              ),
+            ),
+          ),
+        ),
+        const Rect.fromLTRB(-6, -6, 106, 56),
+      );
+    });
+
+    testWidgets('and asks nothing a clip keeps inside them', (tester) async {
+      final asked = <int>[];
+      expect(
+        await past(
+          tester,
+          ClipRect(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 5; i++) _Asked(() => asked.add(i)),
+              ],
+            ),
+          ),
+        ),
+        isNull,
+      );
+      expect(asked, isEmpty);
+      await past(tester, _Asked(() => asked.add(0)));
+      expect(asked, isNotEmpty);
     });
 
     testWidgets('not where the child is hidden or a boundary of its own', (

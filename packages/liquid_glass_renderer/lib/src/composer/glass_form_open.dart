@@ -149,7 +149,7 @@ abstract class OpenNode extends FormNode {
     final within = form._boundary;
     if (!_boundarySought) {
       _boundarySought = true;
-      _boundary = within?.under(layer, world, form.frame);
+      _boundary = within?.under(layer, world, form);
     }
     form._boundary = _boundary ?? within;
     final changed = _refresh(form, outside);
@@ -373,25 +373,19 @@ final class _Boundary {
   // What its layer gives its children.
   final FormWorld world;
 
-  int _foundAt = -1;
-  Map<Layer, RenderObject> _under = const {};
-
   int _pastAt = -1;
   Rect? _past;
 
   // The boundary [layer], new right under this one, is of, giving its children
   // [world]; null where it is of none. The boundaries come up as this one
   // paints, so one look for them a frame costs less than that paint did.
-  _Boundary? under(Layer layer, FormWorld world, int frame) {
+  _Boundary? under(Layer layer, FormWorld world, GlassForm form) {
     if (layer is! OffsetLayer) return null;
-    if (_foundAt != frame) {
-      _foundAt = frame;
-      _under = boundariesUnder(
-        _object,
-        TransformTrackingRenderObjectMixin.layerOf,
-      );
-    }
-    final object = _under[layer];
+    final under = form._boundariesUnder[this] ??= boundariesUnder(
+      _object,
+      TransformTrackingRenderObjectMixin.layerOf,
+    );
+    final object = under[layer];
     return object == null ? null : _Boundary(object, world);
   }
 

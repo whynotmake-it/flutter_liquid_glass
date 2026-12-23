@@ -47,7 +47,8 @@ void debugWarnBackdropReads(GlassPlan plan, GlassForm form) {
           'a row, because $because. On Impeller each such read takes the '
           'frame offscreen, a pass over the whole screen; $instead.',
         );
-      case ImageRead(held: false) when read.lead.state.fades:
+      case ImageRead(held: false)
+          when read.lead.state.fades && read.lead.ask.look.glass != null:
         _count(
           form,
           read,

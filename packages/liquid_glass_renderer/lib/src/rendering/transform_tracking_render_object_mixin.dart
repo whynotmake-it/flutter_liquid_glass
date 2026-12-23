@@ -94,8 +94,10 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   /// What lies in the picture that ends where [cut] begins, the layer of
   /// this object or of the repaint boundary around it, or null where that is
   /// not to be told ([PaintedInkWalk]).
-  PaintedInk? inkBefore(Layer cut, OwnPaint Function(Type type) ownPaintOf) =>
-      PaintedInkWalk(this, cut, layerOf, ownPaintOf).find();
+  PaintedInk? inkBefore(
+    Layer cut,
+    OwnPaint Function(RenderObject object) ownPaintOf,
+  ) => PaintedInkWalk(this, cut, layerOf, ownPaintOf).find();
 
   /// The layer [object] paints in, which only render objects may ask.
   static Layer? layerOf(RenderObject object) => object.layer;

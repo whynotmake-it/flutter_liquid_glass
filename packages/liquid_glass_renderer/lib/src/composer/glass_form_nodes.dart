@@ -66,8 +66,10 @@ final class PictureNode extends FormNode {
   Rect? _past;
   bool _pastRead = true;
 
-  // Whether its canvas bounds may be less than what it draws.
-  bool get _mayPaintPast => true;
+  // Whether its canvas bounds may be less than what it draws: a repaint
+  // boundary's picture has the bounds of the boundary, one of what glass paints
+  // its own.
+  bool get _mayPaintPast => owner == null;
 
   Rect? _readPast(GlassForm form, FormWorld world) {
     final boundary = form._boundary;
@@ -90,7 +92,8 @@ final class PictureNode extends FormNode {
     final bounds = layer.canvasBounds;
     if (identical(drawn, picture) &&
         (identical(bounds, local) || bounds == local) &&
-        _seen == world.stamp) {
+        _seen == world.stamp &&
+        (_pastRead || _holdsScreen(form, world))) {
       return false;
     }
     final before = screen;
@@ -104,8 +107,8 @@ final class PictureNode extends FormNode {
       _pastRead = !_mayPaintPast || drawn == null;
     }
     // A page whose bounds hold the screen shows nothing past them until it
-    // moves.
-    if (!_pastRead && !encloses(_canvasIn(world), form.screen)) {
+    // moves or the screen grows.
+    if (!_pastRead && !_holdsScreen(form, world)) {
       _pastRead = true;
       _past = _readPast(form, world);
     }
@@ -171,6 +174,9 @@ final class PictureNode extends FormNode {
   // Where it lies on the screen under [world].
   Rect _canvasIn(FormWorld world) =>
       world.reaching(local.shift(world.canvasShift));
+
+  bool _holdsScreen(GlassForm form, FormWorld world) =>
+      encloses(_canvasIn(world), form.screen);
 
   Rect _placeIn(FormWorld world) {
     final canvas = _canvasIn(world);
