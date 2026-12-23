@@ -110,7 +110,11 @@ class const _RegularChrome({
 
 class _RegularChromeState() extends State<_RegularChrome> {
   late final MotionClock _clock = MotionClockScope.of(context);
-  late final _hiding = GlassTabBarHiding(clock: _clock, floats: false);
+  late final _hiding = GlassTabBarHiding(
+    clock: _clock,
+    floats: false,
+    navigator: Navigator.maybeOf(context),
+  );
   late final _motion = TabSidebarMotion(
     clock: _clock,
     side: widget.sidebarWidth,

@@ -43,6 +43,22 @@ Widget _page(String title, {List<GlassBarEntry> trailing = const []}) =>
       child: const ColoredBox(color: Color(0xFFFFFFFF)),
     );
 
+class const _BarPage(String name) extends Page<void> {
+  this : super(name: name);
+
+  @override
+  Route<void> createRoute(BuildContext context) => switch (name) {
+    'Foreign' => PageRouteBuilder<void>(
+      settings: this,
+      pageBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFFFFFFF)),
+    ),
+    final name => GlassPageRoute<void>(
+      settings: this,
+      builder: (_) => _page(name!, trailing: [barIcon(name)]),
+    ),
+  };
+}
+
 // The view of a navigator's navigation bar; its toolbar has a view of its
 // own.
 final _navigationBar = find.byWidgetPredicate(
@@ -1659,6 +1675,102 @@ void main() {
     final share = tester.getCenter(find.byKey(const Key('share'))).dx;
     expect(tinted.single.left < done && done < tinted.single.right, isTrue);
     expect(tinted.single.left < share && share < tinted.single.right, isFalse);
+  });
+
+  testWidgets('a glass page popped from over a dialog gives the bar back to '
+      'the glass page under the dialog', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      _app(navigator, _page('Home', trailing: [barIcon('plus')])),
+    );
+    await tester.pump();
+    unawaited(
+      navigator.currentState!.push(
+        RawDialogRoute<void>(
+          pageBuilder: (_, _, _) => const Center(child: Text('Dialog')),
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    unawaited(
+      navigator.currentState!.push(
+        GlassPageRoute<void>(
+          builder: (_) => _page('C', trailing: [barIcon('c')]),
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    expect(find.byKey(const Key('plus')), findsNothing);
+    navigator.currentState!.pop();
+    await tester.settleMotion();
+    expect(find.text('Dialog'), findsOneWidget);
+    expect(find.byKey(const Key('c')), findsNothing);
+    expect(tester.getCenter(find.byKey(const Key('plus'))).dx, 364);
+  });
+
+  testWidgets('a glass page left alone as the pages over it go in one update '
+      'shows its bar, a page that is not glass among them', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final names = ValueNotifier(['Home', 'Foreign', 'C']);
+    addTearDown(names.dispose);
+    await tester.pumpWidget(
+      _app(
+        GlobalKey<NavigatorState>(),
+        ValueListenableBuilder(
+          valueListenable: names,
+          builder: (context, names, _) => Navigator(
+            onDidRemovePage: (_) {},
+            pages: [for (final name in names) _BarPage(name)],
+          ),
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    expect(tester.getCenter(find.byKey(const Key('C'))).dx, 364);
+    names.value = ['Home'];
+    await tester.settleMotion();
+    expect(find.byKey(const Key('C')), findsNothing);
+    expect(tester.getCenter(find.byKey(const Key('Home'))).dx, 364);
+  });
+
+  testWidgets('a custom item that changes its width changes its capsule', (
+    tester,
+  ) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final width = ValueNotifier<double>(40);
+    addTearDown(width.dispose);
+    await tester.pumpWidget(
+      _app(
+        GlobalKey<NavigatorState>(),
+        _page(
+          'Home',
+          trailing: [
+            GlassBarItem.custom(
+              child: ValueListenableBuilder(
+                valueListenable: width,
+                builder: (context, width, _) =>
+                    SizedBox(key: const Key('item'), width: width, height: 22),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    final rest = _barUnions(tester).single;
+    for (final next in [160.0, 40.0]) {
+      width.value = next;
+      await tester.pump(glassPumpStep);
+      final item = tester.getRect(find.byKey(const Key('item')));
+      final glass = _barUnions(tester).single;
+      expect(item.width, next);
+      expect(glass.width, rest.width + next - 40, reason: 'at $next');
+      expect(glass.center.dx, item.center.dx);
+      expect(glass.right, rest.right);
+      await tester.settleMotion();
+      expect(_barUnions(tester).single, glass);
+    }
   });
 }
 

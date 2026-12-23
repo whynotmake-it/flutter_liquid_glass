@@ -8,6 +8,7 @@ Widget _app(
   ScrollController scroll, {
   double keyboard = 0,
   VoidCallback? onItem,
+  String? largeTitle = 'Notes',
 }) => MediaQuery(
   data: MediaQueryData(
     size: const Size(402, 874),
@@ -20,7 +21,7 @@ Widget _app(
     child: GlassTestScope(
       child: GlassPageScaffold(
         navigationBar: GlassNavigationBar(
-          largeTitle: const Text('Notes'),
+          largeTitle: largeTitle == null ? null : Text(largeTitle),
           trailing: [
             if (onItem != null)
               GlassBarItem(
@@ -337,5 +338,25 @@ void main() {
     await tester.settleMotion();
     expect(_opacityAbove(tester, title), 1);
     expect(tester.getTopLeft(title).dy, 62 + 54 + 3.67);
+  });
+
+  testWidgets('a large title that leaves the bar during a search, and comes '
+      'back, leaves the field under the status bar', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final search = TextEditingController();
+    final scroll = ScrollController();
+    addTearDown(search.dispose);
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(_app(search, scroll));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('field')));
+    await tester.settleMotion();
+    for (final title in [null, 'Notes']) {
+      await tester.pumpWidget(_app(search, scroll, largeTitle: title));
+      expect(_field(tester), const Rect.fromLTRB(16, 62, 332, 106));
+      expect(tester.getTopLeft(find.text('Row 0')).dy, 222 - 106);
+      await tester.settleMotion();
+      expect(_field(tester), const Rect.fromLTRB(16, 62, 332, 106));
+    }
   });
 }

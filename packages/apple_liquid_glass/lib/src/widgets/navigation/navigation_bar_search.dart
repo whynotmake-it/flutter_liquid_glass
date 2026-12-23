@@ -57,6 +57,15 @@ class _StackedSearchState() extends State<StackedSearch> with SearchLaw {
   }
 
   @override
+  void didUpdateWidget(StackedSearch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.travel != oldWidget.travel ||
+        !identical(widget.lift, oldWidget.lift)) {
+      _lifted();
+    }
+  }
+
+  @override
   void dispose() {
     _shown.removeListener(_lifted);
     widget.lift?.value = 0;

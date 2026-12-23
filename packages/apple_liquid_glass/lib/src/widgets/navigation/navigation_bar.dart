@@ -530,6 +530,7 @@ class _GlassNavigationBarState() extends State<GlassNavigationBar> {
       _searching?.removeListener(_searched);
       _searching = searching?..addListener(_searched);
     }
+    if (_risen) _rise();
     final active = GlassContentScroll.maybeFollowedOf(context);
     if (identical(active, _active)) return;
     _active?.removeListener(_follow);
@@ -545,13 +546,21 @@ class _GlassNavigationBarState() extends State<GlassNavigationBar> {
       _laidOut = false;
       _scrolled();
     }
+    if (_risen) _rise();
   }
 
-  void _searched() {
+  // The bar's row and the page stand as high as the toolbar's search has
+  // them.
+  void _rise() {
     final f = _searching?.value ?? 0;
     final travel = _rowHeight + widget._large;
     _rowRise.value = -travel * f;
     _pageLift?.value = -travel * f;
+  }
+
+  void _searched() {
+    _rise();
+    final f = _searching?.value ?? 0;
     final t = _clock.now;
     _searchedBy.write(t, f);
     if (f > 0) {

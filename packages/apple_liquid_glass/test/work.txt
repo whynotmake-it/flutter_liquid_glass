@@ -5,8 +5,8 @@
 GlassActivityIndicator spinning 0 0 2 16 0 21
 GlassListEditing editing on change 795 666 441 102 0 1
 GlassListEditing editing on moving 0 342 297 102 0 25
-GlassMenuAnchor open change 212 88 128 41 0 1
-GlassMenuAnchor open moving 20 9 76 42 1 51
+GlassMenuAnchor open change 212 88 130 41 0 1
+GlassMenuAnchor open moving 20 9 78 42 1 51
 GlassMenuAnchor open rest 0 0 0 27 0 1
 GlassPageView page turn drag 5 6 7 24 0 8
 GlassPageView page turn settle 45 6 7 24 0 33
@@ -19,17 +19,17 @@ GlassSliverListSection reorder drag 351 36 38 79 0 15
 GlassSliverListSection reorder drop 368 37 39 79 0 21
 GlassSwipeActions swipe drag 6 20 30 15 0 12
 GlassSwipeActions swipe settle 2 20 39 20 0 46
-showGlassFullScreen zoom close 112 22 109 68 0 39
-showGlassFullScreen zoom drag 63 22 109 64 0 12
+showGlassFullScreen zoom close 112 22 111 68 0 39
+showGlassFullScreen zoom drag 63 22 111 64 0 12
 showGlassFullScreen zoom drag return 64 9 70 64 0 32
-showGlassFullScreen zoom open 309 144 145 68 0 46
+showGlassFullScreen zoom open 309 144 147 68 0 46
 showGlassSheet drag dragging 10 65 67 70 0 30
 showGlassSheet drag rest 0 0 0 58 0 1
 showGlassSheet drag settle 7 67 70 76 0 34
-showGlassSheet liquid close 92 20 100 66 1 47
-showGlassSheet liquid close docked 92 20 85 89 1 50
-showGlassSheet liquid open 380 255 148 66 1 44
-showGlassSheet zoom close 92 6 80 60 0 30
-showGlassSheet zoom open 317 199 153 60 0 38
+showGlassSheet liquid close 92 20 102 66 1 47
+showGlassSheet liquid close docked 92 20 87 89 1 50
+showGlassSheet liquid open 380 255 150 66 1 44
+showGlassSheet zoom close 92 6 82 60 0 30
+showGlassSheet zoom open 317 199 155 60 0 38
 showGlassSheet zoom scrub 0 2 32 58 0 12
 showGlassSheet zoom scrub return 0 2 32 58 0 32

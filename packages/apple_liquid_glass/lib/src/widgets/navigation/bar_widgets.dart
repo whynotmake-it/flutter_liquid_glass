@@ -141,7 +141,7 @@ class _GlassBarSlotState() extends State<GlassBarSlot> {
     final host = link.host;
     Widget bar(GlassBarKind kind, GlobalKey key) =>
         identical(host.painter.value, link)
-        ? KeyedSubtree(
+        ? _MovingSemantics(
             key: key,
             child: GlassBarView(host: host, kind: kind),
           )
@@ -172,6 +172,26 @@ class _GlassBarSlotState() extends State<GlassBarSlot> {
         ),
       ),
     );
+  }
+}
+
+/// Builds the semantics of a bar anew in each page's slot.
+///
+/// A bar that moves into a page under a dialog moves out of the semantics
+/// tree, and the framework goes on placing its nodes by the slot they left,
+/// which fails its own assertion.
+class const _MovingSemantics({required super.child, super.key})
+    extends SingleChildRenderObjectWidget {
+  @override
+  _RenderMovingSemantics createRenderObject(BuildContext context) =>
+      _RenderMovingSemantics();
+}
+
+class _RenderMovingSemantics() extends RenderProxyBox {
+  @override
+  void detach() {
+    super.detach();
+    clearSemantics();
   }
 }
 

@@ -921,12 +921,7 @@ class _GlassContainerState()
   @override
   void initState() {
     super.initState();
-    // After the frame: islands of the container's first frame stand in
-    // place, a flag reset.
-    SchedulerBinding.instance.addPostFrameCallback(
-      (_) => _settled = true,
-      debugLabel: 'GlassContainer.settled',
-    );
+    _standInPlace();
     _recordAfterFrame();
   }
 
@@ -977,6 +972,9 @@ class _GlassContainerState()
       if (_yielded) takeSlot(null, opacity: 0);
       _slot = slot;
       slot?.turns.join(this);
+      // Its islands go by other names in another slot, and none of them moves
+      // for it.
+      if (_settled) _standInPlace();
     }
     final route = slot == null ? null : ModalRoute.of(context);
     if (!identical(route, _route)) {
@@ -1114,18 +1112,21 @@ class _GlassContainerState()
       _adopt(given.departures, given.ghosts, unions, opacity: opacity);
       from._standAside();
     } else {
-      if (_yielded) {
-        _settled = false;
-        // After the frame: the islands stand in place in this one, as in the
-        // container's first, a flag reset.
-        SchedulerBinding.instance.addPostFrameCallback(
-          (_) => _settled = true,
-          debugLabel: 'GlassContainer.settled',
-        );
-      }
+      if (_yielded) _standInPlace();
       _comeIn();
     }
     _host?.scheduleResolve();
+  }
+
+  // The islands that come into the container in this frame stand in place at
+  // once, as in its first.
+  void _standInPlace() {
+    _settled = false;
+    // After the frame: the islands stood in place in it, a flag reset.
+    SchedulerBinding.instance.addPostFrameCallback(
+      (_) => _settled = true,
+      debugLabel: 'GlassContainer.settled',
+    );
   }
 
   // The islands that waited come into the container, as new ones do.

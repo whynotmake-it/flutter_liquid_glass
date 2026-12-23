@@ -130,6 +130,7 @@ class _GlassFloatingTabBarState() extends State<GlassFloatingTabBar> {
   late final _hiding = GlassTabBarHiding(
     clock: MotionClockScope.of(context),
     floats: true,
+    navigator: Navigator.maybeOf(context),
   );
   late final _takesTouches = MotionSelection(
     () => _hiding.shown.target == 1,

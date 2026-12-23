@@ -667,6 +667,7 @@ final class _Bar(final GlassBarHost host, final GlassBarKind kind) {
         _backTitleWidths[_backTitleIn(look, shown)] = backWidth;
       }
     }
+    final stood = host._shown?._layouts[kind];
     final pages = host._measured(this).toList();
     final rooms = <(GlassPageBarLink, GlassTitleRoom)>[];
     prominent.clear();
@@ -769,8 +770,9 @@ final class _Bar(final GlassBarHost host, final GlassBarKind kind) {
         from: from,
       );
     }
-    if (pending.isEmpty && resized) {
-      final layout = host._shown?._layouts[kind] ?? const [];
+    final layout = host._shown?._layouts[kind] ?? const [];
+    final moved = stood != null && !listEquals(stood, layout);
+    if (pending.isEmpty && (resized || moved)) {
       motion.setLayout(host._now, layout, animated: false);
       _islandsHeadTo(layout, null, host._now);
     }

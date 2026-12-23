@@ -1,6 +1,7 @@
 // A floating tab bar turns into the islands of a page that hides it, and back,
 // as the islands of one container turn into others.
 
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
@@ -836,5 +837,116 @@ void main() {
       isNull,
     );
     expect(tester.probeGlassContainer(find.byKey(_line)).islands, hasLength(2));
+  });
+
+  double barShown(WidgetTester tester) => tester
+      .widget<MotionTransition>(
+        find
+            .ancestor(
+              of: find.byType(GlassTabBar),
+              matching: find.byType(MotionTransition),
+            )
+            .first,
+      )
+      .opacity!
+      .value;
+
+  int lineShown(WidgetTester tester) => tester
+      .probeGlassContainer(find.byKey(_line))
+      .bodies
+      .where((body) => body.opacity > 0.001)
+      .length;
+
+  testWidgets('a dialog over a page that hides the bar leaves the bar '
+      'hidden, and a page over it brings the bar back', (tester) async {
+    await pumpBar(tester, _bar(), home: const _Page());
+    final hidden = barShown(tester);
+    expect(lineShown(tester), 2);
+    unawaited(
+      navigator.currentState!.push(
+        RawDialogRoute<void>(
+          pageBuilder: (_, _, _) => const Center(child: Text('Alert')),
+        ),
+      ),
+    );
+    await tester.pumpMotionFrames(4);
+    await tester.settleMotion();
+    expect(find.text('Alert'), findsOneWidget);
+    expect((barShown(tester), lineShown(tester)), (hidden, 2));
+    navigator.currentState!.pop();
+    await tester.settleMotion();
+    expect((barShown(tester), lineShown(tester)), (hidden, 2));
+    unawaited(
+      navigator.currentState!.push(
+        GlassPageRoute<void>(builder: (_) => _plain),
+      ),
+    );
+    await tester.settleMotion();
+    expect(barShown(tester), 1);
+  });
+
+  testWidgets('a page that hides the bar it stands beside keeps it hidden '
+      'under a page over them both', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    await tester.pumpWidget(
+      GlassTestApp(
+        home: GlassFloatingTabBar(tabBar: _bar(), child: const _Page()),
+      ),
+    );
+    await tester.settleMotion();
+    unawaited(
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(GlassPageRoute<void>(builder: (_) => _plain)),
+    );
+    await tester.pumpMotionFrames(6);
+    expect(lineShown(tester), 2);
+  });
+
+  testWidgets("a page's line stands as it is where the window grows wide "
+      'and the bar gives way to a sidebar, and back', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    await tester.pumpWidget(
+      GlassTestApp(
+        home: GlassTabScaffold(
+          tabs: [
+            for (final name in ['One', 'Two'])
+              GlassTab(
+                id: name,
+                icon: _icon,
+                label: Text(name),
+                builder: (context) => name == 'One' ? const _Page() : _plain,
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    void stands(String reason) {
+      final bodies = tester.probeGlassContainer(find.byKey(_line)).bodies;
+      expect(
+        [
+          for (final body in bodies)
+            if (body.opacity > 0.001) (body.opacity, body.rect.height),
+        ],
+        [(1, 50), (1, 50)],
+        reason: reason,
+      );
+    }
+
+    stands('at rest');
+    for (final (size, reason) in [
+      (const Size(1180, 820), 'wide'),
+      (const Size(402, 874), 'narrow again'),
+    ]) {
+      tester.view.physicalSize = size * tester.view.devicePixelRatio;
+      await tester.pump(glassPumpStep);
+      for (var i = 0; i < 6; i++) {
+        stands('$reason, frame $i');
+        await tester.pump(glassPumpStep);
+      }
+      await tester.settleMotion();
+      stands('$reason, at rest');
+    }
   });
 }

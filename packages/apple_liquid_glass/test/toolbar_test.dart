@@ -788,9 +788,12 @@ void main() {
       FocusNode? focus,
       bool bar = false,
       bool item = true,
+      String? largeTitle = 'Mail',
     }) => GlassPageScaffold(
       navigationBar: bar
-          ? const GlassNavigationBar(largeTitle: Text('Mail'))
+          ? GlassNavigationBar(
+              largeTitle: largeTitle == null ? null : Text(largeTitle),
+            )
           : null,
       toolbar: GlassToolbar(
         items: [
@@ -813,7 +816,7 @@ void main() {
           ),
         ],
       ),
-      child: const SizedBox.expand(),
+      child: const SafeArea(child: SizedBox.expand(key: Key('content'))),
     );
 
     Widget search(
@@ -822,9 +825,16 @@ void main() {
       FocusNode? focus,
       bool bar = false,
       bool item = true,
+      String? largeTitle = 'Mail',
       GlassTestKeyboard? keyboardReader,
     }) => _app(
-      page(controller, focus: focus, bar: bar, item: item),
+      page(
+        controller,
+        focus: focus,
+        bar: bar,
+        item: item,
+        largeTitle: largeTitle,
+      ),
       keyboard: keyboard,
       keyboardReader: keyboardReader,
     );
@@ -1013,6 +1023,39 @@ void main() {
       await tester.tap(find.bySemanticsLabel('Close'));
       await tester.pumpWidget(search(controller, focus: focus, bar: true));
       expect(title(), rest);
+    });
+
+    testWidgets('focused, a large title that leaves the navigation bar '
+        'leaves the page where it rose to', (tester) async {
+      GlassTestWindows.iPhone.apply(tester);
+      final controller = GlassSearchController();
+      final focus = FocusNode();
+      addTearDown(controller.dispose);
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(search(controller, focus: focus, bar: true));
+      await tester.pump();
+      double content() =>
+          tester.getTopLeft(find.byKey(const Key('content'))).dy;
+      final rest = content();
+      focus.requestFocus();
+      await tester.pump();
+      Future<void> show(String? largeTitle) => tester.pumpWidget(
+        search(
+          controller,
+          focus: focus,
+          keyboard: 336,
+          bar: true,
+          largeTitle: largeTitle,
+        ),
+      );
+      await show('Mail');
+      await tester.settleMotion();
+      final risen = content();
+      expect(risen, lessThan(rest - 90));
+      for (final title in [null, 'Mail']) {
+        await show(title);
+        expect(content(), risen);
+      }
     });
 
     testWidgets('focused, its item taken out of the toolbar lets the '

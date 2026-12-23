@@ -192,6 +192,10 @@ final class GlassTabBarHiding({
   /// Whether a bar floats there, whose place a page may take; a sidebar has
   /// none to give.
   required final bool floats,
+
+  /// The navigator the bar stands in, or null without one: a route of it over
+  /// a page beside the bar is over the bar too, and does not bring it back.
+  final NavigatorState? navigator,
 }) {
   /// Creates the hiding of a bar that shows, on [clock].
   this : shown = MotionValue<double>(1, clock: clock);

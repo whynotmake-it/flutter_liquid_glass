@@ -655,7 +655,15 @@ final class GlassBarHost {
 
   /// Reports whether a route that is not a glass page covers [link]'s page.
   void coveredChanged(GlassPageBarLink link, {required bool covered}) {
+    final uncovered = link._coveredByForeign && !covered;
     link._coveredByForeign = covered;
+    // The pages over it left together, the foreign one among them: no pop
+    // tells of it, and nothing has the bars.
+    if (!uncovered || _shown != null) return;
+    _show(link);
+    for (final bar in _bars.values) {
+      bar.enqueue(_Change(link, _now, bar.pushSpec));
+    }
   }
 
   /// Reports that a route that is not a glass page left [link]'s page on
@@ -678,7 +686,7 @@ final class GlassBarHost {
     bool crossFades = false,
   }) {
     if (!identical(link, _shown)) return;
-    final below = link._below;
+    final below = link._below ?? _liveUnder(link);
     _show(below);
     _unswipe();
     for (final bar in _bars.values) {
@@ -690,6 +698,15 @@ final class GlassBarHost {
         ),
       );
     }
+  }
+
+  // The glass page that shows under [link]'s, over which a route that is not
+  // a page stands between them: a dialog or a sheet pushed [link]'s page.
+  GlassPageBarLink? _liveUnder(GlassPageBarLink link) {
+    final at = _pages.indexOf(link);
+    if (at < 1) return null;
+    final under = _pages[at - 1];
+    return under._coveredByForeign ? null : under;
   }
 
   /// Reports that [link]'s page left the overlay: the topmost glass page

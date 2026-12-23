@@ -256,8 +256,23 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
     _hidesTabBar =
         widget.hidesTabBar &&
         GlassTabShown.of(context) &&
-        (route?.isCurrent ?? true);
+        (route == null ||
+            identical(route.navigator, tabBar?.navigator) ||
+            !_isCovered(route));
     _tellTabBar();
+  }
+
+  // Whether a page covers the page of [route]. A dialog or a menu over it
+  // leaves it showing, unless they stand over a page that hides it whole.
+  bool _isCovered(ModalRoute<Object?> route) {
+    final hidden = !followsMotion(context);
+    if (route.isCurrent) return false;
+    Route<Object?>? top;
+    route.navigator?.popUntil((present) {
+      top = present;
+      return true;
+    });
+    return hidden || top is PageRoute;
   }
 
   // A pop leaves the popped page's build alone: its route's animation tells
