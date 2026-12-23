@@ -151,4 +151,42 @@ void main() {
     );
     expect(controller.present, throwsAssertionError);
   });
+
+  testWidgets('portals that swap their controllers present by them', (
+    tester,
+  ) async {
+    final controllers = [
+      PresentationPortalController(),
+      PresentationPortalController(),
+    ];
+    Widget portals(List<PresentationPortalController> order) => WidgetsApp(
+      color: const Color(0xFF000000),
+      pageRouteBuilder: <T>(settings, builder) => PageRouteBuilder<T>(
+        settings: settings,
+        pageBuilder: (context, _, _) => builder(context),
+      ),
+      builder: (context, child) => Overlay.wrap(
+        child: Column(
+          children: [
+            for (final controller in order)
+              PresentationPortal(
+                controller: controller,
+                presentation: Presentation<void, _Card>(
+                  motion: (environment) => _Card(clock: environment.clock),
+                  builder: (context, motion) => const SizedBox.expand(),
+                ),
+                child: const SizedBox(width: 10, height: 10),
+              ),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(portals(controllers));
+    await tester.pumpWidget(portals(controllers.reversed.toList()));
+    for (final controller in controllers) {
+      controller.present();
+      expect(controller.isPresented, isTrue);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
 }

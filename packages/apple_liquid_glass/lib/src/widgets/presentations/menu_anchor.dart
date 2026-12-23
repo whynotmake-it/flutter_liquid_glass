@@ -305,6 +305,7 @@ abstract class _MenuHost<W extends StatefulWidget>() extends State<W> {
       case MenuHighlightChanged(:final from, :final to):
         _content.highlight(from, to);
       case MenuActivated(:final target):
+        if (_motion?.isAboutToClose ?? false) _portal.releaseBack();
         _content.activate(target);
     }
   }
@@ -447,8 +448,9 @@ abstract class _MenuHost<W extends StatefulWidget>() extends State<W> {
 
   // Showing is a change of structure: the source says it is expanded.
   void _shown(bool showing) {
-    if (showing == _showing || !mounted) return;
-    setState(() => _showing = showing);
+    if (showing == _showing) return;
+    _showing = showing;
+    if (mounted) setState(() {});
     _reportShowing(showing);
   }
 

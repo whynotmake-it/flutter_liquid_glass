@@ -288,6 +288,7 @@ final class MenuMotion._({
   static const _radiusSlot = #radius;
   static const _containerSlot = #container;
   static const _closeKickSlot = #closeKick;
+  static const _closeSlot = #close;
 
   late final _KickLoop _kicks;
   late final FusionTurns _fusions = FusionTurns(_tuning);
@@ -577,6 +578,10 @@ final class MenuMotion._({
 
   /// Whether the menu is closing.
   bool get isClosing => _phase == _Phase.closing;
+
+  /// Whether the menu is about to close: a row was chosen or a tap fell
+  /// outside, and it still stands for the moment before its close starts.
+  bool get isAboutToClose => isOpen && isScheduled(_closeSlot);
 
   /// Whether closing cards use the carrier's matched glass copy: from the
   /// close's kick on, the card's own glass leaves and its rows and the
@@ -1181,7 +1186,7 @@ final class MenuMotion._({
   /// [MenuTuning.dismissDelay].
   void closeAfterRelease(double t) {
     _take(t);
-    at(t + _tuning.dismissDelay, _close);
+    _closeAt(t + _tuning.dismissDelay);
   }
 
   /// Sends the top submenu card back into its row as a finger lifted on
@@ -1429,6 +1434,10 @@ final class MenuMotion._({
     }
     _frameMemo = null;
     _takeEarlyTouch(t);
+  }
+
+  void _closeAt(double t) {
+    if (!isScheduled(_closeSlot)) at(t, _close, slot: _closeSlot);
   }
 
   void _close(double t) {

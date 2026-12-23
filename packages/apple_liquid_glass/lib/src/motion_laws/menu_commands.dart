@@ -39,9 +39,9 @@ extension _MenuCommands on MenuMotion {
     if (row != null && target != null && target.kind == MenuTargetKind.action) {
       _setHighlight(row, 0);
       at(t + _tuning.actionDelay, (double s) => _activate(s, 0, row));
-      at(t + _tuning.earlyCloseDelay, _close);
+      _closeAt(t + _tuning.earlyCloseDelay);
     } else if (!_onMenu(release.position)) {
-      at(t + _tuning.earlyCloseDelay, _close);
+      _closeAt(t + _tuning.earlyCloseDelay);
     }
   }
 
@@ -86,9 +86,8 @@ extension _MenuCommands on MenuMotion {
             ? _tuning.actionDelay
             : _tuning.submenuActionDelay;
         at(t + delay, (double s) => _activate(s, card, index));
-        at(
+        _closeAt(
           t + (card == 0 ? _tuning.dismissDelay : _tuning.submenuCloseDelay),
-          _close,
         );
     }
   }

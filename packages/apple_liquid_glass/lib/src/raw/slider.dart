@@ -488,7 +488,8 @@ class _RawGlassSliderState()
   };
 
   void _command(ValueCommand command) {
-    if (widget.onChanged == null) return;
+    // A finger on the thumb says the value until it lifts.
+    if (widget.onChanged == null || _input.pressed) return;
     final from = _unit(widget.value);
     final unit = switch (command) {
       ValueCommand.increase => _stepFrom(from, 1),

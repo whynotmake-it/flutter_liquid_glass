@@ -222,7 +222,13 @@ final class _ExteriorPan(final _SheetViewState sheet) extends Interaction {
           )
           when pointer == _pointer:
         _pointer = null;
-        if (_picked) sheet._release(time, heldStill ? 0 : globalVelocity.dy);
+        if (_picked) {
+          sheet._release(
+            _SheetPull.sheet,
+            time,
+            heldStill ? 0 : globalVelocity.dy,
+          );
+        }
       case PointerCancelInput(:final pointer, :final time)
           when pointer == _pointer:
         _pointer = null;

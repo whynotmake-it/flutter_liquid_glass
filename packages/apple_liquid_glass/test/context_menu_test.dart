@@ -784,6 +784,46 @@ void main() {
       reason: 'another repaint boundary repaints',
     );
   });
+
+  testWidgets('a row whose menu deletes it still tells the app the menu '
+      'closed', (tester) async {
+    var deleted = false;
+    var closes = 0;
+    await tester.pumpWidget(
+      GlassTestApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => Column(
+            children: [
+              const SizedBox(height: 200),
+              Text('closed $closes'),
+              if (!deleted)
+                GlassContextMenu(
+                  onClose: () => setState(() => closes++),
+                  menuChildren: [
+                    GlassMenuItem(
+                      title: 'Delete',
+                      onPressed: () => setState(() => deleted = true),
+                    ),
+                  ],
+                  child: const SizedBox(
+                    width: 200,
+                    height: 60,
+                    child: Text('Row'),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.longPress(find.text('Row'));
+    await tester.settleMotion();
+    await tester.tap(find.text('Delete'));
+    await tester.settleMotion();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Row'), findsNothing);
+    expect(find.text('closed 1'), findsOneWidget);
+  });
 }
 
 Future<void> _secondaryClick(WidgetTester tester, Offset position) async {

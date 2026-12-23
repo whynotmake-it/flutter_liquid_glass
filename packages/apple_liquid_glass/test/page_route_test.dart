@@ -871,4 +871,59 @@ void main() {
       });
     }
   });
+
+  for (final (name, returns) in [
+    ('is under a back swipe', false),
+    ('returns from a cancelled one', true),
+  ]) {
+    testWidgets(
+      'a page removed while it $name leaves the page below to touch',
+      (
+        tester,
+      ) async {
+        final navigator = GlobalKey<NavigatorState>();
+        var taps = 0;
+        await tester.pumpWidget(
+          WidgetsApp(
+            navigatorKey: navigator,
+            color: const Color(0xFF000000),
+            pageRouteBuilder: <T>(settings, builder) =>
+                GlassPageRoute<T>(builder: builder, settings: settings),
+            builder: (context, child) => GlassTestScope(child: child!),
+            home: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => taps++,
+              child: const Center(child: Text('Home')),
+            ),
+          ),
+        );
+        final route = GlassPageRoute<void>(builder: (_) => _page('Page'));
+        unawaited(navigator.currentState!.push(route));
+        await tester.settleMotion();
+        final finger = await tester.startGesture(const Offset(3, 300));
+        Future<void> move(double dx) async {
+          for (var i = 0; i < 10; i++) {
+            await finger.moveBy(Offset(dx, 0));
+            await tester.pump(glassPumpStep);
+          }
+        }
+
+        await move(12);
+        expect(navigator.currentState!.userGestureInProgress, isTrue);
+        if (returns) {
+          await move(-8);
+          await finger.up();
+          await tester.pump(glassPumpStep);
+          expect(navigator.currentState!.userGestureInProgress, isTrue);
+        }
+        navigator.currentState!.removeRoute(route);
+        await tester.pump();
+        if (!returns) await finger.up();
+        await tester.settleMotion();
+        expect(navigator.currentState!.userGestureInProgress, isFalse);
+        await tester.tapAt(const Offset(400, 300));
+        expect(taps, 1);
+      },
+    );
+  }
 }

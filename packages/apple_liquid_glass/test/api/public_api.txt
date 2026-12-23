@@ -9702,6 +9702,7 @@ final class PresentationPortalController
   bool get isPresented
   OverlayState get overlay
   void present()
+  void releaseBack()
 class PresentationRoute (see package:apple_liquid_glass/apple_liquid_glass.dart)
 mixin PresentationRouteMixin<T> on ModalRoute<T>
   void beginInteraction()
@@ -11259,6 +11260,7 @@ final class MenuMotion extends Motion with Presented, Sourced
   int get highlightedCard
   static double get holdDuration
   void holdOpen(double t, Offset position)
+  bool get isAboutToClose
   bool get isArming
   bool get isClosing
   bool get isOpen

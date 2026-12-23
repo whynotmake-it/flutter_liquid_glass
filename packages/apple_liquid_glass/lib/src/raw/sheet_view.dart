@@ -229,8 +229,11 @@ class _SheetViewState()
     onUpdate: _dragUpdate,
     // A finger that held still before it lifted releases at the speed of
     // its last moves, as UIKit's sheet pan reads it.
-    onEnd: (details) => _release(details.time, details.velocity.dy),
-    onCancel: (t) => _motion?.dragCancel(_frameTime),
+    onEnd: (details) =>
+        _release(_SheetPull.sheet, details.time, details.velocity.dy),
+    onCancel: (_) {
+      if (_pulledBy(_SheetPull.sheet)) _motion?.dragCancel(_frameTime);
+    },
   );
   late final List<Interaction> _interactions = [_SheetTouch(this), _drag];
   EdgeInsets _padding = EdgeInsets.zero;
@@ -263,6 +266,9 @@ class _SheetViewState()
   double _deepCover = 0;
   double? _fitted;
   double _dragY = 0;
+  // Which drag moves the sheet while its motion drags: a second finger's
+  // waits until the first one's ends.
+  _SheetPull _pull = _SheetPull.sheet;
   // The stamp of the latest event of a touch on the sheet, which a drag
   // the content's scrollable hands on happens at.
   double _stamp = 0;
@@ -841,6 +847,7 @@ class _SheetViewState()
       return false;
     }
     motion.dismissible = _dismissAllowed;
+    _pull = _SheetPull.sheet;
     motion.dragStart(t, top);
     motion.dragUpdate(t, y);
     _deliver();
@@ -856,8 +863,9 @@ class _SheetViewState()
   void _dragStart(DragInteractionDetails details) {
     _touchDragged = true;
     final motion = _motion;
-    if (motion == null || _dismissing) return;
+    if (motion == null || _dismissing || motion.isDragging) return;
     motion.dismissible = _dismissAllowed;
+    _pull = _SheetPull.sheet;
     // The translation has the slop taken out, so the sheet catches up to
     // the finger less the slop at once, as UIKit's pan does when it begins.
     motion.dragStart(details.time, 0, at: _grip(motion));
@@ -868,16 +876,17 @@ class _SheetViewState()
   Offset? _grip(SheetMotion motion) =>
       _touch == null ? null : _touchAt - motion.origin;
 
+  bool _pulledBy(_SheetPull pull) =>
+      _pull == pull && (_motion?.isDragging ?? false);
+
   void _dragUpdate(DragInteractionDetails details) {
-    final motion = _motion;
-    if (motion == null || !motion.isDragging) return;
-    motion.dragUpdate(details.time, details.translation.dy);
+    if (!_pulledBy(_SheetPull.sheet)) return;
+    _motion?.dragUpdate(details.time, details.translation.dy);
   }
 
-  void _release(double t, double velocity) {
-    final motion = _motion;
-    if (motion == null || !motion.isDragging) return;
-    motion.dragEnd(math.max(t, _frameTime), velocity);
+  void _release(_SheetPull pull, double t, double velocity) {
+    if (!_pulledBy(pull)) return;
+    _motion?.dragEnd(math.max(t, _frameTime), velocity);
     _deliver();
   }
 
@@ -887,9 +896,11 @@ class _SheetViewState()
     final t = math.max(_stamp, _frameTime);
     if (!motion.isDragging) {
       motion.dismissible = _dismissAllowed;
+      _pull = _SheetPull.content;
       _dragY = 0;
       motion.dragStart(t, 0, at: _grip(motion));
     }
+    if (_pull != _SheetPull.content) return;
     _dragY += delta;
     motion.dragUpdate(t, _dragY);
   }
@@ -900,7 +911,8 @@ class _SheetViewState()
     return motion.height < motion.heights.last - 0.5;
   }
 
-  bool get _scrollDragging => _motion?.isDragging ?? false;
+  // Whether another finger drags the sheet than the one that scrolls.
+  bool get _heldBeside => _pulledBy(_SheetPull.sheet);
 
   // The content widget is reused while its builder holds, so a rebuild of
   // the chrome (each keyboard-inset frame) leaves the builder alone. A

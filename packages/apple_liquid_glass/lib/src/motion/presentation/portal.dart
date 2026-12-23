@@ -34,6 +34,11 @@ final class PresentationPortalController() {
   void dismiss(DismissTrigger trigger, [Object? result]) =>
       _portal?.dismiss(trigger, result);
 
+  /// Lets Back through to the page below while the presentation still shows,
+  /// as it is once it leaves: for a choice that is about to end it, whose
+  /// action may ask the page to pop.
+  void releaseBack() => _portal?._canPop.value = true;
+
   /// Whether a dismissal by [trigger] would go through now; false while
   /// nothing is presented.
   bool canDismiss(DismissTrigger trigger) =>
@@ -143,7 +148,9 @@ class _PresentationPortalState()
   void didUpdateWidget(PresentationPortal oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
-      oldWidget.controller._portal = null;
+      if (identical(oldWidget.controller._portal, this)) {
+        oldWidget.controller._portal = null;
+      }
       widget.controller._portal = this;
     }
   }
@@ -165,7 +172,15 @@ class _PresentationPortalState()
       widget.controller._portal = null;
     }
     _route?.unregisterPopEntry(this);
-    _end();
+    if (_session.end()) {
+      final presentation = widget.presentation;
+      final result = _session.result;
+      // After the frame: the tree is locked while it drops the portal, and
+      // what hears of the end may rebuild it.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => presentation.dismissed(result),
+      );
+    }
     _session.dispose();
     _canPop.dispose();
     _scope.dispose();
@@ -175,6 +190,7 @@ class _PresentationPortalState()
   void _present() {
     if (_session.motion != null) {
       if (!_session.isDismissing) return;
+      _canPop.value = false;
       _session.reopen();
     } else {
       _session.commit(PresentationEnvironment.of(context));
@@ -197,7 +213,6 @@ class _PresentationPortalState()
   bool _end() {
     if (!_session.end()) return false;
     widget.presentation.dismissed(_session.result);
-    _canPop.value = true;
     return true;
   }
 
@@ -206,6 +221,7 @@ class _PresentationPortalState()
     if (_session.motion == null || _session.isDismissing) return;
     if (!_session.admits(trigger)) return;
     final resolved = _session.resultOf(result);
+    _canPop.value = true;
     _restoreFocus();
     if (!_session.leave(resolved)) _didLeave();
   }

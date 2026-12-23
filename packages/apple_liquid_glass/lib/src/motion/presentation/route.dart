@@ -164,6 +164,21 @@ mixin PresentationRouteMixin<T> on ModalRoute<T> {
     _focusRoute(this);
   }
 
+  // The route goes while a gesture still moves it, so nothing of it is left
+  // to end the gesture: a page removed by a deep link under a back swipe.
+  void _abandonInteraction() {
+    _interacting = false;
+    final navigator = this.navigator;
+    final revealed = _previous;
+    // After the frame: the tree may be locked while the route goes, and the
+    // gesture's end rebuilds every route of the navigator.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (navigator == null || !navigator.mounted) return;
+      navigator.didStopUserGesture();
+      if (revealed is ModalRoute<Object?>) _focusRoute(revealed);
+    });
+  }
+
   Route<Object?>? _previous;
 
   @override
@@ -526,6 +541,7 @@ mixin PresentationRouteMixin<T> on ModalRoute<T> {
     _cancelReturn?.call();
     _settle?.dispose();
     _finish();
+    if (_interacting) _abandonInteraction();
     super.dispose();
     _projection.dispose();
     _session.dispose();

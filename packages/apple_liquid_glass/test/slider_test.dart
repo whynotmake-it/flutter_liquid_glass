@@ -1186,6 +1186,43 @@ void main() {
     expect(ios, greaterThan(5));
     expect(stretchedBy(big), moreOrLessEquals(2 * ios, epsilon: 0.5));
   });
+
+  testWidgets('a key under a held thumb leaves the change to the finger', (
+    tester,
+  ) async {
+    var value = 0.5;
+    final ends = <double>[];
+    await tester.pumpWidget(
+      _app(
+        StatefulBuilder(
+          builder: (context, setState) => GlassSlider(
+            autofocus: true,
+            value: value,
+            onChanged: (next) => setState(() => value = next),
+            onChangeEnd: ends.add,
+          ),
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    final finger = await tester.startGesture(
+      tester.getCenter(find.byType(GlassSlider)),
+    );
+    Future<void> move() async {
+      for (var i = 0; i < 6; i++) {
+        await finger.moveBy(const Offset(6, 0));
+        await tester.pump(glassPumpStep);
+      }
+    }
+
+    await move();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(ends, isEmpty);
+    await move();
+    await finger.up();
+    await tester.settleMotion();
+    expect(ends, [value]);
+  });
 }
 
 class const _Focused() extends StatefulWidget {

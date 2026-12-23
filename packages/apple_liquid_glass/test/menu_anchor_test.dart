@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
@@ -1716,5 +1717,54 @@ void main() {
     expect(secondFocus.hasPrimaryFocus, isTrue);
     expect(second.value, {WidgetState.focused});
     expect(firstFocus.hasFocus, isFalse);
+  });
+
+  Future<NavigatorState> pushMenuPage(WidgetTester tester) async {
+    await tester.pumpWidget(_app(const SizedBox()));
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        GlassPageRoute<void>(
+          builder: (context) => ColoredBox(
+            color: const Color(0xFFF2F2F7),
+            child: Center(
+              child: GlassMenuAnchor(
+                menuChildren: [
+                  GlassMenuItem(
+                    title: 'Leave',
+                    onPressed: () => unawaited(Navigator.maybePop(context)),
+                  ),
+                ],
+                builder: (context, controller, child) => GlassButton(
+                  onPressed: controller.open,
+                  child: const Text('More'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.settleMotion();
+    await tester.tap(find.text('More'));
+    await tester.settleMotion();
+    return navigator;
+  }
+
+  testWidgets('a row that asks its page to pop pops it', (tester) async {
+    await pushMenuPage(tester);
+    await tester.tap(find.text('Leave'));
+    await tester.settleMotion();
+    expect(find.text('More'), findsNothing);
+  });
+
+  testWidgets('Back goes to the page once the menu closes', (tester) async {
+    final navigator = await pushMenuPage(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpMotionFrames(8);
+    expect(find.text('Leave'), findsOneWidget);
+    await navigator.maybePop();
+    await tester.settleMotion();
+    expect(find.text('More'), findsNothing);
   });
 }

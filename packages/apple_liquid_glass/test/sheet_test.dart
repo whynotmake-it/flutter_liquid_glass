@@ -2682,4 +2682,59 @@ void main() {
     );
     handle.dispose();
   });
+
+  testWidgets('a second finger on the list leaves the sheet to the first', (
+    tester,
+  ) async {
+    await _present(
+      tester,
+      (context) => Column(
+        children: [
+          const SizedBox(height: 80, child: Center(child: Text('Header'))),
+          Expanded(child: _list(context)),
+        ],
+      ),
+    );
+    double top() => tester.getTopLeft(find.text('Header')).dy;
+    Future<void> move(TestGesture finger, double dy, {int times = 1}) async {
+      for (var i = 0; i < times; i++) {
+        await finger.moveBy(Offset(0, dy));
+        await tester.pump(glassPumpStep);
+      }
+    }
+
+    // A pull by the list, back to rest, leaves nothing to the next drag.
+    final rest = top();
+    final pull = await tester.startGesture(
+      tester.getCenter(find.text('row 2')),
+    );
+    await move(pull, 6, times: 20);
+    await move(pull, 0, times: 8);
+    await pull.up();
+    await tester.settleMotion();
+    expect(top(), rest);
+
+    final first = await tester.startGesture(
+      tester.getCenter(find.text('Header')),
+      pointer: 5,
+    );
+    await move(first, 5, times: 12);
+    await _hold(tester);
+    final held = top();
+    expect(held, greaterThan(rest + 30));
+    final second = await tester.startGesture(
+      tester.getCenter(find.text('row 2')),
+      pointer: 6,
+    );
+    await move(second, 5, times: 10);
+    expect(top(), moreOrLessEquals(held, epsilon: 1));
+    await second.up();
+    await _hold(tester);
+    expect(top(), moreOrLessEquals(held, epsilon: 1));
+    await move(first, 5, times: 6);
+    expect(top(), greaterThan(held + 15));
+    await first.up();
+    await tester.settleMotion();
+    expect(top(), rest);
+  });
 }
