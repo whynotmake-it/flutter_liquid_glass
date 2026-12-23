@@ -76,13 +76,13 @@ Future<void> _buildRuntimeEffects(
       output.dependencies.add(file.uri);
     }
   }
-  for (final name in names) {
+  Future<List<Uri>> compile(String name) async {
     final source = shadersDirectory.resolve('$name.frag');
     final outFile = outputDirectory.uri.resolve('$name.iplr');
     final spirv = File('${outFile.toFilePath()}.spirv');
     final depfile = File('${outFile.toFilePath()}.d');
 
-    final result = Process.runSync(impellercExec.toFilePath(), [
+    final result = await Process.run(impellercExec.toFilePath(), [
       '--runtime-stage-metal',
       '--runtime-stage-gles',
       '--runtime-stage-gles3',
@@ -103,9 +103,9 @@ Future<void> _buildRuntimeEffects(
       );
     }
 
-    output.dependencies.add(source);
+    final read = [source];
     if (depfile.existsSync()) {
-      output.dependencies.addAll(
+      read.addAll(
         parseImpellerCDepfileDependencies(
           depfile.readAsStringSync(),
           relativeTo: packageRoot,
@@ -114,6 +114,23 @@ Future<void> _buildRuntimeEffects(
       depfile.deleteSync();
     }
     spirv.deleteSync();
+    return read;
+  }
+
+  final readBy = <String, List<Uri>>{};
+  final waiting = names.iterator;
+  Future<void> compileWaiting() async {
+    while (waiting.moveNext()) {
+      final name = waiting.current;
+      readBy[name] = await compile(name);
+    }
+  }
+
+  await Future.wait([
+    for (var i = 0; i < Platform.numberOfProcessors; i++) compileWaiting(),
+  ]);
+  for (final name in names) {
+    output.dependencies.addAll(readBy[name]!);
   }
 
   // `impellerc` ships in lockstep with the engine, so the produced files are
