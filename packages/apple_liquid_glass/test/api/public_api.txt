@@ -8680,13 +8680,16 @@ final class InputZoneFrame
     double opacity = ...,
     bool interactive = ...,
     BorderRadius borderRadius = ...,
+    Rect? clip,
   })
   final BorderRadius borderRadius
+  final Rect? clip
   final bool interactive
   bool get live
   final double opacity
   final Rect rect
   bool get shown
+  Rect get visibleRect
   overrides: ==, hashCode, toString
 enum InputZoneStops
   each,
@@ -8708,6 +8711,7 @@ class InputZones<T extends Object> extends StatefulWidget
     T? Function(Offset)? zoneAt,
     MotionHaptic? Function(T, InteractionEvent)? feedback,
     bool Function(T, TraversalDirection)? onEdge,
+    void Function(T)? onReveal,
     bool Function(T, String, double)? onType,
     InputPort? port,
     bool excludeChildSemantics = ...,
@@ -8726,6 +8730,7 @@ class InputZones<T extends Object> extends StatefulWidget
   final Listenable frames
   final List<Interaction> interactions
   final bool Function(T, TraversalDirection)? onEdge
+  final void Function(T)? onReveal
   final bool Function(T, String, double)? onType
   final InputPort? port
   final bool slides
@@ -10074,7 +10079,7 @@ enum ValueCommand (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class VisibleTickerMode (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class WholePixelScrollPhysics extends ScrollPhysics
   const WholePixelScrollPhysics({ScrollPhysics? parent})
-  overrides: ==, allowImplicitScrolling, allowUserScrolling, applyPhysicsToUserOffset, applyTo, createBallisticSimulation, hashCode
+  overrides: ==, allowImplicitScrolling, allowUserScrolling, applyPhysicsToUserOffset, applyTo, createBallisticSimulation, hashCode, toString
 final class WiggleSymbolEffect extends SymbolEffect
   const WiggleSymbolEffect({bool horizontal = ...})
   final bool horizontal
@@ -11564,17 +11569,14 @@ class Presence (see package:apple_liquid_glass/motion.dart)
 mixin Presented (see package:apple_liquid_glass/motion.dart)
 class PresentedProgress (see package:apple_liquid_glass/motion.dart)
 final class ProgressMotion extends Motion
-  ProgressMotion({
-    required double progress,
-    double Function()? travel,
-    MotionClock? clock,
-  })
+  ProgressMotion({required double progress, MotionClock? clock})
   static const double fadeDuration
   late final MotionValue<double> fraction
   late final MotionValue<double> opacity
   void run(double t, double from, double to, double seconds)
   void set(double progress, {required bool animated})
-  final double Function()? travel
+  double get travel
+  set travel(double value)
 class Projection (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class RectAnimation (see package:apple_liquid_glass/motion.dart)
 class RectVelocity (see package:apple_liquid_glass/motion.dart)

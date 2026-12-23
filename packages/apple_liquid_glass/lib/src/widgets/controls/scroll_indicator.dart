@@ -88,6 +88,7 @@ class _GlassScrollIndicatorState() extends State<GlassScrollIndicator> {
   late final ScrollIndicatorMotion _motion;
   late List<Interaction> _interactions = _grabAlong(widget.axis);
   Drag? _drag;
+  ScrollPosition? _scrubs;
   double _ratio = 0;
   double _travel = 0;
 
@@ -105,7 +106,7 @@ class _GlassScrollIndicatorState() extends State<GlassScrollIndicator> {
 
   @override
   void dispose() {
-    _drag?.cancel();
+    _dropDrag();
     super.dispose();
   }
 
@@ -152,6 +153,7 @@ class _GlassScrollIndicatorState() extends State<GlassScrollIndicator> {
       ..setExpanded(details.time, expanded: false);
     _ratio = box.scrubRatio;
     _travel = 0;
+    _scrubs = position;
     _drag = position.drag(DragStartDetails(), _dragGone);
     _scrubbed(details);
   }
@@ -181,7 +183,13 @@ class _GlassScrollIndicatorState() extends State<GlassScrollIndicator> {
   void _scrubEnded(DragInteractionDetails details) =>
       _drag?.end(DragEndDetails(primaryVelocity: 0));
 
-  void _scrubCancelled(double t) => _drag?.cancel();
+  void _scrubCancelled(double t) => _dropDrag();
+
+  // A page that goes while a finger scrubs takes its scroll view along, which
+  // can no longer tell of the drag's end.
+  void _dropDrag() {
+    if (_scrubs?.context.notificationContext != null) _drag?.cancel();
+  }
 
   void _dragGone() => _drag = null;
 

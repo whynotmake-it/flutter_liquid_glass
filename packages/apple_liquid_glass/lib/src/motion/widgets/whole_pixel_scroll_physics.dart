@@ -18,9 +18,9 @@ import 'package:flutter/widgets.dart';
 /// drag:
 ///
 /// ```dart
-/// ListView(
+/// ListView.builder(
 ///   physics: const WholePixelScrollPhysics(parent: BouncingScrollPhysics()),
-///   children: cards,
+///   itemBuilder: (context, index) => Text('Card $index'),
 /// )
 /// ```
 ///
@@ -70,6 +70,12 @@ class const WholePixelScrollPhysics({super.parent}) extends ScrollPhysics {
 
   @override
   int get hashCode => Object.hash(runtimeType, parent);
+
+  @override
+  String toString() => switch (parent) {
+    null => 'WholePixelScrollPhysics',
+    final parent => 'WholePixelScrollPhysics -> $parent',
+  };
 }
 
 // The whole device pixel nearest to [offset], or the end of the content it

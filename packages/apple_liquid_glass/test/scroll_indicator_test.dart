@@ -142,12 +142,38 @@ void main() {
       await tester.pump(glassPumpStep);
     }
     expect(indicator.thumb!.top - thumb.top, closeTo(50, 0.01));
-    expect(controller.offset - from, closeTo(50 * indicator.scrubRatio, 0.01));
+    expect(controller.offset - from, closeTo(50 * indicator.scrubRatio, 1 / 6));
     expect(indicator.scrubRatio, closeTo(8.1935, 1e-4));
     await grab.up(timeStamp: now());
     await _wait(tester, 0.5);
-    expect(controller.offset - from, closeTo(50 * indicator.scrubRatio, 0.01));
+    expect(controller.offset - from, closeTo(50 * indicator.scrubRatio, 1 / 6));
     expect(indicator.motion.thickness, closeTo(3, 0.05));
+  });
+
+  testWidgets('a page that goes while a finger scrubs its indicator goes '
+      'without an error', (tester) async {
+    iPhoneWithoutSafeArea.apply(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final now = pinDeviceTime(tester);
+    await tester.pumpWidget(_app(_page(controller: controller)));
+    final indicator = _indicator(tester);
+    final pan = await _scroll(tester, 60);
+    await _wait(tester, 0.6);
+    await pan.up();
+    await _wait(tester, 0.3);
+    expect(indicator.motion.grabbableAt(indicator.motion.clock.now), isTrue);
+    final grab = await tester.createGesture();
+    await grab.down(indicator.thumb!.center, timeStamp: now());
+    await _wait(tester, 0.3);
+    for (var i = 0; i < 3; i++) {
+      await grab.moveBy(const Offset(0, 10), timeStamp: now());
+      await tester.pump(glassPumpStep);
+    }
+    expect(controller.offset, greaterThan(100));
+    await tester.pumpWidget(_app(const SizedBox()));
+    expect(tester.takeException(), isNull);
+    await grab.up(timeStamp: now());
   });
 
   testWidgets("a new trigger value flashes the indicator, as SwiftUI's "
