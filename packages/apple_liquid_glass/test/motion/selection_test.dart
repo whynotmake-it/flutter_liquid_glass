@@ -69,6 +69,44 @@ void main() {
     expect(clock.isIdle, isTrue);
   });
 
+  test('a change its last listener left unheard reaches the one that takes '
+      'its place, as a painter does the painter before it', () {
+    final x = MotionValue<double>(0, clock: clock);
+    final read = MotionSelection(() => x.value, clock: clock);
+    final heard = <double>[];
+    void old() => heard.add(-1);
+    void next() => heard.add(read.value);
+    read.addListener(old);
+    clock.advanceTo(0.01);
+
+    x.snap(0.01, 5);
+    read
+      ..removeListener(old)
+      ..addListener(next);
+    clock.advanceTo(0.02);
+    expect(heard, [5]);
+
+    clock.advanceTo(0.03);
+    expect(heard, [5]);
+  });
+
+  test('a listener that comes to a selection nobody follows hears no change '
+      'from before it came', () {
+    final x = MotionValue<double>(0, clock: clock);
+    final read = MotionSelection(() => x.value, clock: clock);
+    void old() {}
+    read.addListener(old);
+    clock.advanceTo(0.01);
+    x.snap(0.01, 5);
+    read.removeListener(old);
+    clock.advanceTo(0.02);
+
+    final heard = <double>[];
+    read.addListener(() => heard.add(read.value));
+    clock.advanceTo(0.03);
+    expect(heard, isEmpty);
+  });
+
   test('a computed of computeds recomputes in the same frame', () {
     final x = MotionValue<double>(1, clock: clock);
     final doubled = MotionSelection(() => x.value * 2, clock: clock);

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
 import 'package:apple_liquid_glass/motion.dart';
 import 'package:apple_liquid_glass/motion_laws.dart';
@@ -6,6 +8,7 @@ import 'package:apple_liquid_glass/src/motion_laws/page_control_motion.dart'
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -540,6 +543,46 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(seen!.pose.value.page, 3);
+  });
+
+  testWidgets('a page the app sets lights its dot', (tester) async {
+    const boundary = Key('boundary');
+    Widget at(int page) => _app(
+      RepaintBoundary(
+        key: boundary,
+        child: GlassPageControl(count: 3, page: page, onChanged: (_) {}),
+      ),
+    );
+    Future<int> litDot() async {
+      final box = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(boundary),
+      );
+      final dots = Offset.zero & box.size;
+      final pixels = (await tester.runAsync(() async {
+        final image = await box.toImage();
+        final data = (await image.toByteData())!;
+        final width = image.width;
+        image.dispose();
+        return [
+          for (var i = 0; i < 3; i++)
+            data.getUint8(
+              4 *
+                      (_dot(dots, i).dy.floor() * width +
+                          _dot(dots, i).dx.floor()) +
+                  3,
+            ),
+        ];
+      }))!;
+      return pixels.indexOf(pixels.reduce(math.max));
+    }
+
+    await tester.pumpWidget(at(0));
+    expect(await litDot(), 0);
+    for (final page in [1, 2, 0]) {
+      await tester.pumpWidget(at(page));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(await litDot(), page);
+    }
   });
 
   testWidgets('a progress capsule widens the control by its extra width', (

@@ -17,6 +17,8 @@ import 'package:flutter/foundation.dart';
 /// only when it flips. Render listeners ([addRenderListener]) also hear it
 /// when the frame's resolve phase changes what it reads. Without listeners
 /// it follows nothing and computes on every read, so it needs no dispose.
+/// A listener that comes in the frame the last one left in, as a rebuilt
+/// painter's does, hears the change that one was owed.
 ///
 /// See also:
 ///
@@ -56,6 +58,7 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
   final List<VoidCallback> _renderListeners = [];
   final _RestListenable _rest = _RestListenable();
   bool _rested = true;
+  double? _leftAt;
   final Set<Listenable> _inputs = {};
   bool _dirty = true;
   bool _hasValue = false;
@@ -78,10 +81,8 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
       _evaluate();
       // A reader between publishes may draw this value: the next publish
       // tells the listeners even if the inputs came back by then.
-      if (_toRender.has && !_same(_toRender.value, _value)) _toRender.clear();
-      if (_toWidgets.has && !_same(_toWidgets.value, _value)) {
-        _toWidgets.clear();
-      }
+      if (!_told(_toRender)) _toRender.clear();
+      if (!_told(_toWidgets)) _toWidgets.clear();
     }
     return _value;
   }
@@ -130,17 +131,24 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
   }
 
   void _publish(_Published<T> published, List<VoidCallback> listeners) {
-    if (published.has && _same(published.value, _value)) return;
+    if (_told(published)) return;
     published.set(_value);
     notifyGuarded(listeners, 'while notifying a MotionSelection listener');
   }
 
   void _start() {
     _evaluate();
+    _rested = isSettled;
+    if (_leftAt == clock.frameTime) {
+      if (!_told(_toRender) || !_told(_toWidgets)) clock.markDirty(_derived);
+      return;
+    }
     _toRender.set(_value);
     _toWidgets.set(_value);
-    _rested = isSettled;
   }
+
+  bool _told(_Published<T> published) =>
+      published.has && _same(published.value, _value);
 
   void _stopIfAlone() {
     if (_followed) return;
@@ -149,8 +157,7 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
     }
     _inputs.clear();
     _dirty = true;
-    _toRender.clear();
-    _toWidgets.clear();
+    _leftAt = clock.frameTime;
     clock.forget(_derived);
   }
 
