@@ -897,12 +897,16 @@ void galleryTests({bool onDevice = false}) {
     );
     await tester.pump();
     final field = tester.probeGlassContainer(line.first).islands.first;
-    expect(field.opacity, 1);
-    expect(
-      field.rect.width,
-      greaterThan(bar.width - 80),
-      reason: 'the field is the glass of the tabs, where they stood',
-    );
+    if (GlassTraits.of(tester.element(line.first)).reduceMotion) {
+      expect(field.opacity, lessThan(1), reason: 'the field fades in');
+    } else {
+      expect(field.opacity, 1);
+      expect(
+        field.rect.width,
+        greaterThan(bar.width - 80),
+        reason: 'the field is the glass of the tabs, where they stood',
+      );
+    }
     await frames(tester, 90);
     await tester.enterText(find.byType(GlassTextField), 'Is it too dry?');
     await tester.tap(find.bySemanticsLabel('Send'));
