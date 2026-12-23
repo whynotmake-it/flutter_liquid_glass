@@ -1,13 +1,21 @@
 ---
 name: liquid-glass-renderer-performance
 description: >-
-  Use when a screen with liquid_glass_renderer glass or
-  LiquidGlassBackdropFilter drops frames or costs too much GPU time, when
-  deciding whether to install the frame composer, or when reading
-  LiquidGlassFrameReport.
+  Use when a screen with glass or a backdrop filter of liquid_glass_renderer,
+  or of apple_liquid_glass on top of it, stutters, drops frames, warms the
+  phone, drains the battery or keeps drawing while nothing moves, when deciding
+  whether to install the frame composer, and when reading a
+  LiquidGlassFrameReport or a warning about glass that reads the backdrop.
 ---
 
 # The cost of liquid_glass_renderer glass
+
+The full pages are
+`https://tembeon.github.io/flutter_liquid_glass/renderer/performance/index.md`,
+`renderer/composer` and `renderer/frame-report` at the same site, and
+`guide/performance` for an app on `apple_liquid_glass`, where
+`dart run apple_liquid_glass:docs show <page>` prints them from the installed
+package.
 
 ## What costs
 

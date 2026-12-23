@@ -36,8 +36,7 @@ final class LiquidGlassShapeFrame {
   final Color? tint;
 
   /// How far the glass has materialized, from 0 (none of it) to 1, multiplied
-  /// by the nearest `LiquidGlassVisibility`'s. Shapes of one layer that differ
-  /// in it draw no glow.
+  /// by the nearest `LiquidGlassVisibility`'s. Its [glow] fades with it.
   final double visibility;
 
   /// Where the shape is drawn in the box the `LiquidGlass` was laid out in,
@@ -67,7 +66,8 @@ final class LiquidGlassShapeFrame {
   ///
   /// A new glow changes only what the layer's final pass is given: no
   /// geometry is drawn again, and a layer whose retained filter reads the
-  /// backdrop does not repaint. A layer lights one shape at a time.
+  /// backdrop does not repaint. Several shapes of a layer can glow at once,
+  /// each by its own.
   final LiquidGlassGlow? glow;
 
   /// Where this frame draws the body in a box of [boxSize].
