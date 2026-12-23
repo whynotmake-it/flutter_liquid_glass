@@ -197,6 +197,20 @@ void main() {
     );
   });
 
+  test('a short answer has the signatures without their docs', () {
+    expect(command.run(['api', '--short', 'GlassSlider', 'GlassSwitch']), 0);
+    expect(
+      '$out',
+      allOf(
+        contains("import 'package:apple_liquid_glass/apple_liquid_glass.dart'"),
+        contains('required ValueChanged<double>? onChanged,'),
+        contains('class GlassSwitch extends'),
+        isNot(contains('///')),
+        isNot(contains('UISlider')),
+      ),
+    );
+  });
+
   test('a member shows by itself', () {
     expect(command.run(['api', 'GlassListAccessory.delete']), 0);
     expect('$out', contains('required VoidCallback onPressed'));

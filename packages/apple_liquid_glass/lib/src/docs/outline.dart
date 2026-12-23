@@ -54,6 +54,12 @@ String outlineOf(PublicName found, PublicApi api) {
   return body.isEmpty ? '$head {}' : '$head {\n$body\n}';
 }
 
+/// The signatures of an [outline] alone.
+String withoutDocs(String outline) => outline
+    .split('\n')
+    .where((line) => !line.trimLeft().startsWith('///'))
+    .join('\n');
+
 /// The declaration of the [member] of [type] by itself, as Dart.
 String memberOutline(Declaration member, PublicName type, PublicApi api) =>
     switch (member.kind) {

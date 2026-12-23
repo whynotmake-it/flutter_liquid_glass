@@ -100,8 +100,8 @@ dart run apple_liquid_glass:docs api GlassSheetDetent
   sections, and `--all` prints the whole of it.
 - **`api`** prints a class or function with its import, its documentation and its signatures, or one
   member of it: `api GlassSwitch.onChanged`. It reads them from the source files in your pub cache, so it
-  can't name a parameter your version does not have. For a name that does not exist it lists those that
-  come close.
+  can't name a parameter your version does not have. `--short` leaves the documentation out. For a name
+  that does not exist it lists those that come close.
 - **`list`** prints the names of all pages.
 
 The first run in a project takes up to half a minute, because Dart compiles the package's shaders before it

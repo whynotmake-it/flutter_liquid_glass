@@ -31,8 +31,9 @@ dart run apple_liquid_glass:docs api GlassSwitch GlassSheetDetent.medium
   Read a widget's page before you use it for the first time. It costs less than
   one wrong guess.
 - `api` prints the import, the parameters and what each one means, from the
-  installed sources. When the analyzer says that a name does not exist, ask
-  `api` or `search`. Don't try another spelling.
+  installed sources. `api --short` leaves the explanations out, which suits a
+  question about several names at once. When the analyzer says that a name does
+  not exist, ask `api` or `search`. Don't try another spelling.
 - `list` names every page.
 - The first run in a project takes up to half a minute, because Dart builds the
   package's shaders. After that it takes a second.
@@ -98,7 +99,9 @@ The iOS Simulator and the web draw fake glass with every step done.
 
 - **Colors.** `GlassColors` are dynamic. The package's widgets resolve them.
   Flutter's own `Text`, `Icon` and `ColoredBox` don't: pass them
-  `GlassDynamicColor.resolve(GlassColors.systemRed, context)`.
+  `GlassDynamicColor.resolve(GlassColors.systemRed, context)`. The app's accent
+  for something you draw yourself is `GlassTheme.tintOf(context)`, already
+  resolved.
 - **Scrolling.** A page's scroll view goes inside a `GlassContentScroll`. The
   bars then follow it, the large title folds, and content starts below the bar.
 - **A value under a finger.** A slider reports every frame of a drag. Keep the
@@ -137,6 +140,9 @@ into colored blobs, and under Reduce Transparency glass keeps a wide blur.
 ## Before you say it is done
 
 - `flutter analyze` finds every name that doesn't exist.
+- `grep -rl EnableFlutterGPU ios macos android` names one
+  file for each of these folders the app has. Nothing else tells you that one is
+  missing: the app runs, with fake glass there.
 - A widget test finds what compiles and doesn't work, such as an unresolved
   color or a page that overflows at a large text size. Use the
   `apple-liquid-glass-test-widget-tests` skill, from `apple_liquid_glass_test`.

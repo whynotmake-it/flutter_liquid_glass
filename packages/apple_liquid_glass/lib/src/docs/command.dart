@@ -17,7 +17,8 @@ The documentation of apple_liquid_glass and liquid_glass_renderer, as installed 
   search <words>          the sections and names that say most about the words
   show <page>[#section]   a page such as widgets/switch, or one section of it;
                           a long page shows its contents, --all shows it whole
-  api <Name>[.member]     a class or function: its import, docs and signatures
+  api <Name>[.member]     a class or function: its import, docs and signatures;
+                          --short leaves the docs out
   list [words]            every page, or those of the groups the words name
 
 A page, a name or a question also works without a command.''';
@@ -60,7 +61,7 @@ class DocsCommand({
         if (!argument.startsWith('-')) argument,
     ];
     final flags = {...arguments.where((one) => one.startsWith('-'))};
-    final unknown = flags.difference({'--all', '--help', '-h'});
+    final unknown = flags.difference({'--all', '--short', '--help', '-h'});
     if (unknown.isNotEmpty) {
       err.writeln('There is no option ${unknown.join(', ')}.\n\n$_usage');
       return _misused;
@@ -82,7 +83,10 @@ class DocsCommand({
     return switch (words.first) {
       'search' => _search(rest.join(' ')),
       'show' => _each(rest, (word) => _show(word, isWhole: isWhole)),
-      _ => _each(rest, _describe),
+      _ => _each(
+        rest,
+        (word) => _describe(word, isShort: flags.contains('--short')),
+      ),
     };
   }
 
@@ -190,7 +194,7 @@ class DocsCommand({
     }
   }
 
-  int _describe(String word) {
+  int _describe(String word, {bool isShort = false}) {
     final [name, ...members] = word.split('.');
     final found = api.find(name);
     if (found == null) {
@@ -202,10 +206,15 @@ class DocsCommand({
     out.writeln("import '${found.import}';");
     final page = pages.about(name);
     if (page != null) out.writeln('Page: ${page.slug}');
-    out
-      ..writeln('Source: ${found.file.path}:${found.declaration.line}\n')
-      ..writeln(guidanceOf(found.declaration))
-      ..writeln('\n```dart\n${outlineOf(found, api)}\n```');
+    final outline = outlineOf(found, api);
+    if (isShort) {
+      out.writeln('\n```dart\n${withoutDocs(outline)}\n```');
+    } else {
+      out
+        ..writeln('Source: ${found.file.path}:${found.declaration.line}\n')
+        ..writeln(guidanceOf(found.declaration))
+        ..writeln('\n```dart\n$outline\n```');
+    }
     if (RegExp(r'\b(?:sealed|abstract|interface)\b').hasMatch(head)) {
       final kinds = api.subtypesOf(name);
       if (kinds.isNotEmpty) out.writeln('\nIts kinds: ${kinds.join(', ')}');
