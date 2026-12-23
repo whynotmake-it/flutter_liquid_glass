@@ -9,16 +9,13 @@ import 'package:flutter/painting.dart';
 /// The outline of an iOS 27 popover: its content box and its arrow as one
 /// shape, the path UIKit's popover chrome draws and shades as one glass.
 ///
-/// The arrow is [PopoverTuning.arrowBase] wide where its sides meet
-/// the content's edge and [PopoverTuning.arrowLength] long. Each side
-/// leaves the edge through a fillet that starts
-/// [PopoverTuning.arrowFilletReach] outside the base, runs straight
-/// to within 2 of the axis and 1 of the tip, and the tip is one cubic
-/// whose controls both sit on the tip. The corners are continuous, Apple's
-/// three-cubic corner; their radius is [cornerRadius],
+/// The arrow is 26 points wide where its sides meet the content's edge and 13
+/// long. Each side leaves the edge through a fillet that starts 5.5 points
+/// outside the base, runs straight to within 2 of the axis and 1 of the tip,
+/// and the tip is one cubic whose controls both sit on the tip. The corners
+/// are continuous, Apple's three-cubic corner; their radius is [cornerRadius],
 /// less on a popover too small to hold it, and a corner next to the arrow
-/// ends at least [PopoverTuning.arrowCornerGap] short of the arrow's
-/// center.
+/// ends at least 16 points short of the arrow's center.
 ///
 /// Measured (popover passport, "Shape").
 ///

@@ -82,6 +82,10 @@ class const Matched({
   final MatchPolicy policy = const MatchPolicy(),
 
   /// The corners of this participant, which a flight turns from and to.
+  ///
+  /// The participant itself clips nothing: what draws the flight
+  /// ([MatchedParticipant.drawsFlight]) clips by them, and [child] draws its
+  /// own at rest.
   final BorderRadius borderRadius = BorderRadius.zero,
 
   /// What this box takes part as, or null for a participant that moves its

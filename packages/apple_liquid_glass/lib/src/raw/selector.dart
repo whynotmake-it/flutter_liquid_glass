@@ -66,6 +66,7 @@ part 'package:apple_liquid_glass/src/raw/selector_row.dart';
 ///   itemCount: 3,
 ///   selectedIndex: tab,
 ///   onChanged: (index) => setState(() => tab = index),
+///   itemLabels: const ['Day', 'Week', 'Month'],
 ///   itemBuilder: (context, item) =>
 ///       Text(const ['Day', 'Week', 'Month'][item.index]),
 ///   builder: (context, details) => Stack(

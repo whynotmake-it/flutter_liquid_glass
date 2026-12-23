@@ -112,12 +112,17 @@ enum GlassTextFieldBorderStyle({
 ///  * [RawGlassTextField], its core.
 @immutable
 class const GlassTextFieldStyle({
-  /// The fill of the field; [GlassColors.systemBackground] by default and,
-  /// when disabled, a gray of 250 in light and 5 in dark.
+  /// The fill of the field; by default the [borderStyle]'s: none without a
+  /// border, for a line and for a bezel, [GlassColors.systemBackground] for a
+  /// rounded rect (disabled, a gray of 250 in light and 5 in dark), and
+  /// [GlassColors.tertiarySystemFill] for a filled field.
   final WidgetStateProperty<Color?>? backgroundColor,
 
-  /// The hairline around the field; by default black at a fifth in light and
-  /// white at a fifth in dark, and [errorColor] with an error.
+  /// The line around the field, for a [borderStyle] that draws one; by default
+  /// black in light and white in dark, at a fifth for a rounded rect, a gray
+  /// of 128 for a bezel's outer line, and [errorColor] with an error.
+  ///
+  /// A field without a border and a filled one draw no line.
   final WidgetStateProperty<Color?>? borderColor,
 
   /// The color of the text; the label of [GlassTheme.colorsOf] by default.
@@ -172,8 +177,8 @@ class const GlassTextFieldStyle({
   this;
 }
 
-/// An iOS text field: the text on a plain rounded fill with a hairline
-/// rim, a placeholder while it is empty, and an error under it.
+/// An iOS text field: the text, a placeholder while it is empty, and an error
+/// under it, in one of iOS's borders or, by default, in none.
 ///
 /// UIKit: `UITextField` with the rounded rect border, and `UITextView` for
 /// more than one line. Flutter: `CupertinoTextField`.
@@ -289,7 +294,11 @@ class const GlassTextField({
   /// as it holds.
   final int? maxLines = 1,
 
-  /// The fewest lines the field is tall, or null for one.
+  /// The fewest lines the field is tall, or null for [maxLines]: such a field
+  /// is always [maxLines] tall, or as tall as its text without them.
+  ///
+  /// For a field that grows as the user types, set 1 here and the most it may
+  /// grow to in [maxLines].
   final int? minLines,
 
   /// The most characters the user can type, or null for any number.
@@ -312,6 +321,9 @@ class const GlassTextField({
 
   /// Builds the edit menu of the field's selection: by default
   /// [GlassEditMenu.editableText], the platform's own menu.
+  ///
+  /// Null does not turn the menu off: the field then shows the platform's own
+  /// where one can show.
   final EditableTextContextMenuBuilder? contextMenuBuilder = _editMenu,
 
   /// The keyboard, or null for text on one line and multiline text on more.
@@ -349,6 +361,10 @@ class const GlassTextField({
   final SmartQuotesType? smartQuotesType,
 
   /// How the field checks its spelling, or null for none.
+  ///
+  /// A configuration that turns the check on gives its
+  /// [SpellCheckConfiguration.misspelledTextStyle], which marks a misspelled
+  /// word: the field sets none itself, and an assertion asks for it.
   final SpellCheckConfiguration? spellCheckConfiguration,
 
   /// The undo and redo history of the text, or null for the field's own.

@@ -58,8 +58,10 @@ part 'package:apple_liquid_glass/src/widgets/navigation/page_route_zoom.dart';
 /// dismiss pop it through the page's `PopScope`s; a pop asked for while a
 /// finger holds the page waits for the release, which then takes the page out.
 /// Android's predictive back slides a sliding page with the gesture, as a
-/// finger's swipe does, pops it on commit and returns it on cancel; a page
-/// whose `PopScope` refuses Back does not take the gesture.
+/// finger's swipe does, pops it on commit and returns it on cancel. A page
+/// whose `PopScope` refuses to pop does not take that gesture, nor a finger's
+/// swipe, which then moves nothing and calls none of the `PopScope`'s
+/// callbacks.
 ///
 /// The pages of a navigator share one `GlassNavigationBar`, drawn right above
 /// the topmost glass page and under every route pushed after it, so alerts,
@@ -587,6 +589,10 @@ bool zoomsFromGlass(MotionSource source) => _glassBodyOf(source) != null;
 /// A glass control as [child], as a `GlassButton`, presses and lifts as it
 /// always does. The zoom starts from its corners and lands in them, and a
 /// sheet shown from it grows out of its glass (`showGlassSheet`).
+///
+/// For a source with round corners, put the clip around this widget and give
+/// its radius as [borderRadius]. The zoom stretches [child] over the growing
+/// page, so a clip inside [child] would show its own corners stretched.
 ///
 /// See also:
 ///

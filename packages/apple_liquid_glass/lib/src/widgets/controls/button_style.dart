@@ -12,11 +12,12 @@ part 'package:apple_liquid_glass/src/widgets/controls/button_style.style.g.dart'
 
 /// The look of a [GlassButton], like Flutter's `ButtonStyle`.
 ///
-/// Every field but [builder] is resolved against the button's states. A
-/// button looks a field up in its own style, then in the theme's, then in
-/// its defaults, state by state: a property that gives null for a state
-/// leaves that state to the next one, and `WidgetStatePropertyAll(null)`
-/// hands every state on. [merge] combines two styles the same way.
+/// A [WidgetStateProperty] field is resolved against the button's states, and
+/// every other field holds one value for all of them. A button looks a field
+/// up in its own style, then in the theme's, then in its defaults, state by
+/// state: a property that gives null for a state leaves that state to the
+/// next one, and `WidgetStatePropertyAll(null)` hands every state on. [merge]
+/// combines two styles the same way.
 ///
 /// A theme keeps one [GlassButtonStyle] for every kind of [GlassButton], as
 /// Flutter's `FilledButtonTheme` styles each `FilledButton` and its tonal
@@ -88,7 +89,9 @@ class const GlassButtonStyle({
   final Color? hoverColor,
 
   /// Builds the button's look in place of the default one; the button then
-  /// ignores the other fields.
+  /// ignores the other fields but [shape], still its outline, and
+  /// [backgroundColor], still the tint a menu or a sheet that grows out of it
+  /// starts from.
   ///
   /// Null leaves it to the theme's builder, then the default look.
   final GlassButtonBuilder? builder,

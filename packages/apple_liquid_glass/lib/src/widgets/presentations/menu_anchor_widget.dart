@@ -87,15 +87,15 @@ typedef GlassMenuAnchorChildBuilder = Widget Function(
 /// open, so a menu opened from a focused field stays open.
 ///
 /// Under Reduce Motion nothing grows or moves: the menu fades in at its frame
-/// while the control fades out where it stands, on a critically damped spring
-/// of response 0.49 s, and the other way as it closes, on one of response 0.43
-/// s and damping 0.96, for a button's and a bar item's menu.
+/// while the control fades out where it stands, and the other way as it closes,
+/// both on a critically damped spring of response 0.4 s, for a button's and a
+/// bar item's menu.
 ///
 /// Fidelity. Measured on iOS 27: the press (menu button passport, "Placement
 /// and triggers"). Measured on iPhone 16 Pro frames: the morph's springs (menu
-/// button passport, "Progress and shapes"). Fitted to iOS 27.2 simulator
-/// frames: the fade under Reduce Motion (context menu passport, "Reduce Motion
-/// and large Dynamic Type, button menu"). NEAR: under Reduce Motion the open
+/// button passport, "Progress and shapes"). Measured: the fade's spring under
+/// Reduce Motion (context menu passport, "Dismiss without Reduce Motion,
+/// preview tap, accessory"). NEAR: under Reduce Motion the open
 /// starts at once, where iOS starts it about 0.15 s after the call.
 ///
 /// See also:

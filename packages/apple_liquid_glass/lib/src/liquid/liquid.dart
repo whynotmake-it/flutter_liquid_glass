@@ -23,8 +23,9 @@ part 'package:apple_liquid_glass/src/liquid/liquid_group.dart';
 
 /// [child] under the glass settings of the traits at [context] that
 /// `MediaQuery` cannot carry to the renderer's glass (`LiquidGlassTheme`):
-/// the Liquid Glass slider, Reduce Transparency and the system's wish for
-/// less resource use, and [fallback], the theme above's where it is null.
+/// the Liquid Glass slider, Reduce Transparency, Reduce Motion and the
+/// system's wish for less resource use, and [fallback], the theme above's
+/// where it is null.
 /// The renderer reads brightness and contrast from `MediaQuery` itself.
 Widget themedLiquidGlass(
   BuildContext context,
@@ -211,8 +212,11 @@ base class const LiquidGlassRenderer() extends GlassRenderer {
 }
 
 /// The liquid renderer on fake glass: every surface blurred and lit, with
-/// no refraction. Cheaper than real glass, and the glass a platform without
-/// shader filters, such as the web, can draw.
+/// no refraction.
+///
+/// It is the glass a platform without shader filters, such as the web, can
+/// draw. It still reads and blurs what lies under it, so it costs only a
+/// little less than real glass; [FlatGlassRenderer] reads nothing.
 final class const FakeGlassRenderer() extends LiquidGlassRenderer {
   /// Creates the fake glass renderer.
   this;

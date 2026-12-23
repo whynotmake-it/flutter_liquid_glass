@@ -182,12 +182,12 @@ class const DatePickerPlacement({
 /// Places the overlay of a compact date picker of [size] for a [label] in
 /// [screen], as UIKit does on iOS 27.
 ///
-/// The overlay hangs below the label, its top
-/// [DatePickerTuning.anchorOffset] below the label's center, or above
-/// it when there is no room below inside [padding]. Across, it extends
-/// toward the leading side: its trailing edge sits the offset before the
-/// label's center, then it moves as little as it must to stay
-/// [DatePickerTuning.marginFor] the screen's width from its sides.
+/// The overlay hangs below the label, its top 6 points below the label's
+/// center, or above it when there is no room below inside [padding]. Across,
+/// it extends toward the leading side: its trailing edge sits as far before
+/// the label's center, then it moves as little as it must to stay the phone's
+/// layout margin ([GlassEnvironment.phoneLayoutMargin]) from the screen's
+/// sides.
 /// Measured on the iOS 27 simulator and an iPhone 16 Pro (date-picker
 /// passport, "Spec - overlay").
 ///
@@ -235,8 +235,7 @@ DatePickerPlacement placeDatePicker({
 }
 
 /// The press highlight of a compact date picker's label: the text dims under a
-/// finger over [DatePickerTuning.highlightDuration] on
-/// [DatePickerTuning.highlightCurve] and comes back on release.
+/// finger over 0.47 s on [Curves.ease] and comes back on release.
 ///
 /// Under Reduce Motion (the motion's [Motion.traits]) the text does not dim
 /// (approximation, not recorded on the device).
@@ -277,14 +276,13 @@ final class DatePickerLabelMotion({super.clock}) extends Motion {
 /// The motion of a compact date picker's overlay: opening out of its label
 /// and closing back, and a switch between the date and the time picker.
 ///
-/// One progress drives the overlay: it scales about its anchor from
-/// [DatePickerTuning.hiddenScale], fades in, and grows its box from
-/// [DatePickerTuning.hiddenHeight] to its own height, on
-/// [DatePickerTuning.openSpring]; closing reverses it on
-/// [DatePickerTuning.closeSpring], velocity included. The progress and a switch
+/// One progress drives the overlay: it scales about its anchor from a fifth of
+/// its size, fades in, and grows its box from 50 points to its own height, on
+/// a spring of response 0.32 s and damping 0.8; closing reverses it on one of
+/// 0.348 s and 0.86, velocity included. The progress and a switch
 /// rest within [overlayRest]. Under Reduce Motion (the motion's
-/// [Motion.traits]) the overlay fades in and out at its full size over
-/// [DatePickerTuning.reducedMotionDuration] instead.
+/// [Motion.traits]) the overlay fades in and out at its full size over 0.3 s
+/// instead.
 ///
 /// Times are seconds on the motion's timeline.
 ///
@@ -295,8 +293,7 @@ final class DatePickerLabelMotion({super.clock}) extends Motion {
 ///  * `GlassCompactDatePicker`, the widget that runs it.
 final class DatePickerMotion({
   /// Whether the overlay opens while an earlier one still closes: it opens
-  /// [DatePickerTuning.reopenDelay] after the tap instead of
-  /// [DatePickerTuning.openDelay].
+  /// 0.072 s after the tap instead of 0.14.
   final bool reopening = false,
   super.clock,
 }) extends Motion with Presented {
@@ -374,9 +371,8 @@ final class DatePickerMotion({
   );
 
   /// Opens the overlay at time [t]: the spring starts [delay] seconds
-  /// later ([DatePickerTuning.openDelay] by default, UIKit's latency from
-  /// the lift of the tap, or [DatePickerTuning.reopenDelay] when
-  /// [reopening]); until then whatever motion runs goes on.
+  /// later (0.14 by default, UIKit's latency from the lift of the tap, or
+  /// 0.072 when [reopening]); until then whatever motion runs goes on.
   @override
   void open(double t, {double? delay}) {
     advance(t);
@@ -401,9 +397,8 @@ final class DatePickerMotion({
   }
 
   /// Closes the overlay at time [t], the spring starting [delay] seconds
-  /// later: by default [DatePickerTuning.closeDelay] from rest and
-  /// [DatePickerTuning.closeDelayWhileOpening] while the overlay
-  /// still opens.
+  /// later: by default 0.055 from rest and 0.037 while the overlay still
+  /// opens.
   void close(double t, {double? delay}) {
     advance(t);
     final opening =
@@ -483,11 +478,11 @@ final class DatePickerMotion({
   }
 
   /// Switches the overlay to the other picker at time [t], the lift of the tap
-  /// on its label: [DatePickerTuning.switchDelay] later the platter moves to
-  /// the new picker's placement on [DatePickerTuning.switchSpring] while the
-  /// two contents cross-fade ([swap]); under Reduce Motion both take
-  /// [DatePickerTuning.reducedMotionDuration] on UIView's default curve instead
-  /// (whether UIKit's platter moves or jumps then is not known).
+  /// on its label: 0.088 s later the platter moves to the new picker's
+  /// placement on a critically damped spring of response 0.25 s while the
+  /// two contents cross-fade ([swap]); under Reduce Motion both take 0.3 s on
+  /// UIView's default curve instead (whether UIKit's platter moves or jumps
+  /// then is not known).
   ///
   /// Switching [back] to the picker a running switch leaves turns that switch
   /// around from where it stands, velocity included.
@@ -671,11 +666,8 @@ final class DatePickerCalendarMotion({super.clock}) extends Motion {
   /// Turns the calendar to its month and year wheels ([show] true) or back
   /// to its day grid at time [t], the tap's lift.
   ///
-  /// The change starts [DatePickerTuning.yearPickerShowDelay] or
-  /// [DatePickerTuning.yearPickerHideDelay] later
-  /// ([DatePickerTuning.yearPickerHideDelayWhileShowing] when the
-  /// wheels still fade in) and runs
-  /// [DatePickerTuning.yearPickerDuration] seconds on UIKit's ease in and
+  /// The change starts 0.069 s later to the wheels and 0.019 s back (0.013
+  /// when the wheels still fade in) and runs 0.25 s on UIKit's ease in and
   /// out ([TimingCurve.easeInOut]) from wherever the previous
   /// change stands then, as UIKit restarts its animations from the
   /// presentation value; until then the previous change goes on.

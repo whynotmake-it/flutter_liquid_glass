@@ -3,9 +3,8 @@ import 'package:apple_liquid_glass/motion/animation.dart';
 /// How a split view moves: its primary column sliding in and out, and its
 /// columns moving to widths given from code.
 ///
-/// The split view passport captures it at rest only: the sidebar's showing and
-/// hiding and a drag between the columns are not measured, so its springs are
-/// this package's own.
+/// Measured at rest only: the sidebar's showing and hiding and a drag between
+/// the columns are not measured, so its springs are this package's own.
 ///
 /// Its commands move its own values at an explicit time and open no
 /// transaction, so a `MotionLayout` changed in the same frame keeps the

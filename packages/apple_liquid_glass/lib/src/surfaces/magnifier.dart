@@ -58,8 +58,8 @@ final class const GlassMagnifierDetails({
 
   /// How far past the body as drawn, in logical pixels, [filter] reads
   /// what lies under it now: the distance from the body to where [lens]
-  /// takes its pixels from, both in the view, and the [_sampled] pixels
-  /// around each of them it samples.
+  /// takes its pixels from, both in the view, and the 2 pixels around each
+  /// of them it samples.
   double get reach {
     final frame = this.frame.value;
     if (frame.bodyRect == null) return 0;

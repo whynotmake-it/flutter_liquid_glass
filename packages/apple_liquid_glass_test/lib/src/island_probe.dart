@@ -165,6 +165,10 @@ extension GlassContainerProbing on WidgetTester {
   /// What the container [container] finds draws now, or the only
   /// [GlassContainer] there is.
   ///
+  /// It fails where it finds none or several. An app's bars hold containers of
+  /// their own, so on a page with bars say which one, or use
+  /// [probeGlassContainers].
+  ///
   /// Islands a union holds draw no body of their own, so they are not in
   /// [GlassContainerProbe.islands]: the union's is in
   /// [GlassContainerProbe.unions]. Bodies are in global coordinates, through

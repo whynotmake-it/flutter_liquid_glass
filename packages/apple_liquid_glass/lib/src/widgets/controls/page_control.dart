@@ -107,8 +107,8 @@ class const GlassPageControl({
   /// dots.
   final double? progress,
 
-  /// Turns the pages on a timer and shows its progress, where [progress] is
-  /// null.
+  /// Turns the pages on a timer and shows its progress, which wins over
+  /// [progress] where both are given; null for no timer.
   ///
   /// See [RawGlassPageControl.timer].
   final GlassPageControlTimer? timer,

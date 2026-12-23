@@ -105,7 +105,9 @@ class const RawGlassDatePicker({
   /// disables the picker.
   required final ValueChanged<DateTime>? onChanged,
 
-  /// Builds each day.
+  /// Builds each day, laid out as wide as what it returns: give that its
+  /// cell's size ([GlassDatePickerDayDetails.size]), so the days of a week
+  /// stand under their weekdays.
   required final GlassDatePickerDayBuilder dayBuilder,
 
   /// Builds the month title.

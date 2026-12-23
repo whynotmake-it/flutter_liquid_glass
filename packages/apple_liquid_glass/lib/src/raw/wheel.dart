@@ -27,7 +27,7 @@ typedef GlassWheelSelectionBuilder = Widget Function(
 ///  * [GlassWheelSelectionBuilder], which builds from them.
 @immutable
 final class const GlassWheelSelectionDetails({
-  /// The wheel's states as they change: focused and hovered.
+  /// The wheel's states as they change, such as focused, hovered and dragged.
   ///
   /// A look hands it to what draws the focus ring and the hover wash, which
   /// follow it without a rebuild.

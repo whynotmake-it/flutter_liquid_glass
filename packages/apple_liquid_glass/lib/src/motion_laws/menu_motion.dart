@@ -1541,12 +1541,12 @@ extension MenuMotionInternal on MenuMotion {
   Rect get flexedMenuRect => flexedRect(menuRect, _frame.flex);
 
   /// How far, in points, a finger that touched off the open menu travels
-  /// before the menu closes under it ([MenuTuning.outsideMoveClose]): the
-  /// host recognizes it and calls [close].
+  /// before the menu closes under it, 18: the host recognizes it and calls
+  /// [close].
   static double get outsideMoveClose => MenuTuning.outsideMoveClose;
 
   /// How far, in points, a finger on a context menu's preview travels before
-  /// it pulls the preview ([MenuTuning.previewPullSlop]) and no longer taps it.
+  /// it pulls the preview and no longer taps it, 10.
   static double get previewPullSlop => MenuTuning.previewPullSlop;
 
   /// Whether the finger that held the menu open has not left the source,

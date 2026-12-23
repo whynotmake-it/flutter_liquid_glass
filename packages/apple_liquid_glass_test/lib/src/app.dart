@@ -32,13 +32,17 @@ class const GlassTestApp({
   /// The key of the app's navigator, to push and pop pages from a test.
   final GlobalKey<NavigatorState>? navigatorKey,
 
-  /// [GlassScope.theme].
+  /// The theme of the controls, as an app gives it ([GlassScope.theme]).
   final GlassThemeData theme = const GlassThemeData(),
 
-  /// [GlassScope.traits].
+  /// The settings the pages see in place of the platform's, such as Reduce
+  /// Motion or another place of the Liquid Glass slider
+  /// ([GlassScope.traits]).
   final GlassTraitsOverrideData traits = const GlassTraitsOverrideData(),
 
-  /// [GlassScope.keyboardReader], such as a `GlassTestKeyboard`.
+  /// What reads the software keyboard in place of the platform, such as a
+  /// `GlassTestKeyboard` the test moves, or null for the default
+  /// ([GlassScope.keyboardReader]).
   final GlassKeyboardReader? keyboardReader,
 
   /// The reading direction of the pages.

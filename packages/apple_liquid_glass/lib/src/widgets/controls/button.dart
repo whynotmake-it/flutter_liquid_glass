@@ -401,7 +401,8 @@ class GlassButton extends StatelessWidget {
   /// place: a 75 point medium button turns 95.33 wide.
   ///
   /// The button still takes taps; set [onPressed] to null to refuse them while
-  /// the work runs.
+  /// the work runs. The spinner is part of the default look: a button with a
+  /// [GlassButtonStyle.builder] shows none of its own.
   ///
   /// Measured on the iOS 27.2 simulator (button passport, "Sizes").
   final bool loading;

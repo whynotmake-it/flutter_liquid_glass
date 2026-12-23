@@ -207,6 +207,10 @@ class const GlassSearchField({
   final SmartQuotesType? smartQuotesType,
 
   /// How the field checks its spelling, or null for none.
+  ///
+  /// A configuration that turns the check on gives its
+  /// [SpellCheckConfiguration.misspelledTextStyle], which marks a misspelled
+  /// word: the field sets none itself, and an assertion asks for it.
   final SpellCheckConfiguration? spellCheckConfiguration,
 
   /// The undo and redo history of the query, or null for the field's own.
@@ -251,6 +255,9 @@ class const GlassSearchField({
 
   /// Builds the edit menu of the field's selection: by default
   /// [GlassEditMenu.editableText], the platform's own menu.
+  ///
+  /// Null does not turn the menu off: the field then shows the platform's own
+  /// where one can show.
   final EditableTextContextMenuBuilder? contextMenuBuilder = _editMenu,
   super.key,
 }) extends StatelessWidget {

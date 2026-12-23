@@ -168,7 +168,8 @@ class const RawGlassTextField({
   /// as it holds.
   final int? maxLines = 1,
 
-  /// The fewest lines the field is tall, or null for one.
+  /// The fewest lines the field is tall, or null for [maxLines]: such a field
+  /// is always [maxLines] tall, or as tall as its text without them.
   final int? minLines,
 
   /// The most characters the user can type, or null for any number.
@@ -227,6 +228,10 @@ class const RawGlassTextField({
   final SmartQuotesType? smartQuotesType,
 
   /// How the field checks its spelling, or null for none.
+  ///
+  /// A configuration that turns the check on gives its
+  /// [SpellCheckConfiguration.misspelledTextStyle], which marks a misspelled
+  /// word: the field sets none itself, and an assertion asks for it.
   final SpellCheckConfiguration? spellCheckConfiguration,
 
   /// The undo and redo history of the text, or null for the field's own.

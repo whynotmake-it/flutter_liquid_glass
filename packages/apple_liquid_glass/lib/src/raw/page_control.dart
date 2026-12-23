@@ -307,8 +307,12 @@ class const RawGlassPageControl({
   /// indicators.
   final double? progress,
 
-  /// Turns the pages on a timer and shows its progress, where [progress]
-  /// is null.
+  /// Turns the pages on a timer and shows how far it has run through the
+  /// current page, which moves [GlassPageControlPose.progress]; null for no
+  /// timer.
+  ///
+  /// The look `GlassPageControl` draws shows the timer's progress, not
+  /// [progress], where both are given.
   final GlassPageControlTimer? timer,
 
   /// When the platter shows.

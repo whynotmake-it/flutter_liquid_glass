@@ -69,7 +69,9 @@ class const GlassPopoverStyle({
 /// 320 points across and 480 down, within the screen. The popover places it
 /// above, below, after or before the source as UIKit does and joins an arrow to
 /// it, glass and arrow one body, 10 points from the screen's sides and up to
-/// the safe area above and below. Where no side holds it, it goes where it
+/// the safe area above and below. [permittedArrowDirections] limits it to the
+/// sides whose arrow points one of these ways; it is not empty, and holds every
+/// direction by default. Where no side holds it, it goes where it
 /// keeps most of itself and is squeezed into the room beside or below the
 /// source, or with `canOverlapAnchor` keeps its size and covers the source
 /// (UIKit `canOverlapSourceViewRect`, false by default; [placePopover]). It
@@ -116,8 +118,10 @@ class const GlassPopoverStyle({
 /// narrower than [GlassEnvironment.regularWidthFrom], or from a form sheet,
 /// whose content is compact across, the popover adapts too.
 ///
-/// The popover is [RawGlassPopover] with the popover's glass and the
-/// content's look; build on that core for a popover of another look.
+/// [style] sets the text of the content, the tint of the glass and the margin
+/// over the theme's ([GlassPopoverStyle]). The popover is [RawGlassPopover]
+/// with the popover's glass and the content's look; build on that core for a
+/// popover of another look.
 ///
 /// Fidelity. Measured: the default size, the 1024 point cap and the 10 point
 /// margins (popover passport, "Sizes"); at runtime UIKit takes its larger

@@ -98,8 +98,11 @@ final class const Presentation<T, M extends Presented>({
   /// The color of the dim at opacity 1, black by default.
   final Color dimColor = const Color(0xFF000000),
 
-  /// Whether the presentation is modal now (its barrier absorbs taps and
-  /// hides what is below from screen readers); always when null.
+  /// Whether the presentation is modal now, so its barrier absorbs taps; always
+  /// when null.
+  ///
+  /// In a route the barrier also hides what is below from screen readers; a
+  /// `PresentationPortal`'s does not.
   final bool Function(M motion)? modal,
 
   /// What a dismissal without a result completes with: an alert's cancel

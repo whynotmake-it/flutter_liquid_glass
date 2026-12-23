@@ -94,18 +94,22 @@ enum GlassRole() {
 /// What a lens body ([GlassRole.lens]) is, which decides how its glass shows
 /// what lies under it.
 ///
+/// At rest ([GlassFrame.lift] 0) every kind draws as an opaque platter, white
+/// unless its glass has a tint, and its glass comes in over the platter as it
+/// lifts.
+///
 /// See also:
 ///
 ///  * [GlassLens], which carries it.
 enum GlassLensKind() {
   /// The selection lens UIKit lifts out of a held tab bar or segmented
-  /// control: it rests clear, and lifted it bends what lies under it, pulls
-  /// in its surroundings and parts colors at its rim.
+  /// control: lifted, it bends what lies under it, pulls in its surroundings
+  /// and parts colors at its rim.
   selection,
 
-  /// A held switch's thumb: it rests bending and frosting what lies under it
-  /// strongly and lifts clear, pulling in its surroundings as a selection
-  /// does.
+  /// A held switch's thumb: its glass bends and frosts what lies under it
+  /// strongly as it starts to lift and is clear once lifted, pulling in its
+  /// surroundings as a selection does.
   switchThumb,
 
   /// A held slider's thumb: a small lens, as [switchThumb] is, that pulls
@@ -113,14 +117,14 @@ enum GlassLensKind() {
   sliderThumb,
 
   /// The loupe a text field raises over its caret: glass of its own that
-  /// bends what lies under it straight in at its rim, pulls nothing in,
-  /// parts colors at its rim and has no resting look. Its frame's
+  /// bends what lies under it straight in at its rim, pulls nothing in and
+  /// parts colors at its rim. Draw it at [GlassFrame.lift] 1: its frame's
   /// [GlassFrame.opacity] is how far it is open.
   loupe;
 
   /// Whether the lens is a small one, a switch's or slider's thumb, whose
-  /// glass bends and frosts what lies under it strongly at rest and lifts
-  /// clear.
+  /// glass bends and frosts what lies under it strongly as it starts to lift
+  /// and is clear once lifted.
   bool get small => this == switchThumb || this == sliderThumb;
 
   /// Whether the lifted lens pulls in what lies just outside it.
@@ -158,7 +162,8 @@ final class GlassLens with Diagnosticable {
   const GlassLens.sliderThumb({this.restingShadow})
     : kind = GlassLensKind.sliderThumb;
 
-  /// A text field's loupe ([GlassLensKind.loupe]), which never rests.
+  /// A text field's loupe ([GlassLensKind.loupe]), to draw lifted all the time
+  /// it shows.
   const GlassLens.loupe() : kind = GlassLensKind.loupe, restingShadow = null;
 
   /// What the lens is.

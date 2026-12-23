@@ -134,6 +134,9 @@ abstract class Interaction({
   /// This interaction, or [other] if this one fails before it recognizes:
   /// [other] waits, across touches while this one is undecided, and then
   /// replays the pointer input it missed.
+  ///
+  /// Input without a touch, as Space, Enter or a screen reader's tap, goes to
+  /// this interaction, and to [other] only after a touch that failed this one.
   Interaction exclusively(Interaction other) => _Exclusive(this, other);
 
   /// This interaction, and once it recognizes, [next] too: [next] hears the

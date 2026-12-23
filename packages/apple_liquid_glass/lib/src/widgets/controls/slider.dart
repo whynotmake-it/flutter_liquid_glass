@@ -13,11 +13,11 @@ part 'package:apple_liquid_glass/src/widgets/controls/slider.style.g.dart';
 
 /// The look of a [GlassSlider], like Flutter's `ButtonStyle`.
 ///
-/// Every field but [builder] is resolved against the slider's states. A
-/// slider looks a field up in its own style, then in the theme's, then in
-/// its defaults, state by state: a property that gives null for a state
-/// leaves that state to the next one. [merge] combines two styles the same
-/// way.
+/// A [WidgetStateProperty] field is resolved against the slider's states, and
+/// every other field holds one value for all of them. A slider looks a field
+/// up in its own style, then in the theme's, then in its defaults, state by
+/// state: a property that gives null for a state leaves that state to the
+/// next one. [merge] combines two styles the same way.
 ///
 /// See also:
 ///
@@ -70,7 +70,8 @@ class const GlassSliderStyle({
   final GlassSliderMetrics? metrics,
 
   /// Builds the slider's look in place of the default one; the slider then
-  /// ignores the other fields.
+  /// ignores the other fields but [metrics], which still lays it out, and
+  /// [activeTrackColor], still the color of the labels at its ends.
   ///
   /// Null leaves it to the theme's builder, then the default look.
   final GlassSliderBuilder? builder,
@@ -425,12 +426,13 @@ class const _SliderLook({
 }
 
 /// The track of a glass slider with its fill and ticks, a part of its look
-/// a raw slider's builder may keep: glass of [inactiveColor] along the
-/// track and of [activeColor] along the fill, where the slider's motion
+/// a raw slider's builder may keep: a plain fill of [inactiveColor] along
+/// the track and of [activeColor] up to the value, where the slider's motion
 /// puts them, and [tickColor] dots at its stops.
 ///
-/// It fills the slider's box. The hover response shows on it as on every
-/// part; the focus ring goes around the thumb alone.
+/// It draws no glass on any renderer; the thumb is what turns into glass. It
+/// fills the slider's box. The hover response shows on it as on every part;
+/// the focus ring goes around the thumb alone.
 ///
 /// See also:
 ///
@@ -440,10 +442,10 @@ class const GlassSliderTrack({
   /// The slider, as its raw core describes it.
   required final GlassSliderDetails details,
 
-  /// The track's tint past the value, resolved.
+  /// The track's color past the value, resolved.
   required final Color inactiveColor,
 
-  /// The fill's tint up to the value, resolved.
+  /// The fill's color up to the value, resolved.
   required final Color activeColor,
 
   /// The color of the stops' dots, resolved.

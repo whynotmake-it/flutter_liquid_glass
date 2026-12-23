@@ -1265,7 +1265,7 @@ final class SheetMotion extends Motion with Presented, PredictiveBack, Sourced {
 
   /// Replaces the detent [heights], the container [width] and the [fullHeight]
   /// after a layout change, keeping the selected detent, or moving to [index]
-  /// without reporting it through `onDetentChanged`: the detent a keyboard
+  /// without reporting a [SheetDetentChanged]: the detent a keyboard
   /// raises the sheet to is not a selection.
   ///
   /// The sheet moves there on its own spring, on [keyboardSpring] where

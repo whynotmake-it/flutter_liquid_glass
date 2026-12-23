@@ -132,7 +132,7 @@ class const GlassColumnDivider({
   /// How far [command] moves a divider in a view [width] wide, from a
   /// column [from] wide that stays between [min] and [max]: [keyStepOf]
   /// the view, five of those for a large step, or the rest of the way to
-  /// an end.
+  /// an end. A step may pass an end: hold the column between them yourself.
   ///
   /// A shell of its own steps its column by it from [onStep], as
   /// `GlassSplitView` and the tab scaffold do.

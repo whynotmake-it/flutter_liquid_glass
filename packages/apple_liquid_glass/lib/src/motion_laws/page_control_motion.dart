@@ -126,12 +126,12 @@ abstract final class PageControlTuning() {
 ///
 /// Without a progress every dot is [indicatorSize] wide and a
 /// page change is instant, as UIKit's is, but for the window of a control
-/// of more pages than it shows, which glides on
-/// [PageControlTuning.pageSpring]. With a progress the current indicator
-/// is a capsule [PageControlTuning.progressIndicatorWidth] wide whose fill
-/// shows the progress; when the page changes, the old capsule shrinks to a dot
-/// and the new one grows on [PageControlTuning.widthSpring] while the old fill
-/// fades out on [PageControlTuning.fadeSpring]. Times are seconds.
+/// of more pages than it shows, which glides on a critically damped spring of
+/// response 0.15 s. With a progress the current indicator is a capsule 27.33
+/// points wide whose fill shows the progress; when the page changes, the old
+/// capsule shrinks to a dot and the new one grows on a spring of response
+/// 0.398 s and damping 0.927 while the old fill fades out on one of 0.381 s
+/// and 0.963. Times are seconds.
 ///
 /// The platter and the old fill rest within [MotionRest.opacity] and the
 /// widths within [MotionRest.length]: invisible, NEAR. A scrub stops at the
@@ -280,9 +280,8 @@ final class PageControlMotion({
     changed();
   }
 
-  /// Whether the current indicator shows a progress: a capsule
-  /// [PageControlTuning.progressIndicatorWidth] wide, its page changes on
-  /// springs.
+  /// Whether the current indicator shows a progress: a capsule 27.33 points
+  /// wide, its page changes on springs.
   ///
   /// A change puts every indicator at its width at once.
   bool get showsProgress => _showsProgress;
@@ -466,8 +465,8 @@ final class PageControlMotion({
   /// Whether a finger is on the control.
   bool get isTouched => _touched;
 
-  /// Whether a finger scrubs through the pages: it has rested
-  /// [PageControlTuning.scrubDelay] on a control that [scrubs].
+  /// Whether a finger scrubs through the pages: it has rested 0.15 s on a
+  /// control that [scrubs].
   bool get isScrubbing => _scrubbing;
 
   /// When the finger on the control starts to scrub, or null when it
@@ -644,9 +643,9 @@ final class PageControlMotion({
   /// The finger lifted at [x].
   ///
   /// Unless it scrubbed, it taps: a step toward the side of the current page's
-  /// dot it lifted on, or the way the last tap went when it lands within
-  /// [PageControlTuning.spacing] of it within [PageControlTuning.tapMemory]; a
-  /// toggle between two pages; or the indicator under a precise pointer.
+  /// dot it lifted on, or the way the last tap went when it lands within 8
+  /// points of it within 0.75 s; a toggle between two pages; or the indicator
+  /// under a precise pointer.
   void pointerUp(double t, double x) {
     advance(t);
     final touched = _touched;
@@ -781,9 +780,8 @@ final class PageControlMotion({
     );
   }
 
-  /// The size of the control: the dots between the platter's paddings,
-  /// [PageControlTuning.platterRise] taller than an indicator, or the dots
-  /// alone when [platterless].
+  /// The size of the control: the dots between the platter's paddings, 16
+  /// points taller than an indicator, or the dots alone when [platterless].
   Size get size => Size(
     contentWidth + 2 * _padding,
     _platterless
@@ -846,8 +844,8 @@ final class PageControlMotion({
 ///  * [PageControlMotion], which raises them.
 sealed class const PageControlEvent();
 
-/// A touch picked [page]: a tap on either half, or a scrubbing finger
-/// ([scrubbed]) that moved the control to another page.
+/// A touch picked [page]: a tap on one side of the current page's dot, or a
+/// scrubbing finger ([scrubbed]) that moved the control to another page.
 final class const PageControlPicked(
   /// The page picked.
   final int page, {

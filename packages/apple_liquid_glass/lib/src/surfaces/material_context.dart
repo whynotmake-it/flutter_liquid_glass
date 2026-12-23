@@ -331,6 +331,9 @@ final class const GlassVibrancy({
 ///  * [GlassBackdropFill], the fill it asks the renderer for.
 class const GlassVibrantFill({
   /// The colour of the fill on an opaque fill.
+  ///
+  /// Resolve a `GlassDynamicColor` first (`GlassDynamicColor.resolve`): the
+  /// fill reads its channels.
   required final Color color,
 
   /// How the fill shifts the glass under it, or null to leave it as it is.

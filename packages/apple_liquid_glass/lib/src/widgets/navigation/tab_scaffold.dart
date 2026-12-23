@@ -103,9 +103,9 @@ part 'package:apple_liquid_glass/src/widgets/navigation/tab_sidebar_row.dart';
 /// ([GlassTabController.splitOf]).
 ///
 /// [GlassTab.builder] builds a tab the first time it is selected; a tab
-/// left keeps its state, offstage, with its tickers muted and its focus
-/// kept apart, the focus going to the tab shown as `CupertinoTabScaffold`
-/// moves it. Selecting the selected tab again calls its
+/// left keeps its state, offstage, with its tickers muted, and remembers
+/// what had the focus in it, the focus going to the tab shown as
+/// `CupertinoTabScaffold` moves it. Selecting the selected tab again calls its
 /// [GlassTab.onReselected], or without one takes its pages off, down to the
 /// root, as UIKit's tab bar controller does. A scaffold pushed as a
 /// page gives the first page of each tab a back button to the page under
@@ -222,9 +222,12 @@ class const GlassTabScaffold({
   final GlassTabController? controller,
 
   /// Restores the selected tab of the scaffold's own [controller] under this
-  /// id, as a `CupertinoTabScaffold` restores its own, and what the tabs
-  /// restore: each tab's pages and the state its pages keep, by the tab's
-  /// id, so a reorder of the tabs keeps them. Null restores nothing.
+  /// id, as a `CupertinoTabScaffold` restores its own, and the state each
+  /// tab's root page keeps, by the tab's id, so a reorder of the tabs keeps
+  /// it. Null restores nothing.
+  ///
+  /// The pages pushed on a tab do not come back by themselves: an app that
+  /// restores them keeps their list and gives it as [GlassTab.pages].
   ///
   /// A scaffold given a controller is restored by its owner, from the
   /// controller's `selectedTab` and `layoutState`.

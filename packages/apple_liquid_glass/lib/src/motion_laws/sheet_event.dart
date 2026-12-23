@@ -27,9 +27,9 @@ final class const SheetDismissed() extends SheetEvent {
   this;
 }
 
-/// A released drag pulled a sheet that is not dismissible further than
-/// [SheetTuning.dismissAttemptShare] of [SheetTuning.refusedPullExtent];
-/// the sheet returns to its smallest detent.
+/// A released drag pulled a sheet that is not dismissible further down than 50
+/// points, a quarter of the 200 it gives at most
+/// ([SheetTuning.refusedPullExtent]); the sheet returns to its smallest detent.
 final class const SheetDismissRefused() extends SheetEvent {
   /// Creates the event.
   this;

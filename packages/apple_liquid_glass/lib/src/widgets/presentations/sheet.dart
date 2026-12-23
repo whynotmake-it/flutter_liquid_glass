@@ -293,6 +293,10 @@ extension GlassSheetStyleInternal on GlassSheetStyle {
 /// past the smallest dismisses it, and a tap at its top cycles to the next
 /// detent.
 ///
+/// [style] sets the sheet's look over the theme's: the fill, the drag
+/// handle, the text, the corners, a form sheet's size and the springs, or
+/// builders that draw the background and the handle ([GlassSheetStyle]).
+///
 /// Detents at or below `largestUndimmedDetent` leave the page undimmed
 /// and touchable; the others dim it 20 percent. A keyboard raises every
 /// detent by its height. A drag on the content's main scrollable, the one
@@ -380,10 +384,14 @@ extension GlassSheetStyleInternal on GlassSheetStyle {
 /// 11 and 13 inch iPads (540 x 620 on a screen up to 1024 points long, 620
 /// x 700 past 1590), that slides up from below the window on the sheet's
 /// spring as the page dims, and rises to keep its center at half the
-/// keyboard's top. It stands at that size whatever the detents and does not
-/// follow a finger; a release moving down at 1000 points per second, or 450
-/// points down from where the drag started, dismisses it. Its content reads
-/// a compact width, as UIKit's does.
+/// keyboard's top. It stands at that size and does not follow a finger; a
+/// release moving down at 1000 points per second, or 450 points down from
+/// where the drag started, dismisses it. Its content reads
+/// a compact width, as UIKit's does. With a detent other than the large one
+/// it is a column of the card's width instead, which rests at its detents on
+/// the window's bottom safe area; [placement] stands that column in the
+/// middle, the default, or 25 points in from the window's leading or trailing
+/// side, and does nothing for any other sheet.
 ///
 /// With a [source], shown by a [GlassZoomSource], the sheet zooms out of
 /// it as UIKit's sheet with the zoom transition does

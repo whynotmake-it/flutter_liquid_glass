@@ -43,6 +43,9 @@ import 'package:flutter/widgets.dart';
 ///  * [SliverAnimatedList], the Flutter counterpart.
 class const SliverMotionList({
   /// The rows' ids, in order: the whole data, built or not.
+  ///
+  /// Give a new list for a change: a list changed in place looks the same as
+  /// before, and its change is not animated.
   required final List<Object> ids,
 
   /// Builds the row of an id.

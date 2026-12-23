@@ -17,7 +17,7 @@ typedef GlassSectionIndexTitleBuilder = Widget Function(
 );
 
 /// Builds what a section index shows under its titles from [details]; it
-/// runs again when the index's states change.
+/// runs again when a touch or a key picks another title.
 typedef GlassSectionIndexBuilder = Widget Function(
   BuildContext context,
   GlassSectionIndexDetails details,

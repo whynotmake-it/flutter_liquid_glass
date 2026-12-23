@@ -299,8 +299,8 @@ class const GlassDatePicker({
 /// ```
 ///
 /// Fidelity. Measured on iOS 27: the 232 by 204 wheels (date picker passport,
-/// "Spec - overlay"). Right to left, the columns keep their left to right
-/// places: UIKit's right to left layout of them is not measured yet.
+/// "Spec - overlay"). Not measured: the order right to left, where the wheel
+/// of AM and PM stands on the left and the hours stay left of the minutes.
 ///
 /// See also:
 ///

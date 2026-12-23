@@ -152,6 +152,10 @@ final class MotionFollow {
 /// // createRenderObject: RenderFade(opacity)..following = followsMotion(context);
 /// ```
 ///
+/// Paint reads motion and never moves it: in a debug build, once the first of
+/// these render objects has attached, a motion that changes while a render
+/// object paints throws.
+///
 /// See also:
 ///
 ///  * [MotionFollow], what it holds.

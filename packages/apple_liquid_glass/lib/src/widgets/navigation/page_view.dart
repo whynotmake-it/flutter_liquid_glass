@@ -38,8 +38,9 @@ enum GlassPageIndexDisplay() {
 ///
 /// Fidelity. Measured on the iOS 27.2 simulator: the control's place at the
 /// foot of a full-screen `TabView` (page control API passport, "SwiftUI page
-/// styles"). Not measured: the turn a tap on the control starts, which runs
-/// 0.35 s on an ease-out curve.
+/// styles"). Not measured: the turn a tap on the control starts, which runs as
+/// one from code does, 0.32 s easing in and out
+/// ([GlassPageScrollPhysics.turnFromCodeDuration]).
 ///
 /// See also:
 ///

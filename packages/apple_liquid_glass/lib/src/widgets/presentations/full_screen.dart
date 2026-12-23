@@ -186,6 +186,8 @@ PresentationPageRoute<T> glassFullScreenRoute<T>({
 /// own subclasses it, as a `PageTransitionsBuilder` is subclassed:
 ///
 /// ```dart
+/// import 'package:apple_liquid_glass/motion.dart';
+///
 /// class Fade extends GlassFullScreenTransition {
 ///   const Fade();
 ///

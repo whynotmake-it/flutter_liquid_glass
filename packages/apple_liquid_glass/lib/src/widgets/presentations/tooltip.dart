@@ -206,8 +206,8 @@ class const GlassTooltipStyle({
   /// The shortcut; the secondary label of [GlassTheme.colorsOf] by default.
   final Color? shortcutColor,
 
-  /// How long a mouse rests on the child before the hint shows, half a
-  /// second by default.
+  /// How long a mouse is over the child, moving or still, before the hint
+  /// shows, half a second by default.
   final Duration? waitDuration,
 
   /// The geometry of the panel and of its place; null leaves it to the
@@ -228,7 +228,7 @@ class const GlassTooltipStyle({
   this;
 }
 
-/// A hint that names [child] while a mouse rests on it.
+/// A hint that names [child] while a mouse is over it.
 ///
 /// UIKit: `UIToolTipInteraction`. SwiftUI: `help(_:)`. Flutter: `Tooltip`.
 ///
@@ -242,7 +242,7 @@ class const GlassTooltipStyle({
 /// )
 /// ```
 ///
-/// Once a mouse has rested on [child] for the style's
+/// Once a mouse has been over [child], moving or still, for the style's
 /// [GlassTooltipStyle.waitDuration], half a second by default, the hint
 /// shows [message] in footnote text, and [shortcut] after it, on a small
 /// glass panel below [child] and centered on it, or above it where the room
@@ -260,7 +260,7 @@ class const GlassTooltipStyle({
 ///
 /// A child that draws several things in one box, such as a chart or a
 /// keyboard, names each of them through [configurationAt]: the hint says
-/// the message of the region the mouse rests on and stands by its rect,
+/// the message of the region the mouse is over and stands by its rect,
 /// and moving into another region hides it and starts the wait again.
 ///
 /// [style] changes the panel's colors, its text, its geometry and the wait,
@@ -327,8 +327,8 @@ class const GlassTooltip({
   /// Names [child] with [message].
   this;
 
-  /// How long a pointer rests on the child by default before the hint
-  /// shows ([GlassTooltipStyle.waitDuration]).
+  /// How long a mouse is over the child by default before the hint shows
+  /// ([GlassTooltipStyle.waitDuration]).
   static const Duration waitDuration = Duration(milliseconds: 500);
 
   static GlassTooltipStyle _defaults(BuildContext context) => GlassTooltipStyle(

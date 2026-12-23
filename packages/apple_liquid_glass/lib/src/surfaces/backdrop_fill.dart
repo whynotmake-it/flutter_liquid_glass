@@ -78,6 +78,9 @@ class const GlassBackdropFill({
   required final List<double> matrix,
 
   /// The colour where the renderer reads no backdrop.
+  ///
+  /// Resolve a `GlassDynamicColor` first (`GlassDynamicColor.resolve`): the
+  /// renderer draws it as it is.
   required final Color fallback,
 
   /// How much of the fill shows ([GlassBackdropFillDetails.strength]).

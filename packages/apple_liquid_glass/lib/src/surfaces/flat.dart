@@ -34,10 +34,10 @@ import 'package:liquid_glass_renderer/painting.dart';
 /// ring, which turns opaque.
 ///
 /// A shadow is Impeller's analytic blur of the body's shape, clipped to the
-/// outside of the body so a translucent body shows what is under it. NEAR:
-/// at most 6 of 255 levels from a Gaussian blur of its path, 2 on average,
-/// at 2.625 and 3 device pixels per point, and no offscreen passes. A body
-/// with an outline blurs its path offscreen.
+/// outside of the body so a translucent body shows what is under it. It takes
+/// no offscreen passes, and differs from a Gaussian blur of the body's path by
+/// at most 6 of 255 levels, 2 on average, at 2.625 and 3 device pixels per
+/// point. A body with an outline blurs its path offscreen.
 ///
 /// A body whose control is focused from the keyboard draws Flutter's
 /// Cupertino focus ring outside its shape, and a hovered one a pressed

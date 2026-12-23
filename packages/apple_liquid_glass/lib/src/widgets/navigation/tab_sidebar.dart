@@ -154,8 +154,7 @@ class const GlassTabSidebar({
 
   /// Whether the sidebar stands beside the content, as a `GlassTabScaffold`'s
   /// does in a wide window, rather than over it: its button at the top then
-  /// stands 10 points from its trailing side instead of 16 (iPad window
-  /// passport).
+  /// stands 10 points from its trailing side instead of 16.
   final bool besideContent = false,
   super.key,
 }) extends StatefulWidget {

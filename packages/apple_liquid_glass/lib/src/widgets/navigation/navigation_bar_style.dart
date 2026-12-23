@@ -39,10 +39,14 @@ class const GlassNavigationBarStyle({
 
   /// The inline title's style: 17 points semibold by default.
   ///
+  /// Its color does nothing: [foregroundColor] colors the title.
+  ///
   /// Measured (bars passport, "Metrics").
   final TextStyle? titleTextStyle,
 
   /// The large title's style: 34 points bold by default.
+  ///
+  /// Its color does nothing: [foregroundColor] colors the title.
   ///
   /// Measured (bars passport, "Metrics").
   final TextStyle? largeTitleTextStyle,

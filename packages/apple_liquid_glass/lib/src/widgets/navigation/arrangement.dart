@@ -32,6 +32,9 @@ export 'package:apple_liquid_glass/motion_laws.dart'
 /// )
 /// ```
 ///
+/// [GlassSplitProperties], [GlassDimensionRange] and [GlassDimension] come
+/// from `package:apple_liquid_glass/motion_laws.dart`.
+///
 /// A split follows the window's horizontal size class
 /// ([GlassEnvironment.horizontalSizeClass]), not the arrangement's width,
 /// as UIKit's does ([resolveGlassArrangement]): a compact window shows one

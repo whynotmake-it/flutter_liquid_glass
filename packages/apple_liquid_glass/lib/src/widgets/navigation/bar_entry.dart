@@ -31,10 +31,11 @@ const _barLabel = TextStyle(fontWeight: FontWeight.w500, height: 1.2);
 @immutable
 class const GlassBarItemStyle({
   /// The glyphs and labels of items, resolved against [WidgetState.disabled]
-  /// for an item without an action; label by default, and disabled what UIKit's
-  /// tertiaryLabel renders through the bar's glass: 0x55000000 (dark
-  /// 0x3CFFFFFF) on an icon, the far dimmer 0x19000000 (dark 0x12FFFFFF) on a
-  /// label.
+  /// for an item without an action.
+  ///
+  /// By default the label's color and, disabled, a faint black in light and
+  /// white in dark: 0x55000000 (dark 0x3CFFFFFF) on an icon, and the far dimmer
+  /// 0x19000000 (dark 0x12FFFFFF) on a label.
   ///
   /// Measured on an iPhone 16 Pro (bars passport, "Disabled items").
   final WidgetStateProperty<Color?>? foregroundColor,
@@ -71,9 +72,12 @@ class const GlassBarItemStyle({
   ) => _$lerpGlassBarItemStyle(a, b, t);
 }
 
-/// Which items of a navigation bar's trailing side keep their place when
-/// the bar has no room for them all; the others go into the bar's overflow
-/// menu.
+/// Which items keep their place when a bar has no room for them all; the
+/// others go into the bar's overflow menu.
+///
+/// A `GlassNavigationBar` goes by it on its trailing side, a `GlassToolbar`
+/// within each of the runs its flexible spaces leave: the runs between two of
+/// them give up their items first, then the trailing run, then the leading.
 ///
 /// UIKit: `UIBarButtonItem.VisibilityPriority`.
 enum GlassBarItemPriority(
@@ -141,12 +145,13 @@ sealed class const GlassBarItem._({
   final bool sharesBackground = true,
 
   /// Whether the item keeps its place before others when a navigation bar's
-  /// trailing side has no room for them all; one that does not goes into the
-  /// bar's overflow menu, as its [menuRepresentation], else a row of its title
-  /// (its semantic label, else its label's text, else its icon's) and its icon.
+  /// trailing side, or a run of a toolbar's items, has no room for them all;
+  /// one that does not goes into the bar's overflow menu, as its
+  /// [menuRepresentation], else a row of its title (its semantic label, else
+  /// its label's text, else its icon's) and its icon.
   ///
-  /// A custom item without a [menuRepresentation] shows in no row. The leading
-  /// side's items go together, and this orders their rows.
+  /// A custom item without a [menuRepresentation] shows in no row. A navigation
+  /// bar's leading items go together, and this orders their rows.
   final GlassBarItemPriority visibilityPriority = GlassBarItemPriority.normal,
 
   /// The entry the item is in the bar's overflow menu, in place of the row
@@ -513,10 +518,9 @@ enum GlassBackButtonDisplayMode() {
   title,
 
   /// The chevron alone, read as "Back", as UIKit 27.2 draws it on an
-  /// iPhone.
+  /// iPhone; a given previous page title does not show.
   generic,
 
-  /// The chevron alone, read as "Back"; a given previous page title does
-  /// not show.
+  /// The chevron alone, read as "Back"; the same as [generic] here.
   minimal,
 }

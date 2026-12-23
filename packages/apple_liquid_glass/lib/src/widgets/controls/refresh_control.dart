@@ -61,8 +61,9 @@ class const GlassRefreshControlStyle({
 /// is 60 points tall, 81.33 with a [title].
 ///
 /// Pulled, its eight ticks come in one by one clockwise from 12 o'clock as the
-/// content moves down; a pull of half the scroll view, at most 173.1 points in
-/// the 874 point window, starts the refresh. Refreshing, the ticks settle into
+/// content moves down; a pull of about a fifth of the scroll view's height,
+/// 173.1 points in the 874 point window and more with a [title], starts the
+/// refresh. Refreshing, the ticks settle into
 /// a tail and spin, a step of 45 degrees every 0.125 s over a wind-up of half
 /// a turn ([RefreshMotion]); when the refresh ends, the spin stops and the
 /// ticks turn on to the next half turn. A [controller] starts and ends a

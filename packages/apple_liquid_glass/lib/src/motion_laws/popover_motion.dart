@@ -125,9 +125,9 @@ abstract final class PopoverTuning() {
 }
 
 /// The motion of an iOS 27 popover: one progress that scales the popover
-/// about its arrow tip from [PopoverTuning.hiddenScale] and fades it
-/// in on [PopoverTuning.presentSpring], and shrinks and fades it back
-/// on [PopoverTuning.dismissSpring].
+/// about its arrow tip from [hiddenScale] and fades it in on a spring of
+/// response 0.345 s and damping 0.8, and shrinks and fades it back on one of
+/// 0.373 s and 0.85.
 ///
 /// Under Reduce Motion (the motion's [Motion.traits]) the popover keeps its
 /// size and only fades, on the same springs. UIKit's popover animation uses the
@@ -135,8 +135,8 @@ abstract final class PopoverTuning() {
 ///
 /// Android's predictive back runs the dismissal under the finger: the
 /// popover shrinks into its arrow and fades with the gesture's progress,
-/// a commit finishes on [PopoverTuning.dismissSpring] from the gesture's
-/// velocity, and a cancel springs back on [PopoverTuning.presentSpring].
+/// a commit finishes on the second spring from the gesture's velocity, and a
+/// cancel springs back on the first.
 /// Android has no popover of iOS's to measure, so this is the dismissal's
 /// own path, not a recording.
 ///
@@ -198,9 +198,9 @@ final class PopoverMotion({
 /// slide by up to the arrow's length, so the arrow tip overlaps the
 /// source a little rather than the popover changing sides. A side where
 /// that is not enough is skipped, and so is one where the slide would
-/// bring the arrow, which stays on the source's center, within
-/// [PopoverTuning.arrowCornerClearance] of a corner. Of the rest the
-/// one that slides least in total wins, earlier candidates on ties.
+/// bring the arrow, which stays on the source's center, within 49 points
+/// of a corner. Of the rest the one that slides least in total wins, earlier
+/// candidates on ties.
 ///
 /// When no side holds the popover it goes to the side, of those in the same
 /// order, where it keeps the most of its area: above or below the source,

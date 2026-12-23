@@ -13,11 +13,11 @@ part 'package:apple_liquid_glass/src/widgets/controls/switch.style.g.dart';
 
 /// The look of a [GlassSwitch], like Flutter's `ButtonStyle`.
 ///
-/// Every field but [builder] is resolved against the switch's states. A
-/// switch looks a field up in its own style, then in the theme's, then in
-/// its defaults, state by state: a property that gives null for a state
-/// leaves that state to the next one. [merge] combines two styles the same
-/// way.
+/// A [WidgetStateProperty] field is resolved against the switch's states, and
+/// every other field holds one value for all of them. A switch looks a field
+/// up in its own style, then in the theme's, then in its defaults, state by
+/// state: a property that gives null for a state leaves that state to the
+/// next one. [merge] combines two styles the same way.
 ///
 /// See also:
 ///
@@ -59,7 +59,7 @@ class const GlassSwitchStyle({
   final GlassSwitchMetrics? metrics,
 
   /// Builds the switch's look in place of the default one; the switch then
-  /// ignores the other fields.
+  /// ignores the colors, and [metrics] still sizes it.
   ///
   /// Null leaves it to the theme's builder, then the default look.
   final GlassSwitchBuilder? builder,
@@ -335,8 +335,10 @@ class _OnOffLabels({
 }
 
 /// The track of a glass switch, a part of its look a raw switch's builder
-/// may keep: glass tinted from [inactiveColor] to [activeColor] as the
-/// switch's progress turns, with the switch's focus ring and hover response.
+/// may keep: a plain fill that turns from [inactiveColor] to [activeColor]
+/// with the switch's progress, with its focus ring and hover response.
+///
+/// It draws no glass on any renderer; the thumb is what turns into glass.
 ///
 /// It fills its box; put it under a [GlassSwitchThumb] in the switch's box.
 ///
@@ -349,10 +351,10 @@ class const GlassSwitchTrack({
   /// The switch, as its raw core describes it.
   required final GlassSwitchDetails details,
 
-  /// The track's tint while on, resolved.
+  /// The track's fill while on, resolved.
   required final Color activeColor,
 
-  /// The track's tint while off, resolved.
+  /// The track's fill while off, resolved.
   required final Color inactiveColor,
 
   /// The focus ring's color, or null for the renderer's.

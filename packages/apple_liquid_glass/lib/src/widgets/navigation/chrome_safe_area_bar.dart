@@ -16,7 +16,7 @@ import 'package:flutter/widgets.dart';
 /// Flutter: an `AppBar.bottom`, outside the bar.
 ///
 /// Wrap the page's [GlassContentScroll] in it, inside a
-/// [GlassPageScaffold]:
+/// `GlassPageScaffold`:
 ///
 /// ```dart
 /// GlassPageScaffold(
@@ -48,7 +48,7 @@ import 'package:flutter/widgets.dart';
 ///
 /// See also:
 ///
-///  * [GlassPageScaffold], the page it stands in.
+///  * `GlassPageScaffold`, the page it stands in.
 ///  * `GlassKeyboardBar`, a bar that rides on the keyboard.
 ///  * [GlassContentScroll], the content under it.
 class const GlassSafeAreaBar({

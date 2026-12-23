@@ -148,7 +148,8 @@ enum SymbolEffectDirection() {
   down,
 }
 
-/// Discrete elastic bounce effect (`BounceSymbolEffect`).
+/// Bounces the symbol once: it grows, or shrinks, and springs back to its size
+/// in 0.73 s (`BounceSymbolEffect`).
 ///
 /// The timing and peaks of iOS 27, [cycleDuration] long: `up` grows,
 /// undershoots and settles; `down` shrinks, overshoots and settles. Between the
@@ -219,7 +220,8 @@ final class const BounceSymbolEffect({
   String toString() => 'BounceSymbolEffect(direction: $direction)';
 }
 
-/// Discrete wiggle effect (`WiggleSymbolEffect`).
+/// Shakes the symbol once, sideways or up and down, until it dies down after
+/// 0.97 s (`WiggleSymbolEffect`).
 ///
 /// The timing and peaks of iOS 27, [cycleDuration] long: a sideways oscillation
 /// that dies down to rest, through the peaks on smooth cubic keyframes (an
@@ -282,9 +284,10 @@ final class const WiggleSymbolEffect({
   String toString() => 'WiggleSymbolEffect(horizontal: $horizontal)';
 }
 
-/// Discrete full-turn rotation effect (`RotateSymbolEffect`).
+/// Turns the symbol around once, clockwise or the other way, in 2.02 s
+/// (`RotateSymbolEffect`).
 ///
-/// One full turn over [cycleDuration] on [turn].
+/// The turn runs over [cycleDuration] on [turn].
 ///
 /// Fidelity: NEAR. It is within 3 degrees of the first four 72 degree marks iOS
 /// 27 draws, and about 10 degrees short of the full turn where iOS completes
@@ -333,9 +336,11 @@ final class const RotateSymbolEffect({
   String toString() => 'RotateSymbolEffect(clockwise: $clockwise)';
 }
 
-/// Indefinite scale effect (`ScaleSymbolEffect`) that grows or shrinks to
-/// [targetScale] over [cycleDuration], holds while active, and returns to full
-/// size when removed, as on iOS 27.
+/// Grows or shrinks the symbol and holds it so until the effect is removed
+/// (`ScaleSymbolEffect`).
+///
+/// It goes to [targetScale] over [cycleDuration] and returns to full size when
+/// removed, as on iOS 27.
 ///
 /// The ease-in-out to and from the held scale is an approximation.
 ///
@@ -385,7 +390,8 @@ final class const ScaleSymbolEffect({
   String toString() => 'ScaleSymbolEffect(direction: $direction)';
 }
 
-/// Indefinite repeating breathe effect (`BreatheSymbolEffect`).
+/// Swells the symbol to 1.2 times its size and back, over and over, until the
+/// effect is removed (`BreatheSymbolEffect`).
 ///
 /// The cycle of iOS 27, [cycleDuration] long: grows, holds, and eases back to
 /// full size, on approximated ease curves.
@@ -434,7 +440,8 @@ final class const BreatheSymbolEffect() extends SymbolEffect {
   String toString() => 'BreatheSymbolEffect()';
 }
 
-/// Indefinite repeating opacity pulse effect (`PulseSymbolEffect`).
+/// Fades the symbol to [minOpacity] and back, over and over, until the effect
+/// is removed (`PulseSymbolEffect`).
 ///
 /// The cycle of iOS 27, [cycleDuration] long. The opacity dips to [minOpacity]
 /// and returns smoothly, an approximation.
@@ -484,7 +491,8 @@ final class const PulseSymbolEffect({
 // The scale a hidden symbol shrinks to and grows from, measured on iOS 27.
 const double _hiddenScale = 0.78;
 
-/// Transition effect hiding a symbol (`DisappearSymbolEffect`).
+/// Hides the symbol: it shrinks a little as it fades out and stays hidden
+/// (`DisappearSymbolEffect`).
 ///
 /// The timing of iOS 27 ([cycleDuration]): shrinks to the hidden symbol's scale
 /// while fading out. It eases in and out, an approximation.
@@ -526,7 +534,8 @@ final class const DisappearSymbolEffect() extends SymbolEffect {
   String toString() => 'DisappearSymbolEffect()';
 }
 
-/// Transition effect revealing a hidden symbol (`AppearSymbolEffect`).
+/// Shows a hidden symbol: it fades in as it grows to its size
+/// (`AppearSymbolEffect`).
 ///
 /// The timing of iOS 27 ([cycleDuration]): grows from the hidden symbol's scale
 /// to full size while fading in, easing in and out (an approximation).

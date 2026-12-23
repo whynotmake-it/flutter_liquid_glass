@@ -12,9 +12,10 @@ part 'package:apple_liquid_glass/src/widgets/controls/stepper.style.g.dart';
 
 /// The look of a [GlassStepper], like Flutter's `ButtonStyle`.
 ///
-/// Every field but [builder] is resolved against the stepper's states. A
-/// stepper looks a field up in its own style, then in the theme's, then in
-/// its defaults, state by state. [merge] combines two styles the same way.
+/// A [WidgetStateProperty] field is resolved against the stepper's states,
+/// and every other field holds one value for all of them. A stepper looks a
+/// field up in its own style, then in the theme's, then in its defaults,
+/// state by state. [merge] combines two styles the same way.
 ///
 /// See also:
 ///

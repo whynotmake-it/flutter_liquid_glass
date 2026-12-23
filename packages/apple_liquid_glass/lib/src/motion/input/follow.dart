@@ -31,8 +31,11 @@ abstract class PointerFollower() {
   void hover(PointerHoverInput input) {}
 }
 
-/// Feeds one pointer at a time to [follower], and the hover, as they come;
-/// it claims nothing and never fails.
+/// Feeds one pointer at a time to [follower], and the hover, as they come; it
+/// claims nothing.
+///
+/// Once another interaction of the region recognizes the touch, [follower]
+/// hears a cancel, unless this one's role is `InteractionRole.observer`.
 ///
 /// A gesture by default, so it hears the touch at contact even inside a
 /// scroll view, which holds back only the region's press: a glass button

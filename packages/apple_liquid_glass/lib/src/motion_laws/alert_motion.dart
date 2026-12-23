@@ -30,11 +30,11 @@ abstract final class AlertTuning() {
 /// The motion of an iOS 27 alert: the dimming, the alert's opacity and its
 /// scale.
 ///
-/// Presenting, the alert fades in with the dimming while it shrinks from
-/// [AlertTuning.presentScale] to its size; dismissing, it fades out
-/// with the dimming at its size. Both run on [AlertTuning.spring],
-/// and a dismissal in the middle of the presentation reverses from where
-/// the alert stands, velocity included.
+/// Presenting, the alert fades in with the dimming while it shrinks from 1.2
+/// times its size; dismissing, it fades out with the dimming at its size. Both
+/// run on a critically damped spring of response 0.275 s, and a dismissal in
+/// the middle of the presentation reverses from where the alert stands,
+/// velocity included.
 ///
 /// Under Reduce Motion (the motion's [Motion.traits]) the alert does not
 /// shrink: it fades in at its size on the same spring. UIAlertController starts
@@ -75,9 +75,8 @@ final class AlertMotion({super.clock}) extends PresentedProgress {
     ),
   );
 
-  /// Starts presenting the alert at time [t]: from hidden it shrinks from
-  /// [AlertTuning.presentScale] again, from a dismissal it turns where it
-  /// stands.
+  /// Starts presenting the alert at time [t]: from hidden it shrinks from 1.2
+  /// times its size again, from a dismissal it turns where it stands.
   @override
   void open(double t) {
     advance(t);

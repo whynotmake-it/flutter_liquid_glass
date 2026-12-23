@@ -339,8 +339,10 @@ class const GlassAlertTextField({
   this;
 }
 
-/// Shows an iOS 27 alert and completes with the action chosen, or null
-/// when it was closed without one.
+/// Shows an iOS 27 alert and completes with the action chosen.
+///
+/// Closed without a choice, it completes with the cancel action, or null
+/// where there is none.
 ///
 /// UIKit: `UIAlertController` with the alert style. SwiftUI: `alert`.
 /// Flutter: `showCupertinoDialog` with a `CupertinoAlertDialog`.
@@ -349,6 +351,9 @@ class const GlassAlertTextField({
 /// [GlassAlertAction] for each button, [GlassAlertAction.cancel] for the
 /// one that cancels and [GlassAlertAction.destructive] for one that
 /// destroys data. Each action's `onPressed` runs once the alert has gone.
+/// [textFields] stand under the message as one group, a
+/// [GlassAlertTextField] a row, and the first takes the focus when the
+/// alert opens; give each a controller to read what was typed.
 /// [style] changes its colors and its geometry, or builds a body of the
 /// app's own ([GlassAlertStyle.builder]). The [context] needs a [Navigator]
 /// above it, as any `WidgetsApp` gives; with [level] at its default the
@@ -507,8 +512,10 @@ PresentationRoute<GlassAlertAction> glassAlertRoute({
   ),
 );
 
-/// Shows an iOS 27 action sheet and completes with the action chosen, or
-/// null when it was closed without one.
+/// Shows an iOS 27 action sheet and completes with the action chosen.
+///
+/// Closed without a choice, it completes with the cancel action, or null
+/// where there is none.
 ///
 /// UIKit: `UIAlertController` with the action sheet style. SwiftUI:
 /// `confirmationDialog`. Flutter: `showCupertinoModalPopup` with a
@@ -519,14 +526,17 @@ PresentationRoute<GlassAlertAction> glassAlertRoute({
 /// on an iPhone: it grows out of its arrow's tip and shrinks back into it,
 /// follows the anchor as [showGlassPopover] does, does not lift under a
 /// finger and leaves the cancel action out, which a tap outside chooses.
+/// [permittedArrowDirections] says which ways its arrow may point, and so
+/// on which sides of the anchor it may stand: every one by default.
 /// Without an anchor an action sheet is an alert whose actions stand in a
 /// column with the cancel action last; a tap outside chooses the cancel
 /// action, or closes it without one, and screen readers find the dimming as
 /// [GlassLocalizations.actionSheetDismissLabel]. The keys and screen
 /// readers reach its buttons as an alert's. On a view that a hinge or fold
 /// splits, it stands on the part of its anchor, or without one, of
-/// [anchorPoint] as [showGlassAlert] places an alert. `routeSettings` names
-/// its route, as `showDialog`'s does.
+/// [anchorPoint] as [showGlassAlert] places an alert. [style] changes its
+/// look as it changes an alert's. `routeSettings` names its route, as
+/// `showDialog`'s does.
 /// `onDismissed` runs once it has gone, after the chosen action's
 /// `onPressed`, as [showGlassAlert]'s does. [glassActionSheetRoute] is the
 /// route it pushes.

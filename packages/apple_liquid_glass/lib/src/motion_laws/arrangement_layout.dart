@@ -191,7 +191,12 @@ final class const GlassSplitProperties({
   /// The child's height where the children stack.
   final GlassDimensionRange height = const GlassDimensionRange(),
 
-  /// Which child survives where the arrangement shows only one: the higher.
+  /// Which child stays where a split that lays its children side by side has a
+  /// compact width and shows only one: the secondary if its priority is the
+  /// higher, else the primary.
+  ///
+  /// A split that only stacks its children shows its primary alone in a regular
+  /// width, whatever the priorities.
   final double layoutPriority = 0,
 }) {
   /// The properties; the arrangement's own choices by default.

@@ -3877,6 +3877,9 @@ class const GlassIsland._({
   /// Whether a touch lifts the glass: it grows, stretches and leans after a
   /// finger and glows under it, and the content takes the touch.
   ///
+  /// Put what answers a tap, such as a [GestureDetector], inside [child]: one
+  /// around the island never hears it.
+  ///
   /// SwiftUI: `.glassEffect(.regular.interactive())`.
   final bool interactive = false,
 
@@ -3905,9 +3908,10 @@ class const GlassIsland._({
   /// False leaves [child] where it is laid out, for a page of text or a
   /// message field that grows by a line: the glass uncovers it as it grows
   /// and covers it as it shrinks, and [child] fades in and out with the
-  /// glass. On a body with a [frame] of its own, [child] lies over the body
-  /// whole, as the items of a selector that move by themselves. An island of
-  /// a [union] always carries its child.
+  /// glass, and blurs as a carried one does while another island grows out of
+  /// this one or shrinks into it. On a body with a [frame] of its own, [child]
+  /// lies over the body whole, as the items of a selector that move by
+  /// themselves. An island of a [union] always carries its child.
   final bool carriesChild = true,
   super.key,
 }) extends StatefulWidget {

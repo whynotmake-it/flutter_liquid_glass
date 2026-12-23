@@ -44,7 +44,7 @@ final class const DragInteractionDetails({
 /// mirrored, so the travel follows the reading direction. Feed the travel
 /// to a `RubberBand` and a release to a `Projection`.
 ///
-/// A drag that moves the box its region lies in, as a sheet does under the
+/// A drag that scales the box its region lies in, as a sheet does under the
 /// finger, measures in [global] coordinates.
 ///
 /// See also:
@@ -69,9 +69,11 @@ class DragInteraction({
   @override final bool contendsWithControls = false,
 
   /// Whether the drag measures the finger in global coordinates
-  /// ([PointerDownInput.globalPosition]) instead of its region's: for a drag
-  /// that moves its own region, whose coordinates would follow the finger, and
-  /// whose scale at the touch would scale the travel.
+  /// ([PointerDownInput.globalPosition]) instead of its region's: for a region
+  /// drawn scaled, whose scale at the touch would scale the travel.
+  ///
+  /// A region that only moves needs none: the drag keeps the coordinates the
+  /// region had when the finger touched it.
   ///
   /// Global positions are not mirrored.
   final bool global = false,

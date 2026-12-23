@@ -244,6 +244,9 @@ class const GlassMenuDivider() extends GlassMenuEntry {
 
 /// Entries that load when the menu opens: `UIDeferredMenuElement`.
 ///
+/// A `GlassMenuAnchor` that a finger opens runs [load] at the touch, before
+/// the menu shows, so it runs too for a touch that opens nothing.
+///
 /// Until [load] answers the menu shows a 42 pt loading row with a
 /// spinner; the answer replaces it and the menu grows on the measured
 /// resize spring.
@@ -254,7 +257,7 @@ class const GlassMenuDivider() extends GlassMenuEntry {
 /// See also:
 ///
 ///  * [GlassMenuItem], what it loads into.
-///  * `GlassMenuAnchor`, whose menu loads it as it opens.
+///  * `GlassMenuAnchor`, whose menu shows what it loads.
 class const GlassMenuDeferred(
   /// Loads the entries.
   final Future<List<GlassMenuEntry>> Function() load, {

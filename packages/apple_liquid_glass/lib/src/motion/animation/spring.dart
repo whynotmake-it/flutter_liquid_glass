@@ -273,7 +273,10 @@ final class Spring extends MotionAnimation {
   /// The estimated settling duration, in seconds, matching UIKit's
   /// `CASpringAnimation.settlingDuration` / `UISpringTimingParameters`.
   ///
-  /// For `dampingRatio >= 1`, uses UIKit's exact formula `9.2335 / omega`.
+  /// For `dampingRatio >= 1`, uses UIKit's exact formula `9.2335 / omega`,
+  /// which leaves the ratio out: above 1 the motion takes longer than it says
+  /// ([keyboard] says 0.51 s and comes within a thousandth of its target after
+  /// about 3.4).
   /// For `0 < dampingRatio < 1` it approximates with the 0.001 envelope
   /// `ln(1000 / sqrt(1 - z^2)) / (z * omega)`. Returns [double.infinity] for
   /// undamped springs (`dampingRatio <= 0`) and 0 for [Spring.immediate].

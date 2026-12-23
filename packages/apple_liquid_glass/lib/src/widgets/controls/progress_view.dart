@@ -22,8 +22,8 @@ enum GlassProgressViewKind(
   /// The narrowest the fill draws, however little the progress.
   required final double minimumFill,
 }) {
-  /// A capsule 4 points tall over a gray track (`UIProgressView.Style
-  /// .default`).
+  /// A capsule 4 points tall over a gray track
+  /// (`UIProgressView.Style.default`).
   standard(4, minimumFill: 8),
 
   /// A line 2.67 points tall with no track, as in a toolbar
@@ -161,8 +161,10 @@ class GlassProgressView extends StatefulWidget {
   /// constant speed, as SwiftUI's `ProgressView(timerInterval:countsDown:)`: it
   /// empties as the time passes when [countsDown], and fills otherwise.
   ///
-  /// Outside the interval it stands at its end. Screen readers hear the share
-  /// it stood at when it was last built.
+  /// Built after [end], it stands at its end. Built before [start], it does
+  /// not wait for it: it moves from then on and is there at [end], so build
+  /// it when the interval starts. Screen readers hear the share it stood at
+  /// when it was last built.
   const GlassProgressView.timer({
     required DateTime this.start,
     required DateTime this.end,
@@ -183,10 +185,10 @@ class GlassProgressView extends StatefulWidget {
   /// The value of a finished task.
   final double total;
 
-  /// Where a [GlassProgressView.timer] starts, or null for one of [value].
+  /// Where a [GlassProgressView.timer] starts; null in a view of [value].
   final DateTime? start;
 
-  /// Where a [GlassProgressView.timer] ends.
+  /// Where a [GlassProgressView.timer] ends; null in a view of [value].
   final DateTime? end;
 
   /// Whether a [GlassProgressView.timer] empties as its time passes.

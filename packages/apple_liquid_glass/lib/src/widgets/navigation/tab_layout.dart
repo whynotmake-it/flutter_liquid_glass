@@ -243,8 +243,9 @@ abstract class const GlassTabLayoutPolicy() {
   /// the window when it is given, and hides it narrower, where its button
   /// shows it.
   ///
-  /// A sidebar the buttons showed or hid follows the width again on a change
-  /// of layout, as UIKit's does on a rotation.
+  /// A sidebar the buttons showed or hid stays so while the window narrows to
+  /// the bar and widens again. [GlassTabController.layoutState] leaves it out,
+  /// so a launch starts from what the width shows.
   ///
   /// `sidebarWidth`, `railWidth`, `minimumContentWidth`, `sidebarPanel`,
   /// `sidebarMargin` and `listWidth` are [GlassTabLayout]'s defaults unless

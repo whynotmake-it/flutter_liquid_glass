@@ -268,7 +268,9 @@ final class KeyframeValue<T>({
 }) extends MotionPart implements ValueListenable<T>, RenderListenable {
   /// Creates a player of `keyframes`.
   ///
-  /// When `playing` is true (default), playback begins at `startTime`.
+  /// When `playing` is true (default), playback begins at `startTime`, a time
+  /// of the clock, 0 by default: a sequence made when the clock is past its end
+  /// is over already. Give the clock's time, or call [play] with it.
   this : _givenClock = clock;
 
   final MotionClock? _givenClock;

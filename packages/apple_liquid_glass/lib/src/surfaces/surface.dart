@@ -75,11 +75,12 @@ class GlassSurface extends StatefulWidget {
   ///
   /// The press is a glass button's ([FlexLaw.button]: interactive glass was
   /// not measured apart from it), sized by the surface's box. The body
-  /// follows every touch on it and takes none: a button in [child] still
-  /// takes its taps, and a scroll that takes the touch lets the body
-  /// settle. Unlike a `RawGlassButton`, which presses only while it is
-  /// enabled, the surface lifts whenever it is touched. Under Reduce Motion
-  /// it glows and holds still.
+  /// follows a touch and takes none: a tap goes to the gesture detector in
+  /// [child] under it, and where a scroll or a control that presses itself,
+  /// such as a `GlassButton`, takes the touch, the body settles. Unlike a
+  /// `RawGlassButton`, which presses only while it is enabled, the surface
+  /// lifts whether or not anything in it answers. Under Reduce Motion it
+  /// glows and holds still.
   const GlassSurface.interactive({
     required this.child,
     LiquidShape this._shape = LiquidRoundedSuperellipse.capsule,
@@ -102,6 +103,9 @@ class GlassSurface extends StatefulWidget {
   /// renderer hears it in the frame's publish phase, before build, or in its
   /// resolve phase after a layout commanded the motion, so the glass shows each
   /// step in the frame the motion takes it.
+  ///
+  /// [child] keeps the size of the surface's box and is drawn centered on the
+  /// body ([GlassFrame.rect]), scaled with it and clipped to it.
   const GlassSurface.live({
     required MotionSelection<GlassFrame> this.frame,
     required this.child,

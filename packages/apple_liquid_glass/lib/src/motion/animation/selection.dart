@@ -70,6 +70,9 @@ final class MotionSelection<T> implements ValueListenable<T>, RenderListenable {
   bool get _followed => _listeners.isNotEmpty || _renderListeners.isNotEmpty;
 
   /// Whether every motion part this selection follows is at rest now.
+  ///
+  /// It follows parts only while someone listens to it: without a listener this
+  /// is true, unless the motion it selects from says when it is settled.
   bool get isSettled => _settled?.call() ?? _inputs.every(settledNow);
 
   bool _same(T a, T b) => _equals?.call(a, b) ?? a == b;

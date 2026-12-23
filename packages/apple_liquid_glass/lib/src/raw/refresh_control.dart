@@ -165,15 +165,16 @@ const double _untitledAround = 67;
 /// pinned under that inset; what the pull reveals of it shows, and the
 /// content covers the rest.
 ///
-/// A pull of half the scroll view, at most [RefreshMotion.triggerPullFor],
-/// the finger still down, starts a refresh with a light impact: [onRefresh]
+/// A pull of [RefreshMotion.triggerPullFor], about a fifth of the scroll
+/// view's height and more with a title, the finger still down, starts a
+/// refresh with a light impact: [onRefresh]
 /// runs, the spinner spins, and the control keeps its height in the
 /// content's inset, so the content comes to rest under it once the finger
 /// lifts. When the future completes, or the [controller] ends the refresh,
 /// the spin stops and the content scrolls back over the control in 0.33 s,
 /// ease in and out; with the finger still down it gives the control's height
 /// back at once and the spinner spins on. Either way the control hides once
-/// 4 points of it or less still show. Content that springs back past the
+/// 5 points of it or less still show. Content that springs back past the
 /// trigger, or a fling that carries it there, starts no refresh. A screen
 /// reader hears the control as loading while it refreshes.
 ///

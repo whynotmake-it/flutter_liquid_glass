@@ -14,7 +14,8 @@ import 'package:flutter/widgets.dart';
 /// ([resolveFrom], [resolve]). Reading a channel of an unresolved color, or
 /// deriving one from it (`withValues`, `withAlpha`), asserts in debug
 /// builds and uses the light value in release builds. Glass widgets resolve
-/// the colors they are given themselves.
+/// the colors they are given themselves; resolve one before you hand it to a
+/// widget of Flutter's own, such as an [Icon] or a [ColoredBox].
 ///
 /// See also:
 ///
@@ -305,9 +306,9 @@ GlassDynamicColor _asDynamic(Color color) => switch (color) {
 /// UIKit: `UIColor`'s system colors. Flutter: `CupertinoColors`.
 ///
 /// The iOS 26 accents differ from the iOS 13 to 18 ones Flutter's
-/// `CupertinoColors` carries, systemBlue, systemRed, systemGreen and
-/// systemOrange among them, and so do the Increase Contrast label alphas and
-/// opaqueSeparator.
+/// `CupertinoColors` carries, systemBlue, systemRed and systemOrange among
+/// them, and systemGreen under Increase Contrast; so do the Increase Contrast
+/// label alphas, separator and opaqueSeparator.
 ///
 /// Measured on the iOS 27.2 simulator, except where a color says otherwise:
 /// every value is UIKit's catalogue for its appearance, contrast and level,

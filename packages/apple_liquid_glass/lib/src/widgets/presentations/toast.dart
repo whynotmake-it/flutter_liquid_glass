@@ -113,8 +113,9 @@ GlassToastEntry showGlassToast({
 /// holds it; a toast with an action ([GlassToastAction]) stays while a
 /// screen reader navigates (`MediaQuery.accessibleNavigationOf`), as a
 /// `SnackBar` does. A swipe up dismisses a toast. A toast shown or
-/// dismissed from a build, a layout or a dispose counts at once and shows
-/// or leaves in the next frame drawn.
+/// dismissed from a build or a layout, or dismissed from a dispose, counts at
+/// once and shows or leaves in the next frame drawn. A State's own context
+/// finds no toaster any more in its dispose, so a toast is not shown there.
 ///
 /// The stack keeps the theme's [GlassToastMetrics.margin] from the safe
 /// area's edges and its [GlassToastMetrics.gap] between two toasts, and a

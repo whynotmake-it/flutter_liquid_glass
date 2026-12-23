@@ -51,7 +51,8 @@ final MotionHapticPlayer _haptics = createGlassHapticPlayer();
 ///
 /// On iOS and macOS it reads the settings when it is first built and again
 /// whenever the system posts a change: Reduce Transparency, Show Borders
-/// (Button Shapes on iOS before 26.1), on macOS Reduce Motion and Increase
+/// (Button Shapes on iOS before 26.1), Reduce Highlighting Effects from
+/// version 26.4, on macOS Reduce Motion and Increase
 /// Contrast, which its embedder does not send, and on iOS Prefer Cross-Fade
 /// Transitions, the Liquid Glass slider of iOS 27 and the system's
 /// preference for reduced resource usage. On Windows it reads Reduce Motion
