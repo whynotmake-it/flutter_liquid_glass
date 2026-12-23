@@ -638,13 +638,13 @@ class _GlassNavigationBarState() extends State<GlassNavigationBar> {
                 widget._scrolledUnderAfter(_field) - 0.5);
     final appears = !_laidOut;
     _laidOut = laidOut;
+    final scroll = _scroll;
+    if (scroll == null) {
+      _title.turn(_clock.now, shown: shown, animated: false);
+      return;
+    }
     // A jump of the content switches the title at once, as UIKit does.
-    final moving = _scroll?.position?.isScrollingNotifier.value ?? false;
-    _title.turn(
-      _clock.now,
-      shown: shown,
-      animated: !appears && moving,
-    );
+    scroll.turn(_title, _clock.now, shown: shown, appears: appears);
   }
 
   Widget _largeSubtitle(Widget line, BuildContext context) {

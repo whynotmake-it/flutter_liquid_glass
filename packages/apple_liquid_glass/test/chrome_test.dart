@@ -230,6 +230,50 @@ void main() {
     expect(top.presence.value, 0);
   });
 
+  testWidgets('an edge effect on its way out finishes its fade when the '
+      'content comes to rest and its view grows', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final foot = ValueNotifier(200.0);
+    addTearDown(foot.dispose);
+    await tester.pumpWidget(
+      _app(
+        ValueListenableBuilder(
+          valueListenable: foot,
+          builder: (context, foot, page) => Padding(
+            padding: EdgeInsets.only(bottom: foot),
+            child: page,
+          ),
+          child: _page(),
+        ),
+      ),
+    );
+    await tester.drag(find.byType(ListView), const Offset(0, -100));
+    await tester.settleMotion();
+    final top = _edges(tester).firstWhere((e) => e.edge == AxisDirection.up);
+    expect(top.presence.value, 1);
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position;
+    position
+        .animateTo(
+          0,
+          duration: const Duration(milliseconds: 48),
+          curve: Curves.linear,
+        )
+        .ignore();
+    while (position.pixels > 0 || position.isScrollingNotifier.value) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    foot.value = 0;
+    await tester.pump();
+    for (var i = 0; i < 3; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(top.presence.value, inExclusiveRange(0, 1));
+    }
+    await tester.settleMotion();
+    expect(top.presence.value, 0);
+  });
+
   testWidgets('a soft band reaches softReach past its bar, and covers the '
       'bar alone under Reduce Transparency', (tester) async {
     GlassTestWindows.iPhone.apply(tester);

@@ -18,6 +18,29 @@ export 'package:apple_liquid_glass/foundation.dart'
     show GlassKeyboardDismissBehavior;
 export 'package:apple_liquid_glass/motion/widgets.dart' show MotionScroll;
 
+/// What stands at a bar's edge for the content scrolled under it.
+@internal
+extension BarEdgeScroll on MotionScroll {
+  /// Shows or hides [part] at [t] for where the content is: on its animation
+  /// while the content moves, and at once where it [appears] with the content
+  /// already there or the content jumps. A scroll that comes to rest leaves a
+  /// fade on its way alone.
+  void turn(
+    Presence part,
+    double t, {
+    required bool shown,
+    required bool appears,
+  }) {
+    final heads = switch (part.status) {
+      PresenceStatus.shown || PresenceStatus.opening => true,
+      PresenceStatus.hidden || PresenceStatus.leaving => false,
+    };
+    if (heads == shown && !appears) return;
+    final moving = position?.isScrollingNotifier.value ?? false;
+    part.turn(t, shown: shown, animated: !appears && moving);
+  }
+}
+
 /// Marks the scroll view the bars of its page follow, and draws its edge
 /// effects where its content passes under them.
 ///
@@ -292,14 +315,8 @@ class _GlassContentScrollState() extends State<GlassContentScroll> {
     _show(_bottom, below > 0.5, appears);
   }
 
-  void _show(Presence edge, bool shown, bool appears) {
-    final moving = _scroll.position?.isScrollingNotifier.value ?? false;
-    edge.turn(
-      _clock.now,
-      shown: shown,
-      animated: !appears && moving,
-    );
-  }
+  void _show(Presence edge, bool shown, bool appears) =>
+      _scroll.turn(edge, _clock.now, shown: shown, appears: appears);
 
   /// How far a band reaches past a floating bar at the bottom, soft or
   /// hard alike: the bar's length in UIKit's layout, 86 points over a 76
