@@ -53,6 +53,10 @@ description: >-
   Give it a `RepaintBoundary`. A render object of your own that only lays out
   or listens does the same until you name its type once with
   `LiquidGlassUnderlay.registerRenderObjects`.
+- Don't hold glass part way under an `Opacity`, as for a disabled button over
+  a list: it draws a new image of the list in every scrolled frame.
+  `LiquidGlassVisibility` fades the glass and its content without one. A short
+  fade in or out is fine either way.
 - Judge cost on a physical device in profile mode, not in a debug build or in
   `flutter test`.
 - Heat with few passes in the report is CPU work. Look for a `setState` far

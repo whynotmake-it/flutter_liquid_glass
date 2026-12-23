@@ -580,7 +580,9 @@ that starts empty, and glass inside reads that empty pass, as Flutter's
 `BackdropFilter` does there: real glass shows a flat plate, fake glass no blur.
 With the composer installed (see [Performance](#performance)) glass reads a
 copy of what lies under the fade instead, so any fade works, except over a
-platform view or a `BackdropFilter`, where glass reads its backdrop itself.
+platform view or a `BackdropFilter`, where glass reads its backdrop itself. A
+fade that stays part way draws that copy into a new image in every frame that
+changes it, so dim glass for longer with `LiquidGlassVisibility`.
 
 ## Fake glass
 

@@ -10,6 +10,10 @@ import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 /// lighting and blur fade) and the glass's children fade with it. Children
 /// stay mounted and interactive at every value.
 ///
+/// Prefer it to an `Opacity` over glass that stays part way, as over a
+/// button dimmed while disabled: under one, glass draws an image of what lies
+/// under it anew in every frame that changes there.
+///
 /// It fades every shape below it; one shape's own visibility is
 /// [GlassAppearance.visibility], and a shape shows the product of the
 /// two.
