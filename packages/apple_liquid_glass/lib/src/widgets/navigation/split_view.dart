@@ -787,6 +787,8 @@ class _GlassSplitViewState() extends State<GlassSplitView> {
   late final SplitViewMotion _motion;
   final _drag = ValueNotifier<double?>(null);
   ColumnFold? _fold;
+  // The width a column the divider folded away leaves at, the one in hand.
+  double? _folded;
   double _from = 0;
   late double? _width;
   late bool _shows;
@@ -879,6 +881,7 @@ class _GlassSplitViewState() extends State<GlassSplitView> {
     final shows = controller.isShowing(GlassSplitViewColumn.primary);
     if (controller._mode != GlassSplitViewMode.stacked && shows != _shows) {
       _shows = shows;
+      _folded = shows ? null : _fold?.forms.last.min;
       _motion.show(_motion.clock.now, shown: shows);
       _keepFocus();
     }
@@ -925,6 +928,7 @@ class _GlassSplitViewState() extends State<GlassSplitView> {
   // Writes where the hand let the divider go, unless the column folded away
   // or came back to the width it had, which stays the controller's.
   void _released() {
+    if (!mounted) return;
     final dragged = _drag.value;
     final had = _fold?.forms.last.width;
     setState(() => _fold = null);
@@ -983,8 +987,8 @@ class _GlassSplitViewState() extends State<GlassSplitView> {
 
   double _liveWidth(double width) {
     if (_bandWidth case final band?) return band;
-    final dragged = _drag.value;
-    if (dragged != null) return _fit(width, dragged);
+    final held = _drag.value ?? _folded;
+    if (held != null) return _fit(width, held);
     final rule = _width ?? _preferred(width);
     return _fit(width, lerpDouble(_from, rule, _motion.share.value)!);
   }
@@ -1280,6 +1284,7 @@ class _GlassSplitViewState() extends State<GlassSplitView> {
           final shows = _controller.isShowing(GlassSplitViewColumn.primary);
           if (shows != _shows) {
             _shows = shows;
+            _folded = null;
             _motion.jump(_motion.clock.now, shown: shows);
             _keepFocus();
           }

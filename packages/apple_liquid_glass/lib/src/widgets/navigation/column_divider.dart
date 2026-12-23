@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:apple_liquid_glass/foundation.dart';
 import 'package:apple_liquid_glass/motion.dart';
+import 'package:apple_liquid_glass/src/foundation/after_build.dart';
 import 'package:apple_liquid_glass/src/foundation/direction.dart';
 import 'package:apple_liquid_glass/surfaces.dart';
 import 'package:flutter/foundation.dart';
@@ -177,7 +178,7 @@ class _GlassColumnDividerState() extends State<GlassColumnDivider> {
     },
     onUpdate: _moved,
     onEnd: (details) => widget.onDragEnd(),
-    onCancel: (t) => widget.onDragEnd(),
+    onCancel: (t) => runAfterBuild(widget.onDragEnd),
   );
   late final _steps = CommandInteraction(
     onAdjust: (input) => widget.onStep(input.command),

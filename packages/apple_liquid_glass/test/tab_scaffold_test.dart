@@ -904,4 +904,48 @@ void main() {
     await tester.pump();
     expect(states.value, isNot(contains(WidgetState.hovered)));
   });
+
+  testWidgets(
+    'tabs that go away while the focus is beside them leave a scaffold with '
+    'no tab and no error',
+    (
+      tester,
+    ) async {
+      final tabs = ValueNotifier(['One', 'Two']);
+      addTearDown(tabs.dispose);
+      final beside = FocusNode();
+      addTearDown(beside.dispose);
+      await tester.pumpWidget(
+        GlassTestApp(
+          home: Focus(
+            focusNode: beside,
+            child: ValueListenableBuilder(
+              valueListenable: tabs,
+              builder: (context, names, _) => GlassTabScaffold(
+                tabs: [
+                  for (final name in names)
+                    GlassTab(
+                      id: name,
+                      icon: const SizedBox.square(dimension: 24),
+                      label: Text(name),
+                      builder: (context) => Center(child: Text('Page $name')),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      beside.requestFocus();
+      await tester.pump();
+      expect(beside.hasPrimaryFocus, isTrue);
+      tabs.value = [];
+      await tester.pump();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      tabs.value = ['One'];
+      await tester.pump();
+      expect(find.text('Page One'), findsOneWidget);
+    },
+  );
 }

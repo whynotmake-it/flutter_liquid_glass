@@ -640,6 +640,7 @@ class _GlassTabScaffoldState()
     final shown = _shown;
     final focus = FocusManager.instance.primaryFocus;
     if (!mounted || shown == null || shown.$2 || focus == null) return;
+    if (shown.$1 < 0) return;
     final tab = _focusOf(_ids[shown.$1]);
     for (final node in [..._focus.values, _searchFocus]) {
       if (identical(node, tab)) continue;

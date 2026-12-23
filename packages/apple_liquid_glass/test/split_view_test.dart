@@ -917,8 +917,15 @@ void main() {
     await tester.pump(glassPumpStep);
     expect(_column(tester, 'Primary').width, 200);
     expect(controller.isShowing(GlassSplitViewColumn.primary), isTrue);
+    var edge = _column(tester, 'Primary').right;
     await drag.moveBy(const Offset(-10, 0));
-    await tester.pump(glassPumpStep);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(glassPumpStep);
+      final column = _column(tester, 'Primary');
+      expect(column.width, 200, reason: 'it leaves at the width in hand');
+      expect(column.right, lessThanOrEqualTo(edge));
+      edge = column.right;
+    }
     expect(controller.isShowing(GlassSplitViewColumn.primary), isFalse);
     await tester.pumpMotionFrames(90);
     expect(_column(tester, 'Secondary').left, 0);
@@ -1658,6 +1665,35 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  testWidgets('a divider that goes under the finger ends its drag at the '
+      'width in hand, and a new width is taken after it', (tester) async {
+    _window(tester);
+    final controller = GlassSplitViewController();
+    addTearDown(controller.dispose);
+    Widget app({required bool resizable}) => GlassTestApp(
+      home: _split(
+        controller: controller,
+        resizable: resizable,
+        primaryWidth: _from200,
+      ),
+    );
+    await tester.pumpWidget(app(resizable: true));
+    final drag = await tester.startGesture(const Offset(320, 250));
+    await drag.moveBy(const Offset(-60, 0));
+    await tester.pump(glassPumpStep);
+    final held = _column(tester, 'Primary').width;
+    expect(held, closeTo(260, 1));
+    await tester.pumpWidget(app(resizable: false));
+    await tester.pump(glassPumpStep);
+    expect(tester.takeException(), isNull);
+    await tester.settleMotion();
+    expect(controller.primaryWidth, held);
+    controller.primaryWidth = 300;
+    await tester.settleMotion();
+    expect(_column(tester, 'Primary').width, 300);
+    await drag.up();
   });
 }
 

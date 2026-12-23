@@ -418,7 +418,7 @@ class _RegularChromeState() extends State<_RegularChrome> {
   // back to the width it had.
   void _released() {
     final fold = _fold;
-    if (fold == null) return;
+    if (fold == null || !mounted) return;
     setState(() {
       _fold = null;
       _sized = _side.settledAt(_clock.now);
