@@ -142,6 +142,20 @@ class _GlassPageViewState() extends State<GlassPageView> {
     widget.onPageChanged?.call(page);
   }
 
+  // A count that shrinks under the page on show, or an offset Flutter
+  // restores, turns the pages without a word to `onPageChanged`.
+  bool _laidOut(ScrollMetricsNotification notification) {
+    if (notification
+        case ScrollMetricsNotification(
+          depth: 0,
+          metrics: PageMetrics(page: final at?),
+        )
+        when at.round() != _page) {
+      setState(() => _page = at.round());
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final count = widget.itemCount;
@@ -194,7 +208,13 @@ class _GlassPageViewState() extends State<GlassPageView> {
         ),
       );
     }
-    pages = InputRegion(interactions: [_hold], child: pages);
+    pages = InputRegion(
+      interactions: [_hold],
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _laidOut,
+        child: pages,
+      ),
+    );
     if (MediaQuery.maybeOf(context) case final media?) {
       pages = MediaQuery(
         data: media.copyWith(
@@ -205,29 +225,29 @@ class _GlassPageViewState() extends State<GlassPageView> {
         child: pages,
       );
     }
-    if (!shows) return pages;
     return Stack(
       fit: StackFit.passthrough,
       children: [
         pages,
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: Center(
-            child: GlassPageControl(
-              count: count,
-              page: _page.clamp(0, count == 0 ? 0 : count - 1),
-              backgroundStyle: widget.backgroundStyle,
-              semanticLabel: widget.semanticLabel,
-              onChanged: (page) => _controller.animateToPage(
-                page,
-                duration: GlassPageScrollPhysics.turnFromCodeDuration,
-                curve: GlassPageScrollPhysics.turnFromCodeCurve,
+        if (shows)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Center(
+              child: GlassPageControl(
+                count: count,
+                page: _page.clamp(0, count == 0 ? 0 : count - 1),
+                backgroundStyle: widget.backgroundStyle,
+                semanticLabel: widget.semanticLabel,
+                onChanged: (page) => _controller.animateToPage(
+                  page,
+                  duration: GlassPageScrollPhysics.turnFromCodeDuration,
+                  curve: GlassPageScrollPhysics.turnFromCodeCurve,
+                ),
               ),
             ),
           ),
-        ),
       ],
     );
   }

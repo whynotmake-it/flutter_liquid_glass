@@ -65,6 +65,67 @@ void main() {
     expect(find.byType(GlassPageControl), findsNothing);
   });
 
+  testWidgets('a control that comes or goes leaves the pages as they are', (
+    tester,
+  ) async {
+    iPhoneWithoutSafeArea.apply(tester);
+    var built = 0;
+    Widget pages(GlassPageIndexDisplay display) => _app(
+      GlassPageView(
+        indexDisplay: display,
+        children: [
+          const Text('One'),
+          _Counted('Two', onInit: () => built++),
+        ],
+      ),
+    );
+    await tester.pumpWidget(pages(GlassPageIndexDisplay.always));
+    await tester.fling(find.text('One'), const Offset(-200, 0), 1000);
+    await tester.settleMotion();
+    expect(find.text('Two').hitTestable(), findsOneWidget);
+    for (final display in [
+      GlassPageIndexDisplay.never,
+      GlassPageIndexDisplay.always,
+    ]) {
+      await tester.pumpWidget(pages(display));
+      expect(find.text('Two').hitTestable(), findsOneWidget);
+    }
+    expect(built, 1);
+    expect(
+      tester.widget<GlassPageControl>(find.byType(GlassPageControl)).page,
+      1,
+    );
+  });
+
+  testWidgets('the control stands on the page that shows after pages go and '
+      'come back', (tester) async {
+    iPhoneWithoutSafeArea.apply(tester);
+    final controller = PageController(initialPage: 4);
+    addTearDown(controller.dispose);
+    Future<void> show(int count) async {
+      await tester.pumpWidget(
+        _app(
+          GlassPageView(
+            controller: controller,
+            children: [for (var i = 0; i < count; i++) Text('$i')],
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        tester.widget<GlassPageControl>(find.byType(GlassPageControl)).page,
+        controller.page!.round(),
+      );
+    }
+
+    await show(5);
+    await show(3);
+    expect(controller.page, 2);
+    await show(5);
+    expect(controller.page, 2);
+  });
+
   testWidgets('pages stand the spacing apart, each as wide as the view', (
     tester,
   ) async {
@@ -166,4 +227,21 @@ void main() {
     await tester.pumpWidget(view(1));
     expect(find.byType(GlassPageControl), findsNothing);
   });
+}
+
+class const _Counted(final String text, {required final VoidCallback onInit})
+    extends StatefulWidget {
+  @override
+  State<_Counted> createState() => _CountedState();
+}
+
+class _CountedState() extends State<_Counted> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(widget.text);
 }
