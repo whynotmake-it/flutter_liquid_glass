@@ -1,0 +1,32 @@
+int tab = 0;
+late Widget page;
+late List<Widget> rows;
+late List<GlassTab> tabs;
+late List<GlassTabDestination> destinations;
+late GlassTabController controller;
+late Map<String, Object?> saved;
+late void Function(Map<String, Object?> json) store;
+List<String> openTrips = [];
+
+class Albums extends StatelessWidget {
+  const Albums({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class TripList extends StatelessWidget {
+  const TripList({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class TripPage extends StatelessWidget {
+  const TripPage(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

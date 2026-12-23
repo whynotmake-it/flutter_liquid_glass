@@ -1,0 +1,5 @@
+late Rect rest;
+late double value;
+bool held = false;
+GlassStepperHalf? pressed;
+GlassStepperHalf? current;

@@ -1,0 +1,22 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './reads.ts';
+---
+
+<Figure caption="One frame with several pieces of glass, pass by pass. A red outline is a pass into memory. The last one goes to the screen. Above, every glass ends the pass to see what was drawn so far. Below, small copies are drawn first, and the screen is drawn once.">
+  <glass-reads>
+    <svg class="wide" viewBox="0 0 640 336" role="img" aria-label="Two rows of phone screens. In the first, the screen is drawn again for each piece of glass. In the second, a few small copies come before a single screen.">
+      <g data-scene set:html={draw(start)} />
+    </svg>
+    <div class="controls">
+      <label>pieces of glass <output>{start.count}</output><input type="range" name="count" min="1" max="6" step="1" value={start.count} /></label>
+    </div>
+  </glass-reads>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './reads';
+
+  enliven('glass-reads', start, draw);
+</script>

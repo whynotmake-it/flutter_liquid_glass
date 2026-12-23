@@ -1,0 +1,21 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Hero from '../components/home/Hero.astro';
+import Sections from '../components/home/Sections.astro';
+import { site } from '../site.mjs';
+---
+
+<StarlightPage frontmatter={{ title: site.title, description: site.description, template: 'splash', pagefind: false, tableOfContents: false }}>
+  <div class="home not-content">
+    <Hero />
+    <Sections />
+  </div>
+</StarlightPage>
+
+<style is:global>
+  body:has(.home) .content-panel:has(#_top) { display: none; }
+  body:has(.home) .content-panel { padding: 0; border: 0; }
+  body:has(.home) .sl-container { max-width: none; margin: 0; }
+  body:has(.home) main { padding: 0; }
+  .home { --edge-pad: clamp(1.25rem, 3.4vw, 3.5rem); overflow-x: clip; }
+</style>

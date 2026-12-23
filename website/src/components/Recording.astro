@@ -1,0 +1,31 @@
+---
+/** A demo's still in both themes, and its clip over it; the page around it says when the clip plays. */
+import type { mediaOf } from '../lib/demos';
+import { href } from '../site.mjs';
+
+interface Props {
+  id: string;
+  media: NonNullable<ReturnType<typeof mediaOf>>;
+  alt: string;
+}
+const { id, media, alt } = Astro.props;
+const { width, height, themes, video } = media;
+const file = (theme: 'light' | 'dark', extension: string) =>
+  href(`/media/${id}.${themes.includes(theme) ? theme : themes[0]}.${extension}?${media.digest.slice(0, 8)}`);
+---
+
+{
+  (['light', 'dark'] as const).map((theme) => (
+    <>
+      <img class={`on-${theme}`} src={file(theme, 'webp')} width={width} height={height} alt={video ? '' : alt} loading="lazy" decoding="async" />
+      {video && (
+        <video class={`on-${theme}`} data-src={file(theme, 'mp4')} width={width} height={height} muted loop playsinline disableremoteplayback preload="none" aria-label={alt} />
+      )}
+    </>
+  ))
+}
+
+<style>
+  img, video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  :global([data-theme='light']) .on-dark, :global([data-theme='dark']) .on-light { display: none; }
+</style>

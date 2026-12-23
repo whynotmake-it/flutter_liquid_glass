@@ -1,0 +1,18 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final clock = MotionClock.instance;
+final place = MotionValue(Offset.zero);
+final hint = MotionValue<double>(1);
+
+final class CardMotion extends Motion {
+  late final offset = own(MotionValue(Offset.zero));
+}
+
+final card = CardMotion();
+
+class PulsingDot extends StatelessWidget {
+  const PulsingDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

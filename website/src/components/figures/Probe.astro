@@ -1,0 +1,25 @@
+---
+import Figure from './Figure.astro';
+import { draw, levels, outline, start } from './probe.ts';
+---
+
+<Figure caption="Drag the point. The circle is the largest one around it that crosses no edge, so its radius is the distance. The thin lines join the points that share one.">
+  <field-probe>
+    <svg class="wide" viewBox="0 0 640 300" role="img" aria-label="A rounded rectangle and a point. A circle around the point touches the outline.">
+      <path d={outline} fill="var(--pane)" stroke="var(--ink)" stroke-width="2" />
+      <path d={levels.join('')} fill="none" stroke="var(--line-strong)" />
+      <g data-scene set:html={draw(start)} />
+      <g data-handle="x y" data-within="8 8 632 292" transform={`translate(${start.x} ${start.y})`} tabindex="0" role="button" aria-label="The point. Drag it, or move it with the arrow keys">
+        <circle r="26" fill="transparent" />
+        <circle class="grip" r="8" fill="var(--red)" stroke="var(--ground)" stroke-width="2" />
+      </g>
+    </svg>
+  </field-probe>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './probe';
+
+  enliven('field-probe', start, draw);
+</script>

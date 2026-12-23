@@ -1,0 +1,14 @@
+class const Bell({super.key}) extends StatefulWidget {
+  @override
+  State<Bell> createState() => throw UnimplementedError();
+}
+
+class const BellIcon({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+final class BellMotion() extends Motion {
+  late final _angle = own(MotionValue<double>(0));
+  double get angle => _angle.valueAt(now);
+}

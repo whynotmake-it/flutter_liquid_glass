@@ -1,0 +1,5 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+const rows = <Widget>[];
+late Widget title;
+final controller = ScrollController();

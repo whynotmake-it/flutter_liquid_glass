@@ -1,0 +1,5 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+const time = '12:59';
+late Widget icon;
+final bell = SymbolEffectMotion();

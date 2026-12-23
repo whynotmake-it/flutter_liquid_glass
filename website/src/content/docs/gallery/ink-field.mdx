@@ -1,0 +1,66 @@
+---
+title: Ink field
+description: A text field on a line of ink that runs out from its middle on focus, while the label climbs out of the way.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/ink_field"
+  code="none"
+  alt="Two fields on thin lines. Focus on the first draws a green line from its middle to both ends as its label shrinks and climbs above the typed name. The second field does the same."
+/>
+
+A form with no boxes. The label starts where the text will go, so it has to leave the moment you
+begin, and it stays up for as long as there is something under it.
+
+A text field is the last control to write from scratch. Selection, handles, the system's edit menu,
+autofill and input methods all come with `RawGlassTextField`, which hands its builder a function
+that places the text. The rest of the look is decoration around that one call:
+
+```dart
+details.text(
+  style: const TextStyle(fontSize: 20),
+  cursorColor: accent,
+  scale: GlassTextScale.of(context),
+)
+```
+
+Pass it a `loupeBuilder` as well if you want a loupe under a long press. This look goes without one.
+
+`InkField` isn't in the package. Copy it from the file at the end of this page, and give your copy a
+`controller` or an `onChanged` to hand on to `RawGlassTextField`. The file has neither, so nothing
+outside the field hears what is typed.
+
+## Worth taking
+
+**Aim both springs in one place.** The builder runs when the field's states change, the focus among
+them, and that lands in `didUpdateWidget`. Both targets are set there in one `withSpring`. Setting a
+target to what it already was does nothing, so there is no need to compare first:
+
+```dart
+withSpring(Spring.snappy, () {
+  line.target = focused ? 1 : 0;
+  label.target = climbs ? 1 : 0;
+});
+```
+
+New text alone doesn't run the builder. If your app fills or clears the field while it is out of
+focus, listen to `details.controller` too, or the label stays where it was.
+
+**Draw the line from its middle.** A `foregroundPainter` repaints on the value and grows the ink
+both ways, which also makes it the same in either reading direction:
+
+```dart
+final reach = middle * line.value.clamp(0.0, 1.0);
+canvas.drawLine(Offset(middle - reach, y), Offset(middle + reach, y), ink);
+```
+
+**Say the label once.** The field carries it as its `semanticLabel`. The one that climbs is wrapped
+in `ExcludeSemantics`, or a screen reader would read it a second time.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/ink_field.dart" />
+
+See also: [Text field](/widgets/text-field/), [Raw controls](/widgets/raw/), [Drop
+search](/gallery/drop-search/).

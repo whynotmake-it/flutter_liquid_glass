@@ -1,0 +1,203 @@
+---
+title: Stepper
+description: Raises or lowers a number by one step. Holding a sign repeats the step, and the longer it is held the faster it goes.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="stepper/basic"
+  alt="Two taps on the plus of a stepper take the number beside it from 4 to 6, and two taps on the minus take it back. The digits roll."
+/>
+
+## Use it
+
+`GlassStepper` has a minus, a plus and no number. You keep the `value`, show it where you like and
+set it again in `onChanged`:
+
+- `value` is a `double`. Round it where you show or store a count.
+- `min` and `max` are the limits, 0 and 100 if you don't say.
+- `step` is how much one tap adds, 1 by default.
+- `semanticLabel` is what a screen reader calls the number.
+
+A stepper suits a value people change by a few steps. For a wide range where the exact number matters
+less, use a [`GlassSlider`](/widgets/slider/).
+
+As on iOS, a stepper is a flat capsule and not glass, so it looks the same on every platform and
+needs no `GlassScope`. It plays no haptic.
+
+## Put it in a list
+
+In a settings list the row says what the number is and shows it, and the stepper stands at the end:
+
+<Demo
+  id="stepper/in_list"
+  region="row"
+  alt="Two rows of a list: Water every 7 days, and Amount 0.5 liters, each with a stepper at its end. Taps change the numbers."
+/>
+
+`semanticFormatterCallback` turns the number into what a screen reader says. Without it the reader
+hears "7", with it "7 days".
+
+## Hold a sign down
+
+<Demo
+  id="stepper/hold"
+  region="look"
+  alt="A finger holds the plus of an oven timer. The minutes climb from 10 every half second, then ten times a second. When it lifts, the text below says Oven set."
+/>
+
+A held sign steps every half second. After six steps it goes ten times a second, and from the
+twentieth on twenty times, so 100 steps take about eight seconds. Slide onto the other sign without
+lifting, and the repeat goes on in the other direction.
+
+Pass `autorepeat: false` and a touch is worth one step, however long it lasts.
+
+A tap counts when the finger leaves the sign. A release outside the stepper adds no step.
+
+### Act once the finger leaves
+
+`onChanged` runs for every step. `onChangeStart` runs as a finger lands and `onChangeEnd` as it
+leaves, once per touch, with the value at that moment. The oven above is set in `onChangeEnd`.
+
+Keys and a screen reader step without a touch, so they call `onChanged` alone. If each step is
+expensive, such as one your app sends to a server, wait in `onChanged` until the value rests:
+
+```dart
+GlassStepper(
+  value: guests,
+  semanticLabel: 'Guests',
+  onChanged: (value) {
+    setState(() => guests = value);
+    saving?.cancel();
+    saving = Timer(const Duration(milliseconds: 600), () => save(guests));
+  },
+)
+```
+
+## Stop at the limits
+
+A sign that would go past a limit turns gray, and pressing it changes nothing. The check is on the
+whole step: from 9 with a `step` of 2 and a `max` of 10, the plus is gray, and the value stays 9.
+
+`wraps` lets the number run around instead. Past `max` it goes on from `min`, and the other way:
+
+```dart
+GlassStepper(
+  value: hour,
+  max: 23,
+  wraps: true,
+  semanticLabel: 'Hour',
+  onChanged: (value) => setState(() => hour = value),
+)
+```
+
+Without `onChanged` the stepper takes no touch, key or focus. As on iOS, it looks the same.
+
+## Step through something else
+
+`GlassStepper.custom` knows no number. It tells you which sign was pressed, and a null callback turns
+that sign gray:
+
+<Demo
+  id="stepper/custom"
+  region="look"
+  alt="A stepper with a chevron down and a chevron up walks through the pot sizes Small, Medium and Large. At either end one chevron turns gray."
+/>
+
+A screen reader has no value to read here, so put the current choice into `semanticLabel`, and name
+both signs with `decrementSemanticLabel` and `incrementSemanticLabel`. `decrementIcon` and
+`incrementIcon` work on the plain `GlassStepper` too.
+
+## Change its colors and size
+
+<Demo
+  id="stepper/style"
+  region="look"
+  alt="A larger mint stepper with a mint divider. Each sign darkens its half while a finger holds it."
+/>
+
+`GlassStepper.styleFrom` builds a `GlassStepperStyle` from plain colors. In the style itself the
+colors of the signs and the fill are a `WidgetStateProperty`, so they can depend on the state. For
+every stepper of an app, put the style in `GlassThemeData.styles`.
+
+`GlassStepperMetrics` is the size of the whole control and of what is drawn in it.
+`GlassStepperMetrics.ios` is 94 x 32 points, and `copyWith` changes one field at a time. The halves,
+the highlight and the focus ring follow `size`:
+
+<Fields of="GlassStepperMetrics" />
+
+## Make it yours
+
+Each level below keeps the touch, the repeat, the keys and the screen reader of the one before it.
+
+<Levels
+  stock="stepper/basic"
+  style="stepper/style"
+  parts="stepper/parts"
+  raw="stepper/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors and size, the rest stays',
+    parts: 'The number moves in between the signs',
+    raw: 'A glass meter whose two ends step the volume',
+  }}
+/>
+
+`GlassStepperStyle.builder` replaces the look inside a `GlassStepper`, so it can live in the theme.
+`RawGlassStepper` has no look and asks you for one. It has a `RawGlassStepper.custom` as well. Both
+call the same `GlassStepperBuilder` with a `GlassStepperDetails`:
+
+<Fields of="GlassStepperDetails" />
+
+The builder runs when a half is pressed or let go, when a limit is reached and when the stepper
+rebuilds. The two halves are where the finger finds them whatever you draw: each is half of
+`GlassStepperMetrics.size`, and `GlassStepperHalf.rectIn` gives you its rectangle. The icons you
+passed to the stepper don't reach the builder.
+
+The stock look is two parts, and your builder may keep either:
+
+- `GlassStepperPlatter` is the capsule with the divider and the highlight of the held half.
+- `GlassStepperSign` is one minus or plus. It turns to `limitColor` at the limit and gets thicker
+  under Bold Text.
+
+## Accessibility
+
+- **Screen reader.** The stepper is one adjustable node with its value: a swipe up or down steps it.
+  The two signs are buttons inside, called "Decrement" and "Increment" in the app's language.
+- **Keys.** The stepper is one Tab stop. The arrow toward the plus and the up arrow add a step, the
+  other two take one away, and Home and End go to the limits. Space and Enter do nothing.
+- **Mouse.** Hovering shades the whole stepper, in `hoverColor`.
+- **Right to left.** The minus is on the right, and the left arrow adds.
+- **Touch.** The stepper is 32 points high, but takes a finger 6 points above and below it too, as far
+  as the parent leaves that room.
+- **Bold Text and Increase Contrast.** One makes the signs thicker, the other the fill stronger.
+
+## Test it
+
+`apple_liquid_glass_test` taps the plus, or the half you name, on either reading direction:
+
+```dart
+testWidgets('the minus takes a guest away', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BookingPage()));
+  await tester.stepGlassStepper(
+    find.byType(GlassStepper),
+    half: GlassStepperHalf.decrement,
+  );
+  expect(find.text('1 guest'), findsOneWidget);
+});
+```
+
+## Reference
+
+<Params of="GlassStepper" />
+
+What `GlassStepperStyle` holds:
+
+<Fields of="GlassStepperStyle" />
+
+<ApiIndex />

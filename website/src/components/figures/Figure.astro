@@ -1,0 +1,45 @@
+---
+/**
+ * A drawn figure with its caption: SVG in the site's colors, text that stays
+ * readable on a phone, and the controls of a figure that `enliven` moves.
+ */
+interface Props {
+  caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<figure class="drawn not-content">
+  <slot />
+  {caption && <figcaption set:html={caption} />}
+</figure>
+
+<style>
+  .drawn { margin: 2.2rem 0; }
+  .drawn :global(svg) { display: block; width: 100%; height: auto; overflow: visible; }
+  .drawn :global(svg text) { font: 500 13px var(--font-text); fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .drawn :global(svg text.strong) { fill: var(--ink); font-weight: 640; }
+  .drawn :global([data-handle]) { cursor: grab; touch-action: none; outline: none; }
+  .drawn :global([data-handle]:active) { cursor: grabbing; }
+  .drawn :global([data-handle]:focus-visible .grip) { stroke: var(--edge); stroke-width: 3; }
+  .drawn :global(.panels) { display: grid; gap: 1.4rem 1.6rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  .drawn :global(.name) { margin: 0 0 0.5rem; font-size: 0.93rem; line-height: 1.4; font-weight: 600; color: var(--ink); }
+  .drawn :global(.controls) { display: flex; flex-wrap: wrap; gap: 0.7rem 1.8rem; margin-top: 1rem; font-size: 0.9rem; line-height: 1.5; color: var(--ink); }
+  .drawn :global(.controls > label) { display: grid; grid-template-columns: 1fr auto; gap: 0 1rem; flex: 1 1 12rem; max-width: 24rem; }
+  .drawn :global(.controls output) { color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .drawn :global(.choice) { display: flex; align-self: end; margin: 0; padding: 0.15rem; border: 0; border-radius: 0.55rem; background: var(--pane-2); }
+  .drawn :global(.choice label) { cursor: pointer; }
+  .drawn :global(.choice input) { position: absolute; opacity: 0; pointer-events: none; }
+  .drawn :global(.choice span) { display: block; padding: 0.3rem 0.8rem; border-radius: 0.42rem; color: var(--ink-2); }
+  .drawn :global(.choice input:checked + span) { background: var(--ground); color: var(--ink); }
+  .drawn :global(.choice input:focus-visible + span) { outline: 2px solid var(--edge); }
+  .drawn :global(input[type='range']) { grid-column: 1 / -1; appearance: none; display: block; width: 100%; height: 1.5rem; margin: 0; background: none; cursor: pointer; touch-action: pan-y; }
+  .drawn :global(input[type='range']::-webkit-slider-runnable-track) { height: 0.25rem; border-radius: 1rem; background: linear-gradient(90deg, var(--edge) var(--at, 0%), var(--line-strong) var(--at, 0%)); }
+  .drawn :global(input[type='range']::-moz-range-track) { height: 0.25rem; border-radius: 1rem; background: var(--line-strong); }
+  .drawn :global(input[type='range']::-moz-range-progress) { height: 0.25rem; border-radius: 1rem; background: var(--edge); }
+  .drawn :global(input[type='range']::-webkit-slider-thumb) { appearance: none; width: 1.05rem; height: 1.05rem; margin-top: -0.4rem; border: 0; border-radius: 50%; background: var(--edge); }
+  .drawn :global(input[type='range']::-moz-range-thumb) { width: 1.05rem; height: 1.05rem; border: 0; border-radius: 50%; background: var(--edge); }
+  .drawn :global(input[type='range']:focus-visible) { outline: 2px solid var(--edge); outline-offset: 2px; border-radius: 0.4rem; }
+  figcaption { margin-top: 0.75rem; font-size: 0.93rem; line-height: 1.5; color: var(--quiet); max-width: 43rem; }
+  @media (max-width: 45rem) { .drawn :global(svg.wide text) { font-size: 21px; } }
+</style>

@@ -1,0 +1,19 @@
+class NightLine extends _AppPage {
+  const NightLine({super.key});
+}
+
+class LineMap extends _AppPage {
+  const LineMap({super.key});
+}
+
+class TransitStepper extends _AppPage {
+  const TransitStepper({super.key});
+}
+
+void send() {}
+
+late bool isOn;
+void setOn(bool value) {}
+
+late Widget lever;
+late GlassSwitchBuilder drawLever;

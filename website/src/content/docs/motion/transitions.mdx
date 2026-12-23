@@ -1,0 +1,183 @@
+---
+title: Transitions
+description: Move, scale, turn, fade and blur a widget from motion values, with no build, layout or repaint while it moves.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="transitions/reactions"
+  region="look"
+  alt="A tap on React sends five round reactions up over a photo one after another. They grow, turn upright and sharpen, and go back the same way at the next tap."
+/>
+
+`MotionTransition` draws its child with an offset, a scale, a rotation, an opacity and a blur, each
+from a listenable you give it. While they move, it updates the layer the child is painted in and
+nothing else. The child isn't built, laid out or painted again, so a card full of text moves as
+cheaply as an icon. Use it where Flutter has `FadeTransition`, `ScaleTransition` and
+`SlideTransition`, and wherever a spring moves more than one of those at a time.
+
+## Move a widget
+
+Give it the properties that change and leave out the rest. A property that isn't set, or stands at
+its neutral value, costs nothing: an opacity of 1 makes no opacity layer.
+
+```dart
+MotionTransition(
+  offset: place,
+  scale: lift,
+  opacity: shown,
+  child: card,
+)
+```
+
+Scale and rotation turn about `alignment`, the center unless you say so. `rotation` is in radians,
+`blur` is a sigma in logical pixels. `translateX` and `translateY` add to the offset, and `scaleX`
+and `scaleY` to the scale, for a drag along one axis with a value of its own.
+
+Any `ValueListenable` will do: a `MotionValue`, a `MotionSelection` that works one out from several,
+a `KeyframeValue`, an `Animation` of Flutter's own. Blur is the one property to be careful with: the
+GPU filters the child again in every frame in which the sigma isn't 0.
+
+## Put a look in one value
+
+A `MotionPose` is an offset, a scale, a rotation, an opacity and a blur together. Describe how
+something looks while it is away, and let `MotionPose.lerp` find everything between that and
+`MotionPose.identity`, where the widget looks as built. The reactions above do it with one hidden
+pose for five icons.
+
+`offsetFraction` moves by a share of the child's own size, so `Offset(0, 1)` is one height down
+whatever the height is. `compose` puts one pose on top of another: moves and turns add, scales and
+opacities multiply, and blurs combine. A `MotionTransition` given a `pose` and single values wears
+both that way.
+
+A pose doesn't know about Reduce Motion. `wornUnder` answers what is left of it for a person who
+asked for less, which is the opacity, and the reactions pass every pose through it.
+
+## Know whether it is there
+
+What comes and goes has four states, and the interesting bugs live in the two between. `Presence`
+keeps them for you: `open` and `leave` send its `progress` to 1 and to 0, from wherever it is, each
+on an animation of its own. `turn` picks one of the two:
+
+```dart
+final presence = Presence(
+  openAnimation: Spring.bouncy,
+  leaveAnimation: Spring.smooth,
+);
+var open = false;
+
+void toggle() {
+  open = !open;
+  presence.turn(presence.clock.now, shown: open);
+}
+```
+
+Its commands take the time first. Without a `leaveAnimation` it leaves on the `openAnimation`. Under
+Reduce Motion both give way to their calmer alternatives, if they have one: see
+[Reduce Motion](/motion/reduce-motion/).
+
+`status` names the state:
+
+<Values of="PresenceStatus" />
+
+`isShown` and `isHidden` are true only once it has come to rest. A toggle that asks `isShown` ignores
+a tap while the thing is still opening, which is why the one above keeps a `bool`. What they are good
+for is building something only while there is something to see:
+
+```dart
+late final gone = presence.select((presence) => presence.isHidden);
+
+Widget build(BuildContext context) => ValueListenableBuilder(
+  valueListenable: gone,
+  builder: (context, gone, _) => gone ? const SizedBox.shrink() : panel,
+);
+```
+
+This builds twice in a whole visit, once as the panel comes and once when it has left.
+
+`progress` runs past 1 on a bouncy spring, which is what a scale wants. `opacity` is the same number
+kept from 0 to 1. For a gesture that pulls the thing out by hand, `hold` puts the progress under the
+finger. It doesn't decide where the thing ends: when the finger lifts, pass its speed on with
+`setVelocity` and call `open` or `leave`. `snap` skips the animation.
+
+`Presence` is a `Motion`, so a larger one can own it: see
+[Motions as pure classes](/motion/motions/).
+
+## Let the neighbors make room
+
+`width` and `height` are different. They take part in the layout of the parent, which moves the
+siblings in every frame:
+
+<Demo
+  id="transitions/boarding_pass"
+  region="look"
+  alt="A boarding pass opens at a tap and shows its bar code, pushing the two lines below it down. A second tap closes it."
+/>
+
+A `MotionValue` knows where it is going, so the child is laid out once, at that size, and clipped to
+the size the value has now, with `borderRadius` for the corners of the clip. Any other listenable
+only knows its present value, and the child is laid out at it in every frame.
+
+What shrinks is laid out small from the start, while the clip is still large. The pass above keeps
+its full height in an `OverflowBox` and lets the clip cut it.
+
+Width and height are the one part of a transition that costs a layout per frame. For a change of a
+whole layout, or a child whose size you don't know, use a [MotionLayout](/motion/layout/).
+
+## Touches and screen readers
+
+While it moves, the child takes touches where it is drawn. `hitPolicy` changes that:
+
+<Values of="MotionHitPolicy" />
+
+A screen reader hears of the child once it has come to rest, so its focus doesn't chase a moving
+frame; `semanticsPolicy` can ask for every frame. A child whose opacity has gone to 0 is left out for
+screen readers, and under one percent it takes no touches. You don't have to unmount it for that.
+
+Inside a muted `TickerMode`, such as a page under another one, the child stays as it is and catches
+up when the page comes back.
+
+## Show and hide in place
+
+`MotionVisibility` turns a subtree on and off from a `ValueListenable<bool>`. The child stays built
+and laid out, with its state, and a change costs a paint. Choose it over an `if` in the build when
+the thing flips often, such as a clear button in a field:
+
+```dart
+MotionVisibility(
+  visible: hasText,
+  child: const ClearButton(),
+)
+```
+
+Hidden, it isn't painted, read or touched. Each has a switch: `maintainPaint`,
+`maintainInteractivity` and `maintainSemantics`. The child keeps its place in the layout, a text
+field in it keeps the focus, and its animations run on. It switches at once; to fade, use a
+`MotionTransition` with an `opacity`.
+
+## Drive more than a layer
+
+Paddings, colors and decorations aren't part of a layer. [MotionDriven](/motion/values/#draw-it)
+updates them on the render object that draws them.
+
+A render object of your own can wear the same looks through a `MotionTransitionLayer`: `update` it
+with a transform, a clip, an opacity and a blur, and it makes only the engine layers it needs.
+`SourceGeometryTransform` and `RectVelocityTransform` carry a rectangle and its speed through such a
+transform, for a flight that starts in one coordinate space and ends in another.
+
+## Reference
+
+### MotionTransition
+
+<Params of="MotionTransition" />
+
+### MotionPose
+
+<Fields of="MotionPose" />
+
+<ApiIndex />

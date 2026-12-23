@@ -1,0 +1,6 @@
+late double seconds;
+late MotionValue<double> ring;
+late WidgetStatesController states;
+bool held = false;
+
+void onConfirmed() {}

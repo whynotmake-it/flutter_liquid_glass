@@ -1,0 +1,25 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './bend.ts';
+---
+
+<Figure caption="A cut through a pane 120 points wide. Under it, the strip you see through the glass, and below that the backdrop as it is. The lines lead from a pixel to the place it shows. Where lines cross, the glass shows the backdrop mirrored.">
+  <glass-bend>
+    <svg class="wide" viewBox="0 0 640 306" role="img" aria-label="The cross section of a pane with rounded edges. Lines from its middle go straight down, lines from its edges lean toward the middle.">
+      <g data-scene set:html={draw(start)} />
+      <text x="640" y="68" text-anchor="end">seen</text>
+      <text x="640" y="298" text-anchor="end">backdrop</text>
+    </svg>
+    <div class="controls">
+      <label>refractionHeight <output data-unit=" pt">{start.height} pt</output><input type="range" name="height" min="0" max="42" step="1" value={start.height} /></label>
+      <label>refractionAmount <output data-unit=" pt">{start.amount} pt</output><input type="range" name="amount" min="0" max="60" step="1" value={start.amount} /></label>
+    </div>
+  </glass-bend>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './bend';
+
+  enliven('glass-bend', start, draw);
+</script>

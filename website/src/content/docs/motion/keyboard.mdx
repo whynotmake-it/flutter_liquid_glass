@@ -1,0 +1,221 @@
+---
+title: Keys, commands and zones
+description: The keys a control answers without extra code, how arrows move among the parts of one control, and how a page gets keys of its own.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="motion_keyboard/scenes"
+  region="zones"
+  alt="Six glass tiles for the lights of a room, in two rows. A white ring moves over them with the arrow keys, and Enter turns the ringed tile orange."
+/>
+
+## The keys you get
+
+An [`InputRegion`](/motion/input/) binds keys for what its interactions can do. You name no key
+yourself:
+
+| The region has | Keys | Input |
+| --- | --- | --- |
+| A press or a tap | Space, Enter | `ActivateInput` |
+| An interaction that takes `InputKind.adjustment` | Arrows, Home, End, Page Up, Page Down | `AdjustInput` |
+| A `SecondaryClickInteraction` | The context menu key, Shift+F10 | `ContextMenuInput` |
+
+The keys arrive while the region has the focus. Each goes through a Flutter `Intent`, so an app can bind
+more keys to it with `Shortcuts` above the control, or answer it with `Actions` above. Space and Enter are
+the app's own shortcuts. The other keys in the table the region binds itself, and its binding comes
+before one further out.
+
+### Keys that change a value
+
+`AdjustValueIntent` carries a `ValueCommand`:
+
+<Values of="ValueCommand" />
+
+Right and up increase, left and down decrease. In a right-to-left layout left and right swap. Home goes
+to the minimum and End to the maximum, Page Up and Page Down take the larger step. Set
+`InputRegion.adjustGrows` to `VerticalDirection.down` where the next value lies below, as in a list. Up
+and down then swap, and so do Page Up and Page Down.
+
+Where the focus moves by arrows alone, as with a TV remote, only the horizontal arrows change the value,
+so up and down can still leave the control.
+
+`AdjustRange` tells the region which ways are open. At the maximum a screen reader stops offering an
+increase, and the region leaves the keys for it alone. They go on to what lies around, so an arrow may
+move the focus or scroll the page there:
+
+```dart
+InputRegion(
+  adjustRange: _volume.select((v) => AdjustRange.of(v, min: 0, max: 10)),
+  interactions: _interactions,
+  child: const VolumeBar(),
+)
+```
+
+Without one, or with `AdjustRange.open`, the region takes the keys both ways at any value.
+
+`ContextMenuIntent` asks for the menu of the focused control. If the focused part has none, the nearest
+one around it that has a menu answers.
+
+## Show the focus only to people who use keys
+
+A focused region is `WidgetState.focused` only while the keyboard is in use, so a click lights no ring.
+`KeyboardUse.inUse` is that rule: a key was pressed after the last finger or mouse button went down.
+Moving the mouse changes nothing. Shortcuts don't count as keys, and neither does Shift alone. An app that
+sets `FocusManager.highlightStrategy` decides it for all.
+
+Read it in a widget of your own while you listen to `KeyboardUse.changes`. It keeps count only while
+somebody listens, as every region does. `KeyboardUse.isShortcut` says whether Control, Alt or Meta is
+held.
+
+```dart
+ListenableBuilder(
+  listenable: KeyboardUse.changes,
+  builder: (context, child) => Visibility(
+    visible: KeyboardUse.inUse,
+    child: const ShortcutHints(),
+  ),
+)
+```
+
+## Many parts, one control
+
+A row of segments or a month of days is one control with many targets. An `InputZones` gives each its
+own interactions, focus, states and semantics, with no widget per part. The tiles above are one host
+with six `InputZone`s.
+
+You tell it three things. `zones` lists the parts in reading order, each with an id. `frameOf` says where
+a part lies now. `frames` says when that changed. Parts that never move still need one, such as the
+`AlwaysStoppedAnimation` in the whole demo.
+
+A screen reader hears what each `InputZone.semantics` says and nothing of the child. `Text` inside the
+host is silent, so give every zone its label there. Set `InputZones.excludeChildSemantics` to false where
+the child has more to say than its parts.
+
+`frameOf` answers with an `InputZoneFrame`: a rect, an opacity, corners, and whether the part takes
+input. The host asks at the moment of the touch, so a part that moves is hit where it is painted. A part
+fainter than `PressReach.minimumOpacity`, one hundredth, takes nothing.
+
+Where a control scrolls its parts, `clip` is the box it scrolls them in. A finger finds only what shows
+in it. The keyboard and a screen reader reach a part past the edge too, and `InputZones.onReveal` then
+asks you to scroll there.
+
+<Params of="InputZoneFrame" />
+
+### Move with the arrows
+
+`InputZoneArrows` says how the arrows go from part to part:
+
+<Values of="InputZoneArrows" />
+
+Home and End go to the first and the last part. A part that has a value of its own keeps the arrows, Home
+and End for that value.
+
+An arrow with nowhere to go calls `InputZones.onEdge`. A calendar turns its month there and returns true.
+Return false and Flutter moves the focus out of the control.
+
+`InputZoneStops` says where Tab stops:
+
+<Values of="InputZoneStops" />
+
+With one stop, Tab enters at `InputZones.current`, the selected part. Without one it enters at the part
+that had the focus last, and the first time at the first part. Set `activatesOnMove` where moving is
+choosing, as in a segmented control. A letter goes to `onType`, for a menu that jumps to the row that
+starts with it.
+
+### Follow the states
+
+An `InputZonesController` holds what the parts show. `InputZonesController.withStates` rebuilds one look
+when its part is pressed, hovered or focused, and nothing else. Make the controller in your state and
+dispose it there.
+
+It also answers questions about the parts:
+
+- `InputZonesController.zoneAt` finds the part under a position.
+- `InputZonesController.focusedZone` and `InputZonesController.showsFocus` tell where the focus is and
+  whether to draw it.
+- `InputZonesController.requestFocus` moves it.
+- `InputZonesController.sourceOf` gives the `MotionSource` of a part, for a menu that grows out of it.
+  Leave the part out of your painting while `InputZonesController.isSourceHidden` says so.
+
+### Slide across the parts
+
+Set `slides` and a finger that lands on one part passes its touch to the next one it moves onto, as in a
+menu. Each part it leaves hears a cancel and each new one a down. A part then holds the finger only while
+it is on it: the `PressReach.holdMargin` of its reach counts for nothing. Leave `slides` off where the
+finger drags one thing across all of them, such as a lens.
+
+`InputZones.interactions` hear every touch on the host beside the parts, in the host's coordinates.
+
+<Params of="InputZones" />
+
+<Params of="InputZone" />
+
+## Keys for a page
+
+<Demo
+  id="motion_keyboard/player"
+  region="commands"
+  alt="A glass player card over a coast with three key caps below it. Space starts and pauses the song, L goes to the next one, J back."
+/>
+
+`ScopeCommands` answers its keys while the focus is anywhere in the page, or nowhere in particular. That
+second part is what `Shortcuts` alone misses: a page that has just opened has focused nothing, and its
+keys do nothing.
+
+It steps aside for text. While a field has the focus every key goes on to the field. A key whose action is
+disabled goes on as well.
+
+`InputCommands` is for one part of the page. Its keys work while the focus is inside that part and are
+silent otherwise. An action you leave in but disable stops the key here, as in Flutter, so leave out what
+you can't do.
+
+```dart
+InputCommands(
+  shortcuts: const {
+    SingleActivator(LogicalKeyboardKey.delete): DeleteIntent(),
+  },
+  actions: {
+    if (_selected != null)
+      DeleteIntent: CallbackAction<DeleteIntent>(onInvoke: (_) => _delete()),
+  },
+  child: const PlantList(),
+)
+```
+
+## States without zones
+
+A control with one target keeps its states with the `ControlStates` mixin. It makes a
+`WidgetStatesController` unless the widget was given one, and disposes only its own:
+
+```dart
+class _FanButtonState extends State<FanButton> with ControlStates<FanButton> {
+  late final _interactions = <Interaction>[
+    PressInteraction(onTap: (t) => widget.onPressed()),
+  ];
+
+  @override
+  WidgetStatesController? get statesController => widget.statesController;
+
+  @override
+  Widget build(BuildContext context) => InputRegion(
+    interactions: _interactions,
+    statesController: widgetStates,
+    child: withStates(
+      (context, states) => FanIcon(lit: states.contains(WidgetState.pressed)),
+    ),
+  );
+}
+```
+
+Pass `ControlStates.widgetStates` to the region, which writes them, and build the look inside
+`ControlStates.withStates`, which reads them. Only the look is rebuilt.
+
+## All names
+
+<ApiIndex />

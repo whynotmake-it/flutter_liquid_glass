@@ -31,8 +31,7 @@ import UIKit
   }
 }
 
-/// System Liquid Glass as a platform view, so the example can show Apple's
-/// glass over the same Flutter content as its own (see `glint_ab_main.dart`).
+/// System Liquid Glass as a platform view.
 final class NativeGlassFactory: NSObject, FlutterPlatformViewFactory {
   func create(
     withFrame frame: CGRect, viewIdentifier viewId: Int64, arguments args: Any?

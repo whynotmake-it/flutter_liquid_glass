@@ -1,0 +1,10 @@
+class const ShutterFace({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox.square(dimension: 88);
+}
+
+final List<Interaction> _interactions = [PressInteraction()];
+
+void _like() {}
+void _open() {}
+void _hide() {}

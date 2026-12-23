@@ -1,0 +1,1 @@
+void save({required bool daylight}) {}

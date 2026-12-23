@@ -1,0 +1,274 @@
+---
+title: Page control
+description: A row of dots that says how many pages there are and which one shows. A tap turns one page, and a finger that rests on it scrubs through all of them.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="page_control/basic"
+  alt="A finger rests on the dots over a photo, a platter fades in behind them, and as the finger slides along, the photos turn one after the other and back."
+/>
+
+## Use it
+
+`GlassPageControl` takes the number of pages as `count` and the current one as `page`, which starts
+at 0. `onChanged` gets the page a finger picks. The control holds no state of its own: turn your
+pages in `onChanged`, and set `page` when they turn.
+
+Connect it to a Flutter `PageView` in both directions, as above. A tap on the control animates the
+pages, and the pages tell the control where they are, whoever turned them. The dot moves when they
+are halfway.
+
+`GlassPageScrollPhysics` has the time and the curve of iOS's own turn. To make a swipe settle as on
+iOS too, pass it to the `PageView` as `physics`, together with `pageSnapping: false`.
+
+If all you want is pages with their dots at the bottom, [`GlassPageView`](/widgets/page-view/) puts
+the control there and connects the two for you.
+
+The control draws no glass, so it needs no `GlassScope` above.
+
+<Aside type="note" title="White dots need something behind them">
+The dots are white in light and dark, as on iOS, because the control usually stands over a photo. On
+a light page they can't be seen. Give them [colors of your own](#change-its-colors) there.
+</Aside>
+
+## What a finger can do
+
+- **Tap.** A tap to the right of the current dot goes one page on, a tap to the left one page back,
+  wherever it lands. With two pages it goes to the other one. Quick taps on one spot keep going the
+  same way, also when the current dot has passed under the finger. A mouse picks the dot under it.
+- **Rest and slide.** A finger that stays for 0.15 seconds starts to scrub: slide it, and the page
+  goes from dot to dot with a selection click at each. It starts from the current dot, wherever the
+  finger rests, and never skips a page.
+
+The dots are 25.67 points tall with their padding at the default text size, and a finger takes them
+within 44, as far as the parent leaves that room. Over the pages, as above, a swipe that starts there
+belongs to the control and doesn't move the pages. Inside a scroll view the control waits 0.15
+seconds, and a swipe that starts sooner scrolls. A `MotionHapticScope` turns the clicks off.
+
+If `page` doesn't follow `onChanged`, the control returns to the page it is given.
+
+`allowsContinuousInteraction: false` leaves only the taps. Use it where turning a page costs too
+much to do five times in a second.
+
+## Show many pages
+
+Up to eight pages each have a dot. With more, a window of eight slides over them, and the dots at its
+edges shrink to say that it goes on. The control stays 161 points wide at the default text size, for
+9 pages or 90.
+
+<Demo
+  id="page_control/many"
+  region="look"
+  alt="Eight dots of twenty, small at the ends. A finger scrubs to the right, the row slides along, and the number above counts up and back."
+/>
+
+## Turn pages on a timer
+
+A `GlassPageControlTimer` turns the pages by itself. The current dot stretches into a capsule that
+fills, and when it is full the control calls `onChanged` with the next page.
+
+<Demo
+  id="page_control/timer"
+  region="look"
+  alt="Three stories change by themselves. The dot of the current one is a capsule that fills up before the next begins."
+/>
+
+A timer starts paused, so call `resume`, and dispose it with your state. `pause` keeps how far the
+page has come. A page you set yourself, or one a finger picks, starts empty. A finger on the control
+doesn't pause the timer. One timer runs one control: give it to a second, and the first lets go of it.
+
+The timer stops on the last page, full. `resetsToInitialPageAfterEnd` sends it back to the first.
+With `shouldAdvanceToPage` you can hold it on a page whose successor isn't ready: it stops there,
+full, and `resume` asks again.
+
+```dart
+final timer = GlassPageControlTimer(
+  duration: 5,
+  shouldAdvanceToPage: (page) => isLoaded(page),
+);
+```
+
+The timer tells its listeners when it starts and stops, for a play button that reads
+`GlassPageControlTimer.isRunning`. It doesn't tell them as the page fills;
+`GlassPageControlTimer.progress` says how far it is when you ask. `duration` is in seconds. Change it
+while a page runs, and it counts from the next.
+
+The capsule fills by a third of a point at a time, one pixel of an iPhone, so a page of 5 seconds takes
+about 15 frames a second. Off the screen or in a hidden tab the control draws none. The timer still runs
+there and `onChanged` turns the pages, so `pause` it when no page may be missed.
+
+To fill the capsule from something else, a song or a video, leave the timer out and pass `progress`
+from 0 to 1:
+
+```dart {4}
+GlassPageControl(
+  count: count,
+  page: page,
+  progress: heard,
+  onChanged: (value) => setState(() => page = value),
+)
+```
+
+## Stand it on end
+
+Pages that turn downward want their dots at the side. `direction` is the way the pages run from the
+first one:
+
+<Demo
+  id="page_control/vertical"
+  region="look"
+  alt="Three dots one above the other at the right edge of a photo. A tap below the current one moves the photos up, a finger then scrubs back to the first."
+/>
+
+Left null it follows the reading direction, so in Arabic or Hebrew the first page is on the right.
+
+## Choose when the platter shows
+
+The platter is the capsule behind the dots. `backgroundStyle` says when it is there:
+
+<Demo
+  id="page_control/background"
+  alt="Three controls over sand dunes: two with bare dots, and in the middle one with a light capsule behind them."
+  code="none"
+/>
+
+<Values of="GlassPageControlBackground" />
+
+On the light platter the current dot stays white and the others turn gray, as measured on iOS.
+`automatic` fades it in once a finger has rested for about a fifth of a second. `minimal` has no
+platter and no room around the dots, which makes the control 9.67 points tall. A finger still takes
+it within 44.
+
+## Leave it out for one page
+
+One page still shows one dot. With `hidesForSinglePage` the control then draws nothing, takes no
+touch and isn't read. It keeps the room of one dot on its platter, 37.67 x 25.67 points, so what
+stands below it doesn't move when a second page arrives. That room is for the default text size: at
+another one, or with `minimal`, the height does change. Give the control a box of a fixed height
+there.
+
+`GlassPageControl.sizeFor` gives the size for a number of pages, for a layout that needs it before
+the control is built. It is the size of a control across the screen, without a progress and not
+`minimal`. Pass it the text scale too, since the dots grow with it:
+
+```dart
+final size = GlassPageControl.sizeFor(count, GlassTextScale.of(context));
+```
+
+## Change its colors
+
+<Demo
+  id="page_control/style"
+  region="look"
+  alt="Four green dots on a plain page. A finger rests on them, a pale green capsule appears behind, and the dark dot follows it."
+/>
+
+`GlassPageControl.styleFrom` builds a `GlassPageControlStyle` from plain colors:
+
+- `currentPageIndicatorColor` is the current dot and the fill of a progress.
+- `pageIndicatorColor` is the others while there is no platter, `platterIndicatorColor` the others on
+  it.
+- `platterColor` is the platter.
+
+What you leave out comes from the theme, then from iOS: `GlassPageControl.defaultPageIndicatorColor`,
+`GlassPageControl.defaultPlatterColor` and `GlassPageControl.defaultPlatterIndicatorColor`. In the
+style itself the four are `WidgetStateProperty` values and can answer for each state: `pressed` while
+a finger holds the control, `dragged` while it scrubs, `hovered`, `focused` and `disabled`.
+
+A page control without `onChanged` ignores every touch and looks the same as before, as on iOS. If
+yours should look disabled, answer for `WidgetState.disabled` in the style.
+
+## Make it yours
+
+Each level below keeps the taps, the scrub, the keys and the motion of the dots.
+
+<Levels
+  stock="page_control/basic"
+  style="page_control/style"
+  parts="page_control/parts"
+  raw="page_control/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors for a light page',
+    parts: 'The dots on a capsule of clear glass',
+    raw: 'A moon for each night in place of a dot',
+  }}
+/>
+
+`GlassPageControlStyle.builder` replaces the look inside a `GlassPageControl`, and
+`RawGlassPageControl` has none to begin with. Both call the same `GlassPageControlBuilder` with a
+`GlassPageControlDetails`:
+
+<Fields of="GlassPageControlDetails" />
+
+`GlassPageControlIndicators` draws the dots and the platter. Keep it and draw around it, as the glass
+capsule does, or leave it out and paint from the pose. The focus ring and the hover belong to the
+stock look. A `GlassSurface` draws both when you hand it `details.statesListenable`, and around
+anything else a `GlassHighlightPaint` does.
+
+`GlassPageControlDetails.pose` changes as the dots move and a timer fills, and the builder does not run for
+it. Hand it to a painter as its `repaint`, then read a `GlassPageControlPose` when you paint:
+
+<Fields of="GlassPageControlPose" />
+
+The boxes in `indicators` already slide, shrink at the ends and stretch for a progress. Center what
+you draw in them and it moves as the dots do. The [leaf dots](/gallery/leaf-dots/) of the gallery are
+made this way.
+
+## Accessibility
+
+- **Screen reader.** The control is one adjustable node that reads "page 2 of 5". A swipe up or down
+  turns a page. Give a `semanticLabel`, and `semanticFormatterCallback` where the pages have names.
+  Its page number counts from 1.
+- **Keys.** The arrow keys turn one page, Home and End go to the first and the last. On a vertical
+  control the up arrow is still the next page, though the pages run down. Page Up, Page Down, Space
+  and Enter do nothing.
+- **Text size.** The dots grow a little with it. A dot's box is 9.67 points at the default size, 8.67
+  at smaller ones, 11 at Extra Large and 12 at everything above.
+- **Mouse.** Hovering shows the platter at half strength, in `hoverColor`. Focus from a keyboard
+  draws a ring around the capsule in `focusColor`. A transparent color shows neither.
+- **Increase Contrast.** The other dots turn from 45 to 55 percent white, and on the platter from 25
+  to 45 percent black, or white in dark.
+
+```dart {5-7}
+GlassPageControl(
+  count: 3,
+  page: page,
+  onChanged: (value) => setState(() => page = value),
+  semanticLabel: 'Trip',
+  semanticFormatterCallback: (page, count) =>
+      const ['Packing', 'Tickets', 'Map'][page - 1],
+)
+```
+
+## Test it
+
+`apple_liquid_glass_test` taps the control page by page until it shows the one you ask for:
+
+```dart
+testWidgets('the third page asks for a name', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: WelcomePage()));
+  await tester.selectGlassPage(find.byType(GlassPageControl), 2);
+  expect(find.text('Your name'), findsOneWidget);
+});
+```
+
+It fails with a message of its own when `page` doesn't follow `onChanged`.
+
+## Reference
+
+<Params of="GlassPageControl" />
+
+What a timer takes:
+
+<Params of="GlassPageControlTimer" />
+
+<ApiIndex />

@@ -1,0 +1,248 @@
+# What each conformance entry costs a frame on the liquid renderer, the
+# worst frame of each phase: passes reads filters pictures layers.
+# Rewrite with UPDATE_COST=1 when a change in cost is meant.
+GlassActivityIndicator pressed 0 0 0 0 0
+GlassActivityIndicator rest 0 0 0 0 0
+GlassBadge pressed 0 0 0 0 0
+GlassBadge rest 0 0 0 0 0
+GlassBadge.text pressed 0 0 0 0 0
+GlassBadge.text rest 0 0 0 0 0
+GlassBarItem.menu rest 3 1 3 2 1
+GlassBarItem.menu shown 3 1 3 2 3
+GlassButton pressed 3 1 3 2 1
+GlassButton rest 3 1 3 2 1
+GlassButton.gray pressed 0 0 0 0 0
+GlassButton.gray rest 0 0 0 0 0
+GlassButton.prominent pressed 3 1 1 2 1
+GlassButton.prominent rest 3 1 1 2 1
+GlassCloseIcon pressed 0 0 0 0 0
+GlassCloseIcon rest 0 0 0 0 0
+GlassCompactDatePicker rest 0 0 0 0 0
+GlassCompactDatePicker shown 3 1 3 2 1
+GlassContainer empty 0 0 0 0 0
+GlassContextMenu rest 0 0 0 0 0
+GlassContextMenu shown 3 1 3 2 2
+GlassCountDownPicker pressed 0 0 0 0 0
+GlassCountDownPicker rest 0 0 0 0 0
+GlassDatePicker pressed 0 0 0 0 0
+GlassDatePicker rest 0 0 0 0 0
+GlassListRow pressed 0 0 0 0 0
+GlassListRow rest 0 0 0 0 0
+GlassListRow.datePicker rest 0 0 0 0 0
+GlassListRow.datePicker shown 3 1 3 2 2
+GlassListRow.detail pressed 0 0 0 0 0
+GlassListRow.detail rest 0 0 0 0 0
+GlassListRow.switch pressed 3 1 3 0 2
+GlassListRow.switch rest 0 0 0 0 0
+GlassMenuAnchor rest 3 1 1 2 1
+GlassMenuAnchor shown 3 1 3 2 1
+GlassMonthYearPicker pressed 0 0 0 0 0
+GlassMonthYearPicker rest 0 0 0 0 0
+GlassNavigationBar pressed 3 1 3 2 2
+GlassNavigationBar rest 3 1 3 2 2
+GlassNavigationBar.titleItem pressed 3 1 2 2 2
+GlassNavigationBar.titleItem rest 3 1 1 2 2
+GlassPageControl pressed 0 0 0 0 0
+GlassPageControl rest 0 0 0 0 0
+GlassPageRoute rest 0 0 0 0 0
+GlassPageRoute shown 3 1 3 2 5
+GlassPageRoute.zoom rest 0 0 0 0 0
+GlassPageRoute.zoom shown 4 1 3 2 5
+GlassPicker pressed 0 0 0 0 0
+GlassPicker rest 0 0 0 0 0
+GlassPopUpButton rest 3 1 3 2 1
+GlassPopUpButton shown 3 1 3 2 1
+GlassProgressView pressed 0 0 0 0 0
+GlassProgressView rest 0 0 0 0 0
+GlassSearchField pressed 3 1 3 2 1
+GlassSearchField rest 3 1 3 2 1
+GlassSearchField.clear pressed 3 1 0 0 1
+GlassSearchField.clear rest 3 1 1 2 1
+GlassSearchIcon pressed 0 0 0 0 0
+GlassSearchIcon rest 0 0 0 0 0
+GlassSectionIndex pressed 0 0 0 0 0
+GlassSectionIndex rest 0 0 0 0 0
+GlassSegmentedControl pressed 1 1 1 0 6
+GlassSegmentedControl rest 0 0 0 0 0
+GlassSlider pressed 3 1 3 0 2
+GlassSlider rest 0 0 0 0 0
+GlassSplitView pressed 0 0 0 0 0
+GlassSplitView rest 0 0 0 0 0
+GlassSplitView.secondaryOnly pressed 3 1 3 2 2
+GlassSplitView.secondaryOnly rest 3 1 1 2 2
+GlassSplitView.sidebarButton pressed 3 1 3 2 3
+GlassSplitView.sidebarButton rest 3 1 3 2 3
+GlassSplitView.sidebarButtonBuilder pressed 3 2 3 2 4
+GlassSplitView.sidebarButtonBuilder rest 3 2 5 5 5
+GlassSplitView.stacked pressed 3 1 1 2 3
+GlassSplitView.stacked rest 3 1 1 2 3
+GlassSplitView.style pressed 0 0 0 0 0
+GlassSplitView.style rest 0 0 0 0 0
+GlassStepper pressed 0 0 0 0 0
+GlassStepper rest 0 0 0 0 0
+GlassSwipeActions pressed 0 0 0 0 0
+GlassSwipeActions rest 0 0 0 0 0
+GlassSwipeActions.row pressed 0 0 0 0 0
+GlassSwipeActions.row rest 0 0 0 0 0
+GlassSwitch pressed 3 1 3 0 2
+GlassSwitch rest 0 0 0 0 0
+GlassTabBar pressed 3 2 3 2 6
+GlassTabBar rest 3 1 3 2 1
+GlassTabBarAction pressed 3 2 3 2 6
+GlassTabBarAction rest 3 1 1 2 1
+GlassTabBarCustomTrailing pressed 3 2 1 2 6
+GlassTabBarCustomTrailing rest 3 1 1 2 1
+GlassTabBarSearch pressed 3 2 3 2 6
+GlassTabBarSearch rest 3 1 3 2 1
+GlassTabSidebar pressed 3 1 0 0 0
+GlassTabSidebar rest 3 1 3 2 1
+GlassTabSidebar.action pressed 3 1 0 0 0
+GlassTabSidebar.action rest 3 1 1 2 1
+GlassTabSidebar.rowBuilder pressed 0 0 0 0 0
+GlassTabSidebar.rowBuilder rest 3 1 1 2 1
+GlassTextField pressed 0 0 0 0 0
+GlassTextField rest 0 0 0 0 0
+GlassTextView pressed 0 0 0 0 0
+GlassTextView rest 0 0 0 0 0
+GlassTimePicker pressed 0 0 0 0 0
+GlassTimePicker rest 0 0 0 0 0
+GlassToast pressed 0 0 0 0 0
+GlassToast rest 3 1 3 2 1
+GlassToolbar pressed 3 1 3 2 2
+GlassToolbar rest 3 1 3 2 1
+RawGlassButton pressed 3 1 3 2 1
+RawGlassButton rest 3 1 3 2 1
+RawGlassDatePicker pressed 0 0 0 0 0
+RawGlassDatePicker rest 0 0 0 0 0
+RawGlassListRow pressed 0 0 0 0 0
+RawGlassListRow rest 0 0 0 0 0
+RawGlassPageControl pressed 0 0 0 0 0
+RawGlassPageControl rest 0 0 0 0 0
+RawGlassSearchField pressed 0 0 0 0 0
+RawGlassSearchField rest 0 0 0 0 0
+RawGlassSectionIndex pressed 0 0 0 0 0
+RawGlassSectionIndex rest 0 0 0 0 0
+RawGlassSelector pressed 0 0 0 0 0
+RawGlassSelector rest 0 0 0 0 0
+RawGlassSlider pressed 3 1 3 2 1
+RawGlassSlider rest 3 1 3 2 1
+RawGlassStepper pressed 0 0 0 0 0
+RawGlassStepper rest 0 0 0 0 0
+RawGlassSwipeActions pressed 3 1 2 2 1
+RawGlassSwipeActions rest 3 1 3 2 1
+RawGlassSwitch pressed 3 1 3 2 1
+RawGlassSwitch rest 3 1 3 2 1
+RawGlassTextField pressed 0 0 0 0 0
+RawGlassTextField rest 0 0 0 0 0
+RawGlassWheel pressed 0 0 0 0 0
+RawGlassWheel rest 0 0 0 0 0
+reference.good.button pressed 0 0 0 0 0
+reference.good.button rest 0 0 0 0 0
+reference.good.contextMenu rest 0 0 0 0 0
+reference.good.contextMenu shown 0 0 0 0 0
+reference.good.dialog rest 0 0 0 0 0
+reference.good.dialog shown 0 0 0 0 0
+reference.good.display pressed 0 0 0 0 0
+reference.good.display rest 0 0 0 0 0
+reference.good.grid pressed 0 0 0 0 0
+reference.good.grid rest 0 0 0 0 0
+reference.good.slider pressed 0 0 0 0 0
+reference.good.slider rest 0 0 0 0 0
+scene.adaptive button capable again 3 1 1 2 1
+scene.adaptive button fallback 0 1 3 2 1
+scene.adaptive button rest 3 1 3 2 1
+scene.arrangement overlay rest 3 1 1 2 3
+scene.arrangement split rest 3 1 3 2 3
+scene.bar capsule into island 3 1 3 2 1
+scene.bar island into capsule 3 1 3 2 2
+scene.bar menu shown 12 3 11 2 45
+scene.bar pop to root 3 1 3 3 25
+scene.bar push 3 1 3 3 25
+scene.group rest 3 1 3 2 1
+scene.indicator scrolling 4 1 5 1 6
+scene.islands capsules hide 3 1 3 2 1
+scene.islands capsules swap 3 1 3 3 1
+scene.islands growing 3 1 3 3 1
+scene.islands leaving 3 1 3 3 1
+scene.islands materializing 3 1 3 3 1
+scene.islands materializing out 3 1 2 3 1
+scene.islands materializing reduced 3 1 3 2 1
+scene.islands moving 3 1 3 2 1
+scene.islands rest 3 1 1 2 1
+scene.islands union born 3 1 1 1 1
+scene.islands union moving 3 1 0 2 1
+scene.keyboard bar rest 12 2 9 2 57
+scene.keyboard bar ride 12 2 8 0 41
+scene.keyboard bar shown 7 2 4 0 7
+scene.page box ids scrolled 7 2 2 1 35
+scene.page box rest 6 2 2 4 6
+scene.page box scrolled 7 2 2 1 7
+scene.page push 6 2 2 3 57
+scene.page rest 6 2 6 4 12
+scene.page safe area bar scrolled 7 2 6 1 21
+scene.page scrolled 7 2 5 1 21
+scene.page under clear full screen 6 2 0 2 42
+scene.picker overlay opening 3 1 3 2 1
+scene.picker overlay shown 3 1 3 2 0
+scene.popover regular opening 3 1 3 1 27
+scene.popover regular shown 3 1 3 2 0
+scene.refresh spin 3 1 0 0 4
+scene.sheet list docked pressed 0 0 0 0 0
+scene.sheet list docking 3 4 2 2 25
+scene.sheet list pressed 3 5 2 2 42
+scene.sheet list rest 3 3 2 1 38
+scene.sheet list scrolled 3 4 0 0 21
+scene.sheet medium 7 3 4 3 70
+scene.sheet own rows dismiss 5 13 2 13 96
+scene.sheet own rows present 5 12 2 12 38
+scene.sheet own rows scrolled 0 13 0 12 0
+scene.split drag 6 2 4 2 51
+scene.split rest 6 2 6 4 9
+scene.split secondary only rest 3 1 1 2 3
+scene.split slide 6 2 6 4 51
+scene.split stacked rest 3 1 1 2 17
+scene.tab hidesTabBar push 6 2 1 3 57
+scene.tab minimized 7 2 5 2 44
+scene.tab search open 6 4 5 7 47
+scene.tab sidebar open 6 3 4 4 40
+scene.tab sidebar rail 6 3 8 3 36
+scene.toolbar hide 3 1 3 2 26
+scene.toolbar search focused 3 1 3 3 13
+scene.toolbar search rest 3 1 1 2 5
+scene.toolbar swap 3 1 3 3 19
+scene.tooltip appearing 3 1 3 2 13
+scene.tooltip shown 0 0 0 0 0
+scene.zoom full screen back 3 1 0 0 2
+scene.zoom full screen closing 0 1 0 2 0
+scene.zoom full screen dragged 0 1 0 2 0
+scene.zoom full screen opening 3 1 0 1 2
+scene.zoom full screen shown 0 1 0 0 0
+scene.zoom page back 4 1 3 3 21
+scene.zoom page opening 3 1 3 2 2
+scene.zoom page shown 4 1 3 3 21
+scene.zoom sheet back 3 2 3 1 2
+scene.zoom sheet closing 3 2 3 1 1
+scene.zoom sheet liquid back 3 2 3 2 2
+scene.zoom sheet liquid closing 3 2 3 1 1
+scene.zoom sheet liquid closing docked 3 2 3 1 2
+scene.zoom sheet liquid opening 6 2 3 2 5
+scene.zoom sheet liquid repainted 3 2 0 0 0
+scene.zoom sheet liquid scrubbed 3 2 3 2 3
+scene.zoom sheet liquid shown 3 2 3 3 3
+scene.zoom sheet opening 6 2 3 2 3
+scene.zoom sheet scrubbed 3 2 3 1 1
+scene.zoom sheet shown 3 2 3 1 1
+showGlassActionSheet rest 0 0 0 0 0
+showGlassActionSheet shown 3 1 3 2 2
+showGlassAlert rest 0 0 0 0 0
+showGlassAlert shown 3 1 3 2 2
+showGlassFullScreen rest 0 0 0 0 0
+showGlassFullScreen shown 0 0 0 0 0
+showGlassPopover rest 0 0 0 0 0
+showGlassPopover shown 0 0 0 0 0
+showGlassPopover.popover rest 0 0 0 0 0
+showGlassPopover.popover shown 3 1 3 2 1
+showGlassSheet rest 0 0 0 0 0
+showGlassSheet shown 3 1 3 1 2
+showGlassSheet.sheet rest 0 0 0 0 0
+showGlassSheet.sheet shown 3 1 1 1 2

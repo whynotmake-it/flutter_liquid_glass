@@ -1,0 +1,27 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './levels.ts';
+---
+
+<Figure caption="How bright a grey behind a large pane comes out in its middle, black on the left, white on the right. Each pair of ramps shows the greys behind the glass above and the same greys through it below. The slider is the system's Liquid Glass slider, from clear to tinted.">
+  <glass-face>
+    <svg class="wide" viewBox="0 0 640 350" role="img" aria-label="Three curves of brightness in against brightness out. Light glass starts at 0.4 for black. Dark glass bends down and stays under 0.6. Clear glass stays close to the diagonal.">
+      <rect x="56" y="28" width="300" height="290" fill="var(--pane)" />
+      <path d="M56 318L356 28" stroke="var(--line-strong)" stroke-dasharray="4 5" />
+      <g data-scene set:html={draw(start)} />
+      <text x="48" y="323" text-anchor="end">0</text>
+      <text x="48" y="38" text-anchor="end">1</text>
+      <text x="206" y="344" text-anchor="middle">behind</text>
+      <text x="26" y="178" text-anchor="middle" transform="rotate(-90 26 178)">on the face</text>
+    </svg>
+    <div class="controls">
+      <label>sliderPosition <output>{start.slider}</output><input type="range" name="slider" min="0" max="1" step="0.05" value={start.slider} /></label>
+    </div>
+  </glass-face>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+
+  import('./levels').then(({ draw, start }) => enliven('glass-face', start, draw));
+</script>

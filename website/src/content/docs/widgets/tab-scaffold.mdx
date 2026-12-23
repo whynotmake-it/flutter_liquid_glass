@@ -1,0 +1,370 @@
+---
+title: Tabs and sidebar
+description: The frame of an app with tabs. A tab bar on a phone, a sidebar in a wide window, and each tab keeps its own stack of pages through both.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="tab_scaffold/basic"
+  alt="A pointer drags a window from the width of a phone to the width of an iPad. The tab bar at the bottom gives way to a sidebar, and the photos fill the new width; dragged back, the bar returns."
+/>
+
+## Use it
+
+`GlassTabScaffold` is usually the `home` of an app. Give it a `GlassTab` for each place your app has,
+two to five on a phone:
+
+- `id` names the tab. Its pages, its state and its saved layout go by it, so you can reorder, add and
+  remove tabs and each keeps what it had.
+- `icon` and `label` are what the bar and the sidebar show. `selectedIcon`, `badge`, `enabled` and
+  the rest of a `GlassTabDestination` work as on the [tab bar's page](/widgets/tab-bar/).
+- `builder` builds the tab's first page, usually a [`GlassPageScaffold`](/widgets/page-scaffold/).
+
+A tab is built when it is first selected. After that it stays: scroll positions, text and pages are
+there when the user comes back. While it is out of sight its animations are paused.
+
+The [tab bar](/widgets/tab-bar/) of the scaffold is set up by parameters of the same names:
+`minimizeBehavior`, `bottomAccessory`, `accessoryBuilder` and `style`. The circle beside the tabs is
+`search` or `action`, one of the two.
+
+## Open pages inside a tab
+
+<Demo
+  id="tab_scaffold/stack"
+  region="look"
+  alt="A tap on an album opens its photo over the list, under the same tab bar. A tap on the selected tab goes back to the list."
+/>
+
+Every tab is a stack of pages. `GlassTabStack.of` finds the one your widget is on:
+
+- `GlassTabStack.push` opens a `GlassPage` on top of the page that asked. Whatever stood above that
+  page goes, so a list beside its detail replaces the detail.
+- `GlassTabStack.pop` takes the page off, `GlassTabStack.popToRoot` all of them.
+- `GlassTabStack.tab`, `GlassTabStack.depth` and `GlassTabStack.page` say where you are. The first
+  page has depth 0.
+
+`GlassTabStack.maybeOf` gives null outside a scaffold.
+
+A tap on the selected tab goes back to its first page. Set `GlassTab.onReselected` to do something
+else, such as scrolling to the top. The callback then replaces the popping.
+
+### Open a page from outside
+
+A link or a notification has no context on a tab. Give the scaffold a `GlassTabController` and write
+to it:
+
+```dart
+void openTrip(String id) {
+  controller
+    ..selectedTab = 'trips'
+    ..setPages('trips', [GlassPage<void>(child: TripPage(id))]);
+}
+```
+
+`GlassTabController.push`, `GlassTabController.pop` and `GlassTabController.popToRoot` change one
+tab's pages, and `GlassTabController.pagesOf` lists them. The scaffold writes to the controller too.
+A tap on the bar or a back swipe reaches its listeners.
+
+### Keep the pages in your own state
+
+If your pages come from a store or a router, give a tab `pages` and `onDidRemovePage`. The scaffold
+then holds no copy. It shows your list and tells you which page the user took off:
+
+```dart
+GlassTab(
+  id: 'trips',
+  icon: const Icon(CupertinoIcons.airplane),
+  label: const Text('Trips'),
+  builder: (context) => const TripList(),
+  pages: [
+    for (final id in openTrips)
+      GlassPage<void>(key: ValueKey(id), child: TripPage(id)),
+  ],
+  onDidRemovePage: (page) =>
+      setState(() => openTrips.remove((page.key! as ValueKey<String>).value)),
+)
+```
+
+Give pages a key, as in a `Navigator`. A page without one is matched by its place in the list.
+`GlassTabStack.push` is an error on such a tab: add the page to your list instead.
+
+## Show a list beside its pages
+
+<Demo
+  id="tab_scaffold/list_detail"
+  region="look"
+  alt="A wide window with a list of hikes at the left and a photo of the selected one at the right. A tap on another hike changes the photo."
+/>
+
+Give a tab a `detailPlaceholderBuilder` and it is a list with a detail. Where there is room, its
+first page stands in a column and the pages it opens stand beside it. The placeholder fills that
+place until something is opened. It already stands on a page with an empty navigation bar, so return
+only its content. In a narrow window the same pages cover the list, and they keep their state on the
+way.
+
+A button hides and shows the column. Set `GlassTab.showsListButton` to false to keep it always in
+place. The user can also drag the edge between the two.
+`GlassTabController.splitOf` holds the column's width and whether it shows.
+
+The columns are those of a [`GlassSplitView`](/widgets/split-view/).
+
+## Decide where the tabs go
+
+`layout` takes a `GlassTabLayoutPolicy`. It looks at the size and the `GlassEnvironment`, never at
+the platform, so a window of one size lays out the same on every desktop and in a browser. Two
+policies are ready to use, `GlassTabLayoutPolicy.automatic` and `GlassTabLayoutPolicy.desktop`:
+
+| Window | Automatic | Desktop |
+| --- | --- | --- |
+| Under 668 points wide | bar at the bottom | bar at the bottom |
+| A phone held sideways | bar at the bottom | sidebar beside the content |
+| 668 points and wider | wide bar at the bottom | sidebar beside the content |
+| 1024 and wider, and not taller than wide | sidebar beside the content | sidebar beside the content |
+
+The two also treat the sidebar differently:
+
+- Under `GlassTabLayoutPolicy.automatic` it hides behind its button. The choice lasts as long as the
+  scaffold does, and a [saved layout](#let-the-user-size-the-sidebar) leaves it out.
+- Under `GlassTabLayoutPolicy.desktop` it folds into a rail of icons, and a saved layout keeps the
+  choice.
+
+`GlassTabLayoutPolicy.automatic` is the default and follows iOS and iPadOS, except in two places.
+Where iPadOS moves the tabs to the top of the window, and where an iPhone Duo stands them at its
+side, they stay at the bottom. Take `GlassTabLayoutPolicy.desktop` for an app that lives in windows.
+
+`GlassTabLayoutPolicy.custom` takes a function that returns a `GlassTabLayout`:
+
+```dart
+GlassTabScaffold(
+  layout: GlassTabLayoutPolicy.custom(
+    (environment, size) => size.width < 900
+        ? const GlassTabLayout.bottom()
+        : const GlassTabLayout.sidebar(beside: true, hides: false),
+    remembersSidebar: true,
+  ),
+  tabs: tabs,
+)
+```
+
+`GlassTabLayout.bottom` is the bar. `GlassTabLayout.sidebar` is the sidebar, `beside` the content or
+over it. Over the content it dims what it covers, and a tap there hides it. The rest are sizes and
+what a hand may do:
+
+<Fields of="GlassTabLayout" />
+
+`GlassTabLayout.placement` is one of:
+
+<Values of="GlassTabPlacement" />
+
+A page that wants to know reads `GlassTabScaffold.maybeLayoutOf`. For a policy of your own that is
+constant or compares by value, extend `GlassTabLayoutPolicy` and override
+`GlassTabLayoutPolicy.resolve`.
+
+### Keep rows clear of the sidebar
+
+The sidebar lies over the page, so a photo or a background runs on under its glass. What has to stay
+clear reads the width of the sidebar from the side padding of `MediaQuery`. A `GlassNavigationBar` and
+a `GlassListSection` do that by themselves. The rows of a plain `ListView` don't: they start at the
+edge of the window, under the sidebar. Wrap them in a `SliverSafeArea`:
+
+```dart
+GlassContentScroll(
+  child: CustomScrollView(
+    slivers: [
+      SliverSafeArea(sliver: SliverList.list(children: rows)),
+    ],
+  ),
+)
+```
+
+It also keeps them clear of the bars at the top and the bottom.
+
+## Let the user size the sidebar
+
+<Demo
+  id="tab_scaffold/sidebar"
+  region="look"
+  alt="A finger drags the edge of the sidebar to the left. Past its minimum the sidebar folds into a rail of icons; dragged back out, the titles return."
+/>
+
+The sidebar's edge follows the hand between the minimum and the maximum of
+`GlassTabLayout.sidebarWidth`. 50 points past the minimum it folds into a rail of icons. Where the
+layout lets it hide, 50 points past the rail hide it behind its button. The same drag brings it back
+at the width it had, and a double tap on the edge resets it. `resizable: false` turns off this drag
+and the one of the list column. The buttons stay.
+
+To open the app the way it was left, store what the controller says:
+
+```dart
+controller.layoutState = GlassTabLayoutState.fromJson(saved);
+controller.addListener(() => store(controller.layoutState.toJson()));
+```
+
+`GlassTabLayoutState` holds only what the user chose: the width of the sidebar, whether it is a rail,
+the list column of each tab and, under a policy that remembers the sidebar, whether it shows. What
+they left alone still follows the layout.
+
+The same choices are on the controller as `GlassTabController.sidebarShown`,
+`GlassTabController.sidebarWidth` and `GlassTabController.sidebarRail`. Set them to move the sidebar
+from code.
+
+<Aside type="note" title="State restoration">
+With a `restorationId` the scaffold restores the selected tab and, by each tab's `id`, what the tab's
+first page restores. Pages you pushed don't come back: to restore those too, keep them in your own
+state and pass them as [`pages`](#keep-the-pages-in-your-own-state). If you pass a controller,
+restoring the selected tab is up to you as well.
+</Aside>
+
+## Stand the sidebar on something else
+
+<Demo
+  id="tab_scaffold/panel"
+  region="look"
+  alt="A sidebar on a panel of glass that floats 12 points inside the window, photos beside it."
+/>
+
+`GlassTabSidebarPanel` says what the sidebar stands on:
+
+<Values of="GlassTabSidebarPanel" />
+
+A sidebar over the content floats on every panel but `GlassTabSidebarPanel.glass`.
+
+## Fill the sidebar
+
+<Demo
+  id="tab_scaffold/custom_rows"
+  region="look"
+  alt="A sidebar titled Expeditions whose rows are photos of a desert, a lake and a cove."
+/>
+
+- `sidebarHeader` stands above the rows, `sidebarFooter` at the bottom.
+- `GlassTab.atSidebarEnd` moves a tab's row down there too, above the footer: an account, an archive.
+- `sidebarTopBackground` fills the band beside the sidebar's button. On a desktop, put the area that
+  drags the window there.
+- `search` and `action` become rows. The search field moves into the navigation bar of the page that
+  `searchBuilder` builds, so give that page a `GlassNavigationBar`. Without one there is no field.
+- `bottomAccessory` leaves the sidebar alone and floats over the bottom of the content, always on the
+  stock glass: `accessoryBuilder` is for the bar.
+
+`sidebarStyle` colors the stock rows. `GlassTabSidebar.styleFrom` makes a `GlassTabSidebarStyle` from
+plain values:
+
+```dart
+GlassTabScaffold(
+  sidebarStyle: GlassTabSidebar.styleFrom(
+    indicatorColor: brand,
+    selectedForegroundColor: const Color(0xFFFFFFFF),
+    rowHeight: 52,
+  ),
+  tabs: tabs,
+)
+```
+
+<Fields of="GlassTabSidebarStyle" />
+
+`sidebarRowBuilder` draws the rows your way. The sidebar still makes each row one button, with its
+keys and its semantics. A `GlassTabSidebarRowBuilder` gets `GlassTabSidebarRowDetails`:
+
+<Fields of="GlassTabSidebarRowDetails" />
+
+`open` goes from 0 on the rail to 1, so fade and shrink by it what the rail has no room for. The
+stock row is `GlassTabSidebarRow`: return it for the rows you leave alone, or stack something over it.
+
+### A sidebar without the scaffold
+
+`GlassTabSidebar` is the sidebar by itself, for a shell of your own. It fills the box you give it,
+and the width of the box decides how it draws: at `railWidth` it is a rail.
+
+```dart
+Row(
+  children: [
+    SizedBox(
+      width: 260,
+      child: GlassTabSidebar(
+        destinations: destinations,
+        selectedIndex: tab,
+        onDestinationSelected: (index) => setState(() => tab = index),
+        panel: GlassTabSidebarPanel.flush,
+      ),
+    ),
+    Expanded(child: page),
+  ],
+)
+```
+
+Put a `GlassColumnDivider` on its edge if the user should drag it. With an `onToggle` it draws the
+sidebar's button too, and hiding or folding the box is then up to you.
+
+## Keyboard, pointer and screen reader
+
+- **Toggle the sidebar.** Control-command-S on iOS and macOS sends a `GlassToggleSidebarIntent`. It
+  hides or shows the selected tab's list column first, and the sidebar where there is none. Like the
+  shortcuts below, it works while the focus is in the scaffold, where it is from the start.
+- **Pick a tab by number.** `GlassSelectTabIntent` selects a tab by its id, `GlassSelectTabIntent.at`
+  by its position. `GlassSelectTabIntent.numberShortcutsFor` binds command-1 to command-9, or
+  control on other platforms. The scaffold doesn't bind these by itself:
+
+```dart
+GlassTabScaffold(
+  shortcuts: {
+    ...GlassToggleSidebarIntent.defaultShortcutsFor(defaultTargetPlatform),
+    ...GlassSelectTabIntent.numberShortcutsFor(defaultTargetPlatform),
+  },
+  tabs: tabs,
+)
+```
+
+- **Rows.** The sidebar's rows are one Tab stop. The up and down arrows, Home and End select.
+- **The edge.** The sidebar's edge takes the focus, and the arrows step its width.
+- **Focus.** Each tab remembers its own. If the focus is in a page when the tab changes, it moves to
+  where it was in the new tab.
+- **Text size.** The rows of the sidebar grow with the text size setting. The bar does not.
+
+## Test it
+
+`selectGlassTab` finds a tab in the bar and in the sidebar, and opens a hidden sidebar first. So one
+test can cover both layouts. `GlassTestWindows` has the windows to run it in, and its `apply` gives
+the test the size and the insets of one. Without it a test lays out in Flutter's 800 by 600:
+
+```dart
+for (final window in [GlassTestWindows.iPhone, GlassTestWindows.iPadFull]) {
+  testWidgets('an album opens and closes on $window', (tester) async {
+    window.apply(tester);
+    await tester.pumpWidget(const GlassTestApp(home: Albums()));
+    await tester.selectGlassTab('shared');
+
+    await tester.tap(find.text('Winter'));
+    await tester.settleMotion();
+    expect(find.text('24 photos'), findsOneWidget);
+
+    await tester.popGlassPage();
+    expect(find.text('24 photos'), findsNothing);
+  });
+}
+```
+
+`toggleGlassSidebar` presses the sidebar's button.
+
+## Reference
+
+<Params of="GlassTabScaffold" />
+
+### GlassTab
+
+<Params of="GlassTab" />
+
+### GlassTabController
+
+<Fields of="GlassTabController" />
+
+### GlassTabSidebar
+
+<Params of="GlassTabSidebar" />
+
+<ApiIndex />

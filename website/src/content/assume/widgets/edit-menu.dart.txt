@@ -1,0 +1,10 @@
+final controller = TextEditingController();
+
+void define(TextEditingValue value) {}
+
+class CaptionPage extends StatelessWidget {
+  const CaptionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

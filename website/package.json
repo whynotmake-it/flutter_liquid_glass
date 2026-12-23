@@ -1,0 +1,34 @@
+{
+  "name": "liquid-glass-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "api": "cd ../tool/docs_api && dart run docs_api:api --out ../../website/src/generated/api.json",
+    "samples": "scripts/samples.sh",
+    "package-docs": "node scripts/package-docs.mjs",
+    "media": "cd demos && dart run tool/registry.dart && tool/record.sh --all",
+    "media:check": "cd demos && dart run tool/registry.dart && tool/record.sh --all --check",
+    "media:release": "scripts/release-media.sh",
+    "webgl": "node glass-webgl/build.mjs",
+    "webgl:compare": "node glass-webgl/compare/compare.mjs",
+    "check:lab": "node scripts/check-lab.mjs",
+    "live": "cd demos && dart run tool/build_web.dart",
+    "check": "scripts/check.sh",
+    "card": "node scripts/card.mjs"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "^0.4.10",
+    "@astrojs/starlight": "^0.43.4",
+    "@expressive-code/core": "^0.44.4",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource/commit-mono": "^5.3.1",
+    "astro": "^7.5.3",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  }
+}

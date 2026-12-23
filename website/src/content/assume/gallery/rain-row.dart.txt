@@ -1,0 +1,9 @@
+import 'package:apple_liquid_glass_example/looks/rain_row.dart';
+
+late Color water;
+late List<Widget> rows;
+late bool held;
+late double x;
+late double top;
+late double swell;
+late MotionValue<double> level;

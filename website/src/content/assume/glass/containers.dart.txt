@@ -1,0 +1,30 @@
+bool saved = false;
+bool open = false;
+
+late GlassIslandController island;
+
+void compose() {}
+
+class SavedPill extends _AppPage {
+  const SavedPill({super.key});
+}
+
+class SaveButton extends _AppPage {
+  const SaveButton({super.key});
+}
+
+class RecordLabel extends _AppPage {
+  const RecordLabel({super.key});
+}
+
+class MessageField extends _AppPage {
+  const MessageField({super.key});
+}
+
+class SendIcon extends _AppPage {
+  const SendIcon({super.key});
+}
+
+class TimerPage extends _AppPage {
+  const TimerPage({super.key});
+}

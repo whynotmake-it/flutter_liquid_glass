@@ -1,0 +1,169 @@
+---
+/**
+ * Live glass over a backdrop, with the values a page talks about under it and
+ * the Dart that sets them.
+ *
+ * <Tune backdrop="grid" vary={['refractionHeight', 'refractionAmount']} alt="..." />
+ */
+import '../styles/glass-controls.css';
+import type { GlassSettings, GlassTheme } from '../../glass-webgl/src/liquid-glass.js';
+import { htmlOf, layOut } from '../lib/glass/code.ts';
+import { variedCode } from '../lib/glass/dart.ts';
+import { valueOf } from '../lib/glass/parameters.ts';
+import { shown, tuneWidth, tuningOf } from '../lib/glass/tune.ts';
+import type { Control, PlacedShape, Vary } from '../lib/glass/tune.ts';
+import { lineHtml } from './api/text.mjs';
+
+interface Props {
+  alt: string;
+  caption?: string;
+  backdrop?: 'grid' | 'type' | 'bloom' | 'aurora' | 'coast' | 'city' | 'alpine' | 'dunes';
+  settings?: GlassSettings;
+  shape?: PlacedShape;
+  shapes?: PlacedShape[];
+  blend?: number;
+  theme?: GlassTheme;
+  vary: Vary[];
+  height?: number;
+}
+
+const { alt, caption, backdrop = 'grid', settings, shape = {}, shapes = [shape], blend, theme, vary, height = 280 } = Astro.props;
+const tuning = tuningOf({ settings, shapes, blend, theme, vary });
+const code = variedCode(tuning.look, tuning.controls).map((part) => htmlOf(layOut(part, { width: tuneWidth }))).join('\n\n');
+const kindOf = (value: unknown) => (value as { kind?: string })?.kind ?? value;
+const same = (a: unknown, b: unknown) => kindOf(a) === kindOf(b);
+const at = (control: Control) => valueOf(tuning.look, control);
+const share = (control: Control & { from: number; to: number }) => ((Number(at(control)) - control.from) / (control.to - control.from)) * 100;
+const inARow = (options: { label: string }[]) => options.length <= 3 && options.map(({ label }) => label).join('').length <= 24;
+const channel = (part: number) => Math.round(part * 255).toString(16).padStart(2, '0');
+const id = `tune-${Math.abs([...JSON.stringify([tuning, alt])].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) | 0, 7)).toString(36)}`;
+---
+
+<figure class="tune not-content">
+  <glass-tune data-tuning={JSON.stringify(tuning)} data-backdrop={backdrop}>
+    <div class="stage" role="group" aria-label={alt} style={`--h:${height}px`}>
+      {
+        tuning.look.shapes.map((_, index) => (
+          <button
+            type="button"
+            class="grip"
+            aria-label={`${shapes.length > 1 ? `Glass ${index + 1} of ${shapes.length}` : 'The glass'}. Drag it, or move it with the arrow keys`}
+          />
+        ))
+      }
+      <p class="unsupported">This figure needs WebGL2, which your browser does not offer here. {alt}.</p>
+    </div>
+    <div class="under">
+      <div class="controls">
+        {
+          tuning.controls.map((control, index) => (
+            <div class="field" data-control={index}>
+              {'options' in control && inARow(control.options) && (
+                <fieldset class="choice">
+                  <legend>{control.label}</legend>
+                  <div>
+                    {control.options.map((option, choice) => (
+                      <label>
+                        <input type="radio" name={`${id}-${index}`} value={choice} checked={same(option.value, at(control))} />
+                        <span>{option.label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              {'options' in control && !inARow(control.options) && (
+                <label class="named">
+                  <span>{control.label}</span>
+                  <select>
+                    {control.options.map((option, choice) => (
+                      <option value={choice} selected={same(option.value, at(control))}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {'toggle' in control && (
+                <label class="toggle">
+                  <input type="checkbox" checked={at(control) === true} />
+                  <span>{control.label}</span>
+                </label>
+              )}
+              {'color' in control && (
+                <div class="tint">
+                  <label>
+                    <span>{control.label}</span>
+                    <input type="color" value={`#${(at(control) as number[]).slice(0, 3).map(channel).join('')}`} />
+                  </label>
+                  <input
+                    type="range"
+                    aria-label={`Alpha of ${control.label}`}
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value={(at(control) as number[])[3]}
+                    style={`--at:${(at(control) as number[])[3]! * 100}%`}
+                  />
+                </div>
+              )}
+              {'from' in control && (
+                <label class="named">
+                  <span>{control.label}</span>
+                  <output>{shown(control, at(control))}</output>
+                  <input
+                    type="range"
+                    min={control.from}
+                    max={control.to}
+                    step={control.step}
+                    value={at(control) as number}
+                    style={`--at:${share(control)}%`}
+                  />
+                </label>
+              )}
+            </div>
+          ))
+        }
+      </div>
+      <div class="code">
+        <pre tabindex="0"><code set:html={code} /></pre>
+        <button type="button" class="copy">Copy</button>
+      </div>
+    </div>
+  </glass-tune>
+  {caption && <figcaption set:html={lineHtml(caption)} />}
+</figure>
+
+<style>
+  .tune { margin: 1.9rem 0 2.2rem; }
+  glass-tune { display: block; overflow: hidden; border-radius: 0.9rem; background: var(--pane); }
+  .stage { position: relative; height: var(--h); overflow: hidden; background: var(--pane-2); box-shadow: inset 0 0 0 1px var(--line); border-radius: 0.9rem 0.9rem 0 0; }
+  .stage :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .grip {
+    position: absolute;
+    inset: 0 auto auto 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    touch-action: none;
+    visibility: hidden;
+    corner-shape: superellipse(1.5);
+  }
+  .grip:active { cursor: grabbing; }
+  [data-ready] .grip { visibility: visible; }
+  .unsupported { display: none; margin: 0; padding: 2rem; place-content: center; height: 100%; text-align: center; color: var(--quiet); }
+  [data-unsupported] .unsupported { display: grid; }
+  .under { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); }
+  .controls { display: grid; align-content: start; gap: 1rem; padding: 1.1rem 1.15rem 1.2rem; }
+  .code { position: relative; min-width: 0; border-inline-start: 1px solid var(--line); }
+  @media (max-width: 40rem) {
+    .under { grid-template-columns: minmax(0, 1fr); }
+    .code { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+    .code pre { padding-block-start: 2.7rem; }
+  }
+  figcaption { margin-top: 0.75rem; font-size: 0.93rem; line-height: 1.5; color: var(--quiet); max-width: 43rem; }
+</style>
+
+<script>
+  import { GlassTune } from '../scripts/glass/tune';
+
+  if (!customElements.get('glass-tune')) customElements.define('glass-tune', GlassTune);
+</script>

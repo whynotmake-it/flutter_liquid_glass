@@ -1,0 +1,29 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './turn.ts';
+---
+
+<Figure caption="Drag the blue dot: left and right moves the moment of the turn, up and down the new target. Dashed is where the spring would have gone. The amber arrow is the speed it has at the turn, and the new curve starts along it.">
+  <spring-turn>
+    <svg class="wide" viewBox="0 0 640 306" role="img" aria-label="A green curve rises to a vertical line. From there a blue curve goes on in the same direction, bends and settles at a new target.">
+      <path d="M44 50h590M44 250h590" stroke="var(--line)" stroke-width="1.5" />
+      <text x="36" y="55" text-anchor="end">1</text>
+      <text x="36" y="255" text-anchor="end">0</text>
+      <g data-scene set:html={draw(start)} />
+      <g data-handle="mx my" data-within="60 30 460 262" transform={`translate(${start.mx} ${start.my})`} tabindex="0" role="button" aria-label="The moment and the new target. Drag it, or move it with the arrow keys">
+        <circle r="22" fill="transparent" />
+        <circle class="grip" r="9" fill="var(--blue)" />
+      </g>
+    </svg>
+    <div class="controls">
+      <label>bounce <output>{start.bounce}</output><input type="range" name="bounce" min="0" max="0.6" step="0.05" value={start.bounce} /></label>
+    </div>
+  </spring-turn>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './turn';
+
+  enliven('spring-turn', start, draw);
+</script>

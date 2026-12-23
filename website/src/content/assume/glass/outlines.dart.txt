@@ -1,0 +1,3 @@
+final bloom = MotionValue<double>(0);
+
+Path petal(double open) => Path();

@@ -1,0 +1,9 @@
+class TripsPage extends StatelessWidget {
+  const TripsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+final menu = GlassMenuController();
+const sortItems = <GlassMenuEntry>[];

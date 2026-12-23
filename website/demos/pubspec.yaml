@@ -1,0 +1,49 @@
+name: glass_docs_demos
+description: Every demo of the documentation website - recorded, live and as source from one file.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
+
+dependencies:
+  apple_liquid_glass:
+    path: ../../packages/apple_liquid_glass
+  apple_liquid_glass_example:
+    path: ../../packages/apple_liquid_glass/example
+  crypto: ^3.0.6
+  cupertino_icons: ^1.0.8
+  cupertino_ui: ^1.1.6
+  flutter:
+    sdk: flutter
+  flutter_test:
+    sdk: flutter
+  go_router: ^18.2.1
+  liquid_glass_renderer:
+    path: ../../packages/liquid_glass_renderer
+  material_ui: ^1.1.0
+  path: ^1.9.0
+
+dev_dependencies:
+  lintervention: ^0.3.1
+
+dependency_overrides:
+  apple_liquid_glass:
+    path: ../../packages/apple_liquid_glass
+  apple_liquid_glass_test:
+    path: ../../packages/apple_liquid_glass_test
+  liquid_glass_renderer:
+    path: ../../packages/liquid_glass_renderer
+  liquid_glass_test:
+    path: ../../tool/liquid_glass_test
+
+flutter:
+  uses-material-design: false
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    - family: monospace
+      fonts:
+        - asset: assets/fonts/CommitMono.otf

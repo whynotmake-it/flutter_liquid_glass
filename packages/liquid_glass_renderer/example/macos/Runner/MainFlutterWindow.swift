@@ -368,14 +368,38 @@ private final class BenchmarkMetrics {
   }
 }
 
+/// Keeps a device test drawing behind the apps in use: the build makes its app
+/// one that never comes to the front (RUNS_UNSEEN in AppInfo.xcconfig), and the
+/// engine would stop drawing once another app's window covers its own, which
+/// leaves a test waiting for a frame that never comes.
+private final class BackgroundRun {
+  static var isWanted: Bool { NSApp.activationPolicy() == .prohibited }
+
+  private let activity = ProcessInfo.processInfo.beginActivity(
+    options: .userInitiatedAllowingIdleSystemSleep,
+    reason: "A device test draws frames with its window unseen"
+  )
+
+  init(window: NSWindow, engine: FlutterEngine) {
+    window.alphaValue = 0
+    window.ignoresMouseEvents = true
+    (NSApp.delegate as? FlutterAppDelegate)?.removeApplicationLifecycleDelegate(engine)
+  }
+}
+
 class MainFlutterWindow: NSWindow {
   private let benchmarkMetrics = BenchmarkMetrics()
+  private var backgroundRun: BackgroundRun?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
+
+    if BackgroundRun.isWanted {
+      backgroundRun = BackgroundRun(window: self, engine: flutterViewController.engine)
+    }
 
     RegisterGeneratedPlugins(registry: flutterViewController)
 

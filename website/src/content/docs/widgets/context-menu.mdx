@@ -1,0 +1,158 @@
+---
+title: Context menu
+description: A menu for something on the page, opened by holding it. The held view lifts, the page dims, and the menu grows beside it.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="context_menu/basic"
+  alt="A finger holds one photo of a grid. It lifts, the page dims, a menu grows under it over the other photos, and the finger slides on to Favorite and lifts. A heart appears on the photo."
+/>
+
+## Use it
+
+Wrap a widget in `GlassContextMenu` and list the actions in `menuChildren`. The entries are those of
+a [menu](/widgets/menu/): items, sections, submenus, palettes and the rest. Only `GlassPopUpItem` has no
+place here, because a context menu keeps no value.
+
+The child keeps its own tap. A photo that opens on a tap goes on doing so, and a hold brings up the
+menu instead.
+
+Nothing on the screen says that a context menu is there. Use it for shortcuts, and keep every action
+in it reachable some other way.
+
+## What a hold does
+
+1. For the first 0.18 seconds nothing moves, so a tap and a scroll look as they always did.
+2. The view starts to grow under the finger. Lift or move now and it settles back.
+3. At 0.42 seconds the hold counts: a heavy tick, and the child's own tap no longer runs. Lift from now
+   on and the menu opens at once.
+4. At 0.78 seconds the page dims, the view lifts to 1.15 times its size, though never by more than 26
+   points, and the menu grows out from behind it.
+
+The finger can go on from there: slide onto a row and lift to choose it. Lift on the view and
+everything stays open. Pull the open view and it follows a few points. A tap outside, a tap on the
+view, Escape or Back closes.
+
+The menu stands 16 points below the view, or above it where there is no room below. A view near an
+edge moves in until all of it fits. The timing and the lift are measured on an iPhone 16 Pro.
+
+An open menu closes when the window changes its size or its safe area, as in a rotation.
+
+## Show a different preview
+
+The lifted view is a second copy of the child, built while the first one is hidden. A stateful child
+starts there with a fresh state, and a `GlobalKey` inside the child would be in the tree twice. Keep
+such state outside the child, or draw the copy yourself with `previewBuilder`.
+
+What `previewBuilder` returns fades in as the view lifts: the same photo with its caption, or the first
+lines of a message. It is laid out at the size of the lifted child, so it can't be larger than that.
+
+<Demo
+  id="context_menu/preview"
+  region="look"
+  alt="A card with a photo of a mountain lake is held. As it lifts, its caption gains a second line with the height and the water nearby."
+/>
+
+## Open the preview
+
+Give `onPreviewPressed`, and a tap on the lifted view opens what it stands for. Pass the `preview` it
+hands you to a `GlassPageRoute` as its `source`:
+
+<Demo
+  id="context_menu/commit"
+  region="look"
+  alt="On a phone, a photo in a grid is held and its menu opens. A tap on the photo makes it grow into a full page. The back button sends the page back into its place in the grid."
+/>
+
+The menu and the dimming go at once, and the photo grows into the page. Going back zooms the page into
+the child where it stands in the grid. If the callback pushes nothing, the menu closes as usual.
+
+<Aside type="note">
+  Without `onPreviewPressed` a tap on the preview closes the menu.
+</Aside>
+
+## Give a whole list one menu
+
+`GlassListContextMenu` goes around a list instead of a row. `menuBuilder` gets the ids of the rows
+the menu is for: the held row, or every selected row when the held one is among them.
+
+```dart
+GlassListContextMenu<String>(
+  menuBuilder: (context, ids) => [
+    GlassMenuItem(
+      title: ids.length == 1 ? 'Delete' : 'Delete ${ids.length} errands',
+      destructive: true,
+      onPressed: () => remove(ids),
+    ),
+  ],
+  child: errandList,
+)
+```
+
+A held row lifts without the card behind it, so by itself it is plain text over a dimmed list. Draw the
+card's color in the `builder` of the section's style, as the demo on the
+[list](/widgets/list/#give-every-row-a-menu) page does.
+
+## Order of the items
+
+By default the items keep the order you give, below the view or above it. With
+`GlassMenuOrder.priority` the first item is always the one nearest the view.
+
+## Mouse and keyboard
+
+A right click opens the menu at once, without lifting the view or dimming the page. The menu stands 16
+points below the pointer, or above it where there is no room below. That distance is this package's
+own, not a measurement of iPadOS.
+
+<Demo
+  id="context_menu/secondary_click"
+  region="look"
+  alt="A right click on a photo of a coast opens a small menu at the pointer. A click elsewhere closes it, and a second right click opens it there."
+/>
+
+From the keyboard, the context menu key or Shift+F10 opens the menu of the focused view. A view with
+no control inside gets a Tab stop of its own. If there is a control inside, its stop is the only one,
+and Space and Enter stay with it. In the open menu the keys are those of a
+[menu](/widgets/menu/#accessibility).
+
+`statesController` receives `focused`, `hovered` and `pressed`, for a view that wants to show them.
+
+## Accessibility
+
+- **Screen reader.** Every enabled item with an `onPressed` is offered as a custom action on the view,
+  without opening the menu. Items of a submenu read with its name, as in "Sort by, Name". Rows of a
+  `GlassMenuDeferred` are not known until the menu opens, so they are left out.
+- **Reduce Motion.** The view keeps its size and its place. The menu still grows out of it, and closes
+  by fading as it slides a little toward the view.
+- **Large text and right to left.** As in a [menu](/widgets/menu/#accessibility).
+
+`semanticLabel` names the menu for a screen reader.
+
+## Make it yours
+
+`style` takes the same `GlassMenuStyle` as a button's menu, with the same builders, and the theme's
+style reaches both. The hold keeps its timing: `holdDelay` in `GlassMenuMotionStyle` is only for menus
+that open from a button.
+
+To open and close from code, pass a `GlassMenuController`. `onOpen` runs as the menu starts to show
+and `onClose` when it has gone.
+
+## Test it
+
+```dart
+testWidgets('a held photo can be deleted', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: AlbumPage()));
+  await tester.pickGlassContextMenuItem(find.bySemanticsLabel('Dunes'), 'Delete');
+  expect(find.bySemanticsLabel('Dunes'), findsNothing);
+});
+```
+
+`openGlassContextMenu` holds until the menu is open and stops there.
+
+## Reference
+
+<Params of="GlassContextMenu" />

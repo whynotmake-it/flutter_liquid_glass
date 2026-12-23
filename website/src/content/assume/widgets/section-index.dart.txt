@@ -1,0 +1,22 @@
+late List<String> alphabet;
+late List<String> letters;
+late List<DateTime> months;
+late Widget contactList;
+late String letter;
+late List<Widget> rows;
+
+class PhotoGrid extends _AppPage {
+  const PhotoGrid(this.month);
+
+  final DateTime month;
+}
+
+class ContactsPage extends _AppPage {
+  const ContactsPage({super.key});
+}
+
+class LetterHeader extends _AppPage {
+  const LetterHeader(this.letter);
+
+  final String letter;
+}

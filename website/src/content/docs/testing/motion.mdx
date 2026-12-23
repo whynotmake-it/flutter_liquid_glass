@@ -1,0 +1,316 @@
+---
+title: Motion under test
+description: Wait for springs, stop them half way, run them on a clock of your own, and hold what a frame costs.
+---
+
+import ApiIndex from '~/components/ApiIndex.astro';
+import Demo from '~/components/Demo.astro';
+import Fields from '~/components/Fields.astro';
+import Rows from '~/components/api/Rows.astro';
+import { linkTo } from '~/components/api/model.mjs';
+import { docHtml } from '~/components/api/text.mjs';
+
+export const row = (id, text) => ({ name: id.split('#')[1], id, href: linkTo(id), html: docHtml(text) });
+
+export const fine = [
+  [0, 897], [16, 881], [32, 844], [48, 797], [64, 747], [80, 700], [96, 657], [112, 619], [128, 586], [144, 558], [160, 535], [176, 516], [192, 500], [208, 487], [224, 477], [240, 469], [256, 462], [272, 457], [288, 453], [304, 450], [320, 447], [336, 445], [352, 444], [368, 442], [384, 441], [400, 441], [416, 440], [432, 440], [448, 439], [464, 439], [480, 439], [496, 439], [512, 438], [528, 438], [544, 438], [560, 438], [576, 438], [592, 438], [608, 438],
+];
+export const coarse = [[0, 897], [100, 647], [200, 493], [300, 450], [400, 441], [500, 439], [600, 438]];
+
+export const Rise = () => {
+  const x = (at) => 8 + at * 1.1;
+  const y = (top) => 34 + (top - 438) * 0.44;
+  const path = (points) => points.map(([at, top], i) => `${i ? 'L' : 'M'}${x(at)} ${y(top).toFixed(1)}`).join('');
+  const steps = coarse.map(([at, top], i) => (i ? `H${x(at)}V${y(top).toFixed(1)}` : `M${x(at)} ${y(top)}`)).join('');
+  return (
+    <figure class="rise not-content">
+      <svg viewBox="0 0 688 276" role="img" aria-label="A sheet rises 459 points. Frames of 16 ms draw a smooth curve of 39 points. Steps of 100 ms draw 7 positions, the first jump 250 points long.">
+        <line x1="8" x2="680" y1={y(897)} y2={y(897)} stroke="var(--line)" />
+        <line x1="8" x2="680" y1={y(438)} y2={y(438)} stroke="var(--line)" />
+        {[0, 100, 200, 300, 400, 500, 600].map((at) => (
+          <text x={at === 600 ? 686 : x(at)} y="262" text-anchor={{ 0: 'start', 600: 'end' }[at] ?? 'middle'}>{at}{at === 600 ? ' ms' : ''}</text>
+        ))}
+        <path d={steps} fill="none" stroke="var(--amber)" stroke-width="2" />
+        <path d={path(fine)} fill="none" stroke="var(--edge)" stroke-width="2" />
+        {fine.map(([at, top]) => (
+          <circle cx={x(at)} cy={y(top)} r="3.5" fill="var(--edge)"><title>{at} ms: {top} points from the top</title></circle>
+        ))}
+        {coarse.map(([at, top]) => (
+          <circle cx={x(at)} cy={y(top)} r="6" fill="var(--ground)" stroke="var(--amber)" stroke-width="2.5"><title>{at} ms: {top} points from the top</title></circle>
+        ))}
+        <circle cx="262" cy="136" r="3.5" fill="var(--edge)" />
+        <text x="274" y="141" class="name">settleMotion, 16 ms a frame</text>
+        <circle cx="262" cy="162" r="6" fill="var(--ground)" stroke="var(--amber)" stroke-width="2.5" />
+        <text x="274" y="167" class="name">pumpAndSettle, 100 ms a step</text>
+        <text x="680" y={y(438) - 14} text-anchor="end">the sheet at rest</text>
+        <text x="680" y={y(897) - 8} text-anchor="end">below the screen</text>
+      </svg>
+      <figcaption>The sheet of the beds page on its way up, at every frame each of the two draws.</figcaption>
+    </figure>
+  );
+};
+
+<style>{`
+  .rise { margin: 1.4rem 0 1.8rem; }
+  .rise svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .rise text { font-family: var(--font-text); font-size: 13px; fill: var(--quiet); }
+  .rise text.name { font-size: 14px; fill: var(--ink-2); }
+  .rise figcaption { margin-top: 0.6rem; font-size: 0.9rem; color: var(--quiet); }
+  @media (max-width: 40rem) { .rise text, .rise text.name { font-size: 20px; } }
+`}</style>
+
+Under `flutter test` time stands still until the test pumps a frame. A pump with a duration moves the
+clock on by that much and draws once. So a test decides which moments of a motion exist, and this page
+is about choosing them. `TimingCurve` and `MotionHaptic` in the samples below come from
+`package:apple_liquid_glass/motion.dart`, everything else from the two main imports.
+
+## Wait for the springs
+
+A spring has no duration. It rests when its own rule says so, some frames after it was let go.
+`GlassTester.settleMotion` pumps frames of 16 ms (`glassPumpStep`) until nothing asks for a frame and
+every motion value has rested, and stays so for 400 ms. The actions of `GlassTester` end with it, all
+but the one that [holds a page half way](#look-at-the-middle).
+
+<Rise />
+
+`pumpAndSettle` is the habit to drop here, for two reasons.
+
+**It steps by 100 ms.** It draws the sheet above in 7 positions, and the first step crosses 250 of its
+459 points. Whatever the page does on the way, such as a bar that changes when the sheet passes it,
+happens in one jump or not at all.
+
+**It returns too early.** It pumps until no frame is scheduled. A bar that fills over minutes schedules
+none between two of its steps, and a spring that waits out a delay schedules none either, so
+`pumpAndSettle` takes the wait for the end:
+
+```dart {16-17,19-20}
+testWidgets('the note fades in after its delay', (tester) async {
+  final opacity = MotionValue<double>(0);
+  await tester.pumpWidget(
+    GlassTestApp(
+      home: MotionTransition(opacity: opacity, child: const Text('Saved')),
+    ),
+  );
+
+  opacity.animate(
+    MotionClock.instance.now,
+    1,
+    animation: const Spring.response(0.3),
+    delay: 0.6,
+  );
+
+  await tester.pumpAndSettle();
+  expect(opacity.value, 0);
+
+  await tester.settleMotion();
+  expect(opacity.value, 1);
+});
+```
+
+`settleMotion` asks the clock (`MotionClock.isSettled`), which knows about the delay. The quiet 400 ms
+at the end let a tap tell itself from a double tap. A toast's stay is longer than that and is not
+waited out, so a toast is still on screen when `settleMotion` returns.
+
+It returns how many frames the motion took, the quiet stretch aside. It fails after 10 s of test time,
+because a motion that never rests is a bug. An activity indicator turns for as long as it shows, so
+step a screen with one by frames:
+
+```dart
+testWidgets('the beds are loading', (tester) async {
+  await tester.pumpWidget(
+    const GlassTestApp(home: Center(child: GlassActivityIndicator())),
+  );
+  await tester.pumpMotionFrames(10);
+  expect(find.byType(GlassActivityIndicator), findsOneWidget);
+});
+```
+
+## Look at the middle
+
+`GlassTester.pumpMotionFrames` pumps a number of frames and returns, whatever still moves. Six frames
+into its rise, the sheet is on its way:
+
+```dart {8-9}
+testWidgets('the sheet rises from below', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+  await tester.settleMotion();
+  double top() => tester.getTopLeft(find.byType(GlassTextField)).dy;
+
+  await tester.tap(find.glassBarItem(const ValueKey('add')));
+  await tester.pumpMotionFrames(6);
+  final rising = top();
+
+  await tester.settleMotion();
+  expect(rising, greaterThan(top()));
+});
+```
+
+A motion that a finger holds has no end of its own. `GlassTester.startGlassPageBackSwipe` takes a page
+part of the way back and gives you the finger:
+
+<Demo
+  id="testing_motion/held"
+  code="closed"
+  alt="A finger pulls the page of a plant half way back and holds it there, with the list showing beside it, then lets go."
+  caption="What GlassTester.startGlassPageBackSwipe(0.5) holds on to: two pages, two titles, one bar between them."
+/>
+
+```dart {8,12}
+testWidgets('half way back, both pages show', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: PlantsPage()));
+  await tester.tap(find.glassListRow('Basil'));
+  await tester.settleMotion();
+  expect(find.byType(PlantsPage), findsNothing);
+
+  final finger = await tester.startGlassPageBackSwipe(0.5);
+  expect(find.byType(PlantsPage), findsOneWidget);
+  expect(tester.getTopLeft(find.byType(PlantPage)).dx, closeTo(201, 1));
+
+  await finger.cancel();
+  await tester.settleMotion();
+  expect(tester.getTopLeft(find.byType(PlantPage)).dx, 0);
+});
+```
+
+At rest the list below is offstage and a finder skips it. Half way back both pages are on screen, and
+the page of the plant stands at 201 of the window's 402 points.
+
+Two more actions hand their gesture back: `GlassTester.raiseGlassLoupe` the finger that holds the
+loupe over a text field, and `GlassTester.showGlassTooltip` the mouse that rests on a child. Move the
+gesture and pump to go on. Lift a finger before the test ends. The mouse leaves by itself.
+
+## Run a clock of your own
+
+Motions run on a `MotionClock`. By default that is the binding's, which moves with test time, for
+every motion at once. To step one tree frame by frame, give it a `ManualMotionClock`:
+
+```dart {2-3,6,17}
+testWidgets('the note crosses 100 points in a second', (tester) async {
+  final clock = ManualMotionClock();
+  final offset = MotionValue(Offset.zero, clock: clock);
+  await tester.pumpWidget(
+    MotionClockScope(
+      clock: clock,
+      child: GlassTestApp(
+        home: MotionTransition(offset: offset, child: const Text('Saved')),
+      ),
+    ),
+  );
+
+  withAnimation(
+    const TimingCurve.linear(duration: 1),
+    () => offset.target = const Offset(100, 0),
+  );
+  await tester.runMotionClock(clock, const Duration(milliseconds: 500));
+  expect(offset.value.dx, closeTo(50, 1));
+
+  await tester.runMotionClock(clock, const Duration(milliseconds: 600));
+  await tester.expectOnMotionClock(clock, 'once it has arrived');
+});
+```
+
+<Rows
+  caption="Tests on a clock of their own"
+  rows={[
+    row(
+      'apple_liquid_glass_test/MotionClockTester#runMotionClock',
+      "Moves the clock on in its own frames, 120 a second unless you built it with another `frameRate`, and pumps the tree after each. Fails at the first frame that moves something on the binding's clock.",
+    ),
+    row(
+      'apple_liquid_glass_test/MotionClockTester#expectOnMotionClock',
+      "Fails when the tree asks the binding for a frame, moves on the binding's clock, or draws a motion of any other clock. The text says when, for the failure: `once it has arrived it moves on the binding's clock`.",
+    ),
+    row(
+      'apple_liquid_glass_test/MotionClockTester#drawnClocks',
+      'The clocks behind everything the tree draws now. One that is not yours belongs to the widget that strayed.',
+    ),
+  ]}
+/>
+
+This is a tool for widgets you draw yourself, where a stray `AnimationController` would run past the
+clock. The actions of `GlassTester` and `settleMotion` move the binding's clock and never yours. Until
+you have run yours to rest, from the first pump on, they fail and name `runMotionClock`.
+`debugDrawnClocks`, from `package:apple_liquid_glass/motion/testing.dart`, answers the same question as
+`drawnClocks` for one render object.
+
+## Check the haptics
+
+A test plays no haptics. `MotionHapticRecorder` takes the place of the player and writes down what
+your controls ask for:
+
+```dart {2,5,11}
+testWidgets('a bed answers with a light tap', (tester) async {
+  final haptics = MotionHapticRecorder();
+  await tester.pumpWidget(
+    MotionHapticScope(
+      player: haptics,
+      child: const GlassTestApp(home: BedsPage()),
+    ),
+  );
+
+  await tester.toggleGlassSwitch(find.byType(GlassSwitch).first);
+  expect(haptics.played, [MotionHaptic.lightImpact]);
+});
+```
+
+`MotionHapticRecorder.played` is the haptics in order. `MotionHapticRecorder.events` is every call, a
+`MotionHapticEvent` each: its `call` is a `MotionHapticCall` (`touchBegan`, `prepare` or `play`), with
+the haptic, its intensity, and the time on the `clock` you gave the recorder.
+`MotionHapticRecorder.clear` forgets them, for the second half of a test.
+
+## Hold what a frame costs
+
+A screen that keeps drawing passes every other test, and warms the phone while nobody touches it. Two
+checks catch the two usual causes. They count frames and widgets and never time, so the counts are the
+same on every machine.
+
+**A screen at rest draws nothing.** `GlassFrameWorkTester.expectFramesRest` waits for the motion to run
+out, then watches for two seconds:
+
+```dart
+testWidgets('the beds page rests', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+  await tester.expectFramesRest();
+});
+```
+
+An animation that runs on where no one sees it fails here, and the failure names what the last frames
+built and painted. Give `framesPerSecond` to a screen that moves on purpose: 20 for an activity
+indicator, 2 for a focused text field, whose caret blinks.
+
+**A drag builds what it changes.** `GlassFrameWorkTester.watchFrameWork` runs an action and counts what
+each frame built again:
+
+```dart
+testWidgets('the litres build their own section', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+  await tester.settleMotion();
+
+  final work = await tester.watchFrameWork(
+    () => tester.setGlassSlider(find.byType(GlassSlider), 8),
+  );
+  expect(work.mostRebuilt, lessThan(100), reason: '$work');
+});
+```
+
+The first version of the beds page kept the litres in the state of the page. On that version the test
+fails, and the `reason` begins like this:
+
+```text
+76 frames
+Built again, at most 338 widgets a frame, from:
+  22 x BedsPage
+```
+
+The slider called `setState` on the page, so each step of the thumb built the bar and every row again.
+With the litres in a section of their own, a frame builds 42 widgets at most. A drag on a control
+builds some tens of widgets a frame. Hundreds mean that a page builds with it.
+
+<Fields of="GlassFrameWork" />
+
+## Reference
+
+<ApiIndex />

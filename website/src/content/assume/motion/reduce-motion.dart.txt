@@ -1,0 +1,17 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+const zoom = Spring(duration: 0.6, reduced: Spring.immediate);
+final scale = MotionValue<double>(0.8);
+final opacity = MotionValue<double>(0);
+late Widget page;
+
+class StillCover extends StatelessWidget {
+  const StillCover({super.key});
+
+  @override
+  Widget build(BuildContext context) => page;
+}
+
+class MovingCover extends StillCover {
+  const MovingCover({super.key});
+}

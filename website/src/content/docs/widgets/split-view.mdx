@@ -1,0 +1,298 @@
+---
+title: Split view
+description: A sidebar beside its content, each with bars of its own, that turns into one stack of pages where the window gets narrow.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="split_view/basic"
+  alt="A travel guide 1000 points wide: a list of places beside a photo of the chosen one. A tap chooses another place, the sidebar button slides the list away and back."
+/>
+
+## Use it
+
+`GlassSplitView` takes two widgets: `primary` is the sidebar at the leading side, `secondary` the
+content it opens. Put a `GlassPageScaffold` with a `GlassNavigationBar` in each, and each bar stands
+over its own column. The sidebar button appears in those bars by itself: in the sidebar's while it
+shows, in the content's while it is hidden. A content page without a bar leaves no button to bring
+the sidebar back. The sidebar's scaffold takes the sidebar's tint, unless you give it a
+`backgroundColor`.
+
+Show the secondary column when the user picks something: `controller.show(GlassSplitViewColumn.secondary)`.
+Side by side that does nothing, because the column is there. In a narrow window it pushes the page,
+so one line of code covers both.
+
+## One view for every width
+
+This is the same widget in a window the user resizes. As it gets narrow the columns become one stack:
+the list at the bottom, the place pushed on it, with a back button and the back swipe.
+
+<Demo
+  id="split_view/window"
+  code="none"
+  alt="A finger drags the corner of an iPad window. At 920 points the list stands beside the photo, below 728 the list is gone, and at 480 the photo fills the window, with a back button."
+/>
+
+You write no breakpoint. The view picks a `GlassSplitViewMode` by the width. On a tablet or a
+desktop these are the widths measured in iPad windows:
+
+| Width | What you see | Mode |
+| --- | --- | --- |
+| under 668 | one stack, sidebar at the bottom | `GlassSplitViewMode.stacked` |
+| under 728 | the content, and a button that shows the sidebar | `GlassSplitViewMode.secondaryOnly` |
+| 728 or more | both columns | `GlassSplitViewMode.beside` |
+
+The first line is the window's [size class](/guide/environment/): the view stacks where the class is
+compact. A phone is compact in portrait, and regular in landscape only from about 900 points across,
+so most phones stack the columns whichever way you hold them.
+
+The second is the view's own width. 728 is the sidebar's least width, 280 points, and the 448 the
+content keeps. Change either and the line moves with it. When the button shows the sidebar in a view
+too narrow for both, they share the width in the same proportion.
+
+`mode` sets a mode by hand, and `GlassSplitViewMode.automatic` is the rule as a function, for a layout
+that wants the usual answer in all cases but one.
+
+Both columns keep their state as the window crosses a line: a list stays where it was scrolled and
+an open page stays open. The change happens in the frame the window reaches the width, as it does on
+an iPad.
+
+A stack that forms opens on the secondary column. Set `topColumnWhenCollapsed` to
+`GlassSplitViewColumn.primary` where a phone should start on the list.
+
+## Navigate inside a column
+
+Give the secondary column a `Navigator` and pages pushed there share a bar over that column, with a
+back button. This is the way when each page opens the next:
+
+```dart
+GlassSplitView(
+  primary: const Mailboxes(),
+  secondary: Navigator(
+    onGenerateRoute: (settings) =>
+        GlassPageRoute<void>(builder: (context) => const Letters()),
+  ),
+)
+```
+
+Where your app already knows which pages are open, pass them as `secondaryPages`. You own the list.
+`secondary` is then what shows while it is empty.
+
+<Demo
+  id="split_view/pages"
+  region="look"
+  alt="A music library: a tap on an album swaps the songs beside the list, a tap on a song pushes its page in that column, and the back button returns."
+/>
+
+The first page is replaced in place, so choosing another album swaps the column without a slide.
+Further pages slide in. In a narrow window all of them stand on the sidebar in one stack.
+
+`onDidRemoveSecondaryPage` is required with them. It runs for each page the user or the controller
+takes off, top first: take it out of your list there. Your own changes to the list don't call it.
+Give each page a `key` that names what it shows, so it keeps its state from one mode to the other.
+
+To open a page, add it to the list. `controller.show(GlassSplitViewColumn.secondary)` pushes nothing
+in such a view, since it has no page to push.
+
+## Let a hand resize the sidebar
+
+With `resizable`, the line between the columns can be dragged.
+
+<Demo
+  id="split_view/resize"
+  region="look"
+  alt="A finger drags the divider and the sidebar widens to its limit, then drags it far to the left and the sidebar folds away. The sidebar button brings it back."
+/>
+
+- The sidebar stops at its `minimum`. Pull 50 points further and it folds away. Come back in the same
+  drag and it returns at the width it had. Without a sidebar button it stops at the minimum and
+  never folds.
+- A double tap on the line returns the sidebar to its preferred width.
+- A mouse gets the column resize cursor and sees a grabber.
+
+`primaryWidth` is a `GlassWidthRange`: where the sidebar starts and how far a hand takes it.
+`GlassWidthRange.fraction` starts it at a share of the view, such as half, and `preferredIn` is the
+width that comes to. `minimumSecondaryWidth` is what the content keeps beside it: the sidebar stops
+there even short of its `maximum`.
+
+The slide of the sidebar, its fold and the divider are this package's own; iOS was not measured for
+them.
+
+## Keep what the user chose
+
+`GlassSplitViewController` holds the sidebar's width and whether it shows. A hand writes there too, so
+listen to it and store its `state`:
+
+```dart
+columns.state = GlassSplitViewState.fromJson(saved);
+columns.addListener(() => store(columns.state.toJson()));
+```
+
+A null in the state means nobody chose, and the view decides. `resetPrimaryWidth` puts the width
+back to that.
+
+- `show` and `hide` move a column from code, on the same spring as the button.
+- `isShowing` says whether a column is on screen, in a stack as well as side by side.
+- `mode` is the mode of the last layout. Listeners hear a change after the frame it happened in.
+
+A page can ask where it stands: `GlassSplitView.maybeColumnOf` is its column, and
+`GlassSplitView.besideOf` whether the other column shows next to it, for a Close button that makes
+sense only without the list.
+
+## Three columns
+
+A split view has two. For a third, put another one in the `secondary`. It reads the size class of
+its own column, so the inner pair becomes a stack while the outer one still stands side by side:
+
+```dart {5}
+const GlassSplitView(
+  primary: Mailboxes(),
+  secondary: GlassSplitView(
+    showsSidebarButton: false,
+    shortcuts: {},
+    primary: Letters(),
+    secondary: MailPage(),
+  ),
+)
+```
+
+The empty `shortcuts` leave the sidebar key to the outer view. For an inspector at the trailing side,
+which has a fixed width and no button, use an [arrangement](/widgets/arrangement/).
+
+Tabs that stand a list beside their pages are `GlassTabScaffold`'s own:
+[Tab scaffold](/widgets/tab-scaffold/). Its tab sidebar can cover the leading side of a split view in
+one of the tabs. `leadingInset` is how much it covers: the primary column runs under it and is that
+much wider.
+
+## On the iPhone Duo
+
+Half open, the fold runs down the middle of the window. The columns then meet on it, each keeps clear
+of its half of the band, and nobody can drag the line.
+
+<Demo
+  id="split_view/hinge"
+  region="look"
+  alt="The travel guide on a half open iPhone Duo: the list left of the fold, the photo right of it."
+/>
+
+The view reads the fold from `MediaQuery.displayFeatures`. On a device `GlassScope` puts it there, so
+you write nothing; the demo sets one to show it here. A fold that crosses the view from side to
+side, as when the phone stands like a laptop, splits nothing.
+
+## Make it yours
+
+`GlassSplitViewStyle` colors the sidebar, the glyph of its button and the grabber of the divider.
+What you leave null comes from the theme.
+
+<Demo
+  id="split_view/style"
+  region="look"
+  alt="The notes with a sand colored sidebar, an amber sidebar button and an amber grabber on the divider."
+/>
+
+<Fields of="GlassSplitViewStyle" />
+
+<Fields of="GlassColumnDividerStyle" />
+
+`sidebarButtonBuilder` replaces the button. Your widget gets `GlassSidebarButtonDetails`:
+
+<Demo
+  id="split_view/parts"
+  region="look"
+  alt="A teal drawer icon in place of the sidebar button. Its front narrows as the sidebar slides away."
+/>
+
+<Fields of="GlassSidebarButtonDetails" />
+
+Keep `semanticLabel` on the button. Screen readers read it, and the test helper finds the button by
+it.
+
+`showsSidebarButton: false` leaves the button out. The view then doesn't hide the sidebar by itself,
+because nothing on screen would bring it back: a regular window shows both columns at any width, and
+the sidebar keys do nothing. `controller.hide` still works.
+
+### The divider by itself
+
+`GlassColumnDivider` is the line a hand drags, without the columns. It moves nothing: it reports the
+travel, and you set the width. Stand it centered on the edge of your column, as tall as the column:
+
+```dart
+Widget divider(BuildContext context) {
+  final step = GlassColumnDivider.keyStepOf(width);
+  String points(double width) => '${width.round()} points';
+
+  return GlassColumnDivider(
+    range: AdjustRange.of(columnWidth.value, min: 200, max: 480),
+    value: points(columnWidth.value),
+    increasedValue: points(columnWidth.value + step),
+    decreasedValue: points(columnWidth.value - step),
+    onDragStart: () => dragStart = columnWidth.value,
+    onDragUpdate: (travel) =>
+        columnWidth.value = (dragStart + travel).clamp(200, 480),
+    onDragEnd: () {},
+    onStep: (command) {
+      final by = GlassColumnDivider.stepOf(
+        command,
+        width: width,
+        from: columnWidth.value,
+        min: 200,
+        max: 480,
+      );
+      columnWidth.value = (columnWidth.value + by).clamp(200, 480);
+    },
+    onReset: () => columnWidth.value = 320,
+  );
+}
+```
+
+Here `width` is the whole view's and `columnWidth` the column's. `range` tells a screen reader and the
+keys whether the column can still grow and shrink. A key or a screen reader arrives in `onStep` as a
+`ValueCommand`, and `stepOf` turns it into points. It doesn't stop at your limits, so clamp the
+result. `keyStepOf` is one arrow key's worth, a twentieth of the view, and Page Up and Page Down are
+worth five.
+
+The line is `GlassColumnDivider.width` wide to a hand, 16 points, and draws nothing until a mouse is
+over it or the keyboard's focus is on it.
+
+<Params of="GlassColumnDivider" />
+
+## Accessibility
+
+- **Keys.** Control-Command-S shows and hides the sidebar on iOS and macOS while the focus is in the
+  view. Other platforms have no key for it. `shortcuts` replaces them: map your own keys to
+  `GlassToggleSidebarIntent`. `GlassToggleSidebarIntent.defaultShortcutsFor` gives a platform's own.
+- **Divider.** It is a Tab stop. Left and Right move it a twentieth of the view, Page Up and Page
+  Down five times that, and Home and End go to its limits. One more step down from the least width
+  hides the sidebar. A screen reader reads it as a slider; `semanticFormatterCallback` words its
+  value, the sidebar's share of the view.
+- **Screen reader.** The button reads Hide Sidebar or Show Sidebar, from `GlassLocalizations`.
+- **Right to left.** The sidebar is on the right, and the drag and its keys turn with it.
+- **Focus.** When the sidebar hides with the focus in it, the focus moves to the content.
+
+## Test it
+
+`apple_liquid_glass_test` finds the sidebar button and waits until the columns rest. Give the test a
+window first, since the default one may be too narrow for two columns:
+
+```dart
+testWidgets('the sidebar makes room', (tester) async {
+  GlassTestWindows.iPadPro11.apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: MailPage()));
+  await tester.toggleGlassSidebar();
+  expect(find.byType(Mailboxes).hitTestable(), findsNothing);
+});
+```
+
+## Reference
+
+<Params of="GlassSplitView" />
+
+<Values of="GlassSplitViewMode" />
+
+<ApiIndex />

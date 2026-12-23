@@ -1,0 +1,10 @@
+# package:liquid_glass_test/liquid_glass_test.dart
+Future<LiquidGlassFrameReport> expectGlassBudget(
+  WidgetTester tester, {
+  Object? reads,
+  Object? backdropReads,
+  Object? passes,
+  Object? filtersBuilt,
+  Object? picturesRecorded,
+  Object? imagesDrawn,
+})

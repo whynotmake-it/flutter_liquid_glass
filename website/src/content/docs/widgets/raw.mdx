@@ -1,0 +1,356 @@
+---
+title: Raw controls
+description: Every control's touch, keys, motion, haptics and semantics without a single pixel. You draw the rest.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Fields from '~/components/Fields.astro';
+
+<Demo
+  id="raw/languages"
+  code="closed"
+  alt="One room heater drawn three times: a black and yellow transit sign, a page of a paper planner in blue pen, and an orange tape deck. A finger drags the temperature on one of them, and the number, the slider and the lamps of all three follow. Then the mode and the night switch change the same way."
+/>
+
+These are the same four controls three times: a selector, a slider, a switch and a stepper. They
+share one state, so a drag on any of them moves all three.
+
+A raw control, or core, is what stays of an iOS control after you take away its look. It knows what a
+finger means, how a thumb lifts and where it is now, and leaves the painting to you. The package's own
+glass controls are these cores with a builder, so yours is built the way they are.
+
+Take a core when your design has a look of its own. To change the colors or one part of a glass
+control, [a style](/guide/customization/) is less work.
+
+## Use it
+
+A core takes the values and callbacks its glass control takes, and most ask for a `builder` in place
+of a style. The smallest one reads the states and draws a box:
+
+```dart
+RawGlassButton(
+  onPressed: send,
+  builder: (context, details) => ColoredBox(
+    color: details.states.contains(WidgetState.pressed) ? ink : brand,
+    child: Padding(padding: const EdgeInsets.all(16), child: details.label),
+  ),
+  child: const Text('SEND'),
+)
+```
+
+That is a complete button. A finger can slide off it and back, and still presses it when it lifts up to
+70 points away. Further out it cancels. Space, Enter and a screen reader press it too, and the text is
+its name.
+
+A core belongs in a widget of your design system, under your name and with your parameters. Nobody
+who uses it needs to know what is inside:
+
+<Source path="website/demos/lib/demos/raw/_transit.dart" region="selector" title="transit_selector.dart" />
+
+## What a core gives you
+
+- **Touch.** Taps, holds and drags with iOS's distances and times, a target of 44 by 44 points where
+  the parent leaves the room, and an agreement with the scroll view around it on who gets the
+  finger.
+- **Motion.** The springs, the rubber band past an end, the stretch and the snap to a stop.
+- **Haptics.** The tick of a wheel, the bump at the end of a slider. Buttons, steppers and selectors
+  play none. [The list](#what-each-one-says-and-plays) has every core.
+- **Keys and mouse.** A Tab stop, the arrows, Home and End, Space and Enter where they make sense,
+  mirrored in right to left languages, and the hover and focus states.
+- **Semantics.** The roles, the values and the actions. A slider is one node, a selector has one for
+  each item, and a stepper one for each half. The words are yours: `semanticLabel` and the parameters
+  beside it.
+- **Reduce Motion.** A thumb, a lens and a button stop lifting and stretching. They still move to
+  where they belong, and a touch still glows.
+
+What it leaves to you is everything that is seen: the shapes and colors, the disabled look, a focus
+ring, contrast, and text that grows with the reader's setting. The checklist is
+[at the end of this page](#before-you-ship).
+
+## What the builder gets
+
+The builder is called with details, and there are two kinds of them.
+
+**States** change now and then: pressed, focused, hovered, selected, disabled. `details.states` is
+the set at the time of the build, and a change builds the look again. `statesListenable` holds the
+same set for something that listens and paints on its own, such as a `GlassSurface`. The builders of a
+date picker, of swipe actions and of a wheel's selection don't run for a state. They get the
+listenable alone, and a pressed look has to listen to it.
+
+**Frames** change while things move: where the thumb is, how far it has lifted, how much of the track
+is filled. Each is a `MotionSelection`, which is a `ValueListenable` you never dispose. Here is
+everything a slider tells its builder, drawn as it is:
+
+<Demo
+  id="raw/anatomy"
+  region="look"
+  alt="A blueprint of a slider in white and amber lines on blue paper: the track, the fill and the thumb as plain rectangles with their sizes. A finger drags the thumb there and back, and its rectangle grows and stretches while the numbers above it run."
+/>
+
+Most frames are a `GlassFrame`. It was made for glass and serves any look. `rect` is where the part
+is in the control's box, `lift` runs from 0 at rest to 1 in a finger's hold, and `opacity` hides a part
+that isn't there. A button's body has no `lift`: it swells through `scaleX` and `scaleY`, and its
+`rect` is null, the whole box, until a drag leans it. You choose what each means. In the transit app a lifted thing leans, in the
+planner the pencil presses harder, and on the tape deck a key sinks.
+
+<Fields of="GlassFrame" only={['rect', 'lift', 'opacity', 'scaleX', 'scaleY', 'restingSize', 'glow']} />
+
+## Follow the motion without building
+
+A builder never runs for a frame of motion. Something inside it has to listen, and there are four
+ways to do that:
+
+| What you draw with | How it listens |
+| --- | --- |
+| A `CustomPainter` | Pass the frame to `super(repaint: ...)` and read `.value` in `paint`. |
+| A widget that moves, scales or fades | Give `MotionTransition` the values. It moves a layer and builds nothing. |
+| Glass | Give the frame to `GlassSurface.live`. |
+| Anything else | A `ValueListenableBuilder` around the smallest part that changes, with the rest as its `child`. |
+
+The painter is the usual one. The bars below paint on every frame of a drag. The builder is called
+only when a state changes: at the press, at the start of the drag and at the release.
+
+<Demo
+  id="raw/listening"
+  region="look"
+  alt="A row of sound bars, orange up to the level and gray after it, with the tallest under the finger. A finger drags the level. The counter named paint runs up with every frame while the counter named builder goes up by three for the whole drag."
+/>
+
+<Source path="website/demos/lib/demos/raw/listening.dart" region="painter" title="The painter" />
+
+Two frames at once take `Listenable.merge`. A value worked out from a frame is a `MotionSelection` of
+your own, and it notifies only when its result changes:
+
+```dart {4-6}
+Widget drawLever(BuildContext context, GlassSwitchDetails details) =>
+    MotionTransition(
+      rotation: details.progress,
+      opacity: MotionSelection(
+        () => 1 - 0.4 * details.thumb.value.drawnLift,
+      ),
+      child: lever,
+    );
+```
+
+A part nobody listens to costs nothing. A look that never reads `body` leaves the button's press
+with nothing to animate, and no frame is drawn for it.
+
+<Aside type="tip" title="Give a slider the same builder each time">
+A drag calls `onChanged`, your `setState` builds the slider again, and a closure written in place is
+a new function each time, so the slider asks it again. `RawGlassSlider` keeps its look while
+`builder` is the same function: pass a method (`builder: _look`), as the demo above does, and a drag
+builds it only when a state changes.
+</Aside>
+
+A spring can overshoot. `lift`, `opacity` and a switch's `progress` may pass 0 and 1 for a moment, so
+clamp them before you use them as a color's alpha, or read `drawnLift` and `drawnOpacity`.
+
+## Change the size
+
+A look of another size needs a core that knows it, or the finger and the drawing drift apart. The
+metrics tell it:
+
+```dart
+RawGlassSwitch(
+  value: isOn,
+  onChanged: setOn,
+  metrics: const GlassSwitchMetrics(
+    trackSize: Size(100, 48),
+    inset: 8,
+    thumbSize: Size(36, 32),
+    liftedThumbSize: Size(44, 40),
+  ),
+  builder: drawLever,
+)
+```
+
+Now `thumb.rect` travels between the right two places and the drag flips the switch after the same
+share of it. `GlassSliderMetrics`, `GlassStepperMetrics` and `GlassSegmentedMetrics` do this for the
+other controls. A button takes the size of what you draw.
+
+## Three complete designs
+
+Each screen below stands on the cores and holds nothing of iOS's look. The code under each phone is
+the screen. The controls follow it, whole, so you can take one apart.
+
+### A night bus
+
+Yellow on black, one weight of type and no round corner. The company has one gesture: whatever a
+finger holds, leans.
+
+<Demo
+  id="raw/transit"
+  code="closed"
+  alt="A black and yellow night bus app. A lamp sign shows the stop and the time, a roll blind turns to the next departure, and the slider is the map of the line with a white bus as its thumb. A finger drags the bus from the museum to the airport and it leans into the drive while the name of each stop it passes lights up."
+/>
+
+The bus is a `RawGlassSlider`. `ticks` is the number of stops, and the core snaps to them and plays a
+tick at each. `semanticFormatterCallback` reads the stop's name where a plain slider would read a
+percentage. A finger has to take the bus itself, as on iOS: a touch on the line beside it moves
+nothing.
+
+<Source path="website/demos/lib/demos/raw/_transit.dart" region="line" title="line_map.dart" fold={40} />
+
+The roll blind of departures is a `RawGlassWheel` with its cylinder left to the core. Each row is
+drawn as a strip of cloth:
+
+<Source path="website/demos/lib/demos/raw/_transit.dart" region="blind" title="roll_blind.dart" fold={40} />
+
+And the button drops into its own shadow:
+
+<Source path="website/demos/lib/demos/raw/_transit.dart" region="button" title="transit_button.dart" fold={40} />
+
+### A paper planner
+
+Every line here is drawn by a shaking hand, the letters too. No image, no font.
+
+<Demo
+  id="raw/paper"
+  code="closed"
+  alt="A page of dotted paper in blue ink: a hand drawn month with one day circled in red, a list of chores, a pencil that is a slider and a row of tally marks. A finger picks another day and a red ring draws itself around it, then a chore is marked yellow and crossed out."
+/>
+
+The month is a `RawGlassDatePicker`. The core turns the pages, knows the weeks and picks the day. The
+planner draws the numbers and a ring that draws itself. Give each day the size it is told, `day.size`:
+the week is a row that leaves the width to its days, and a day that asks for all of it fails to lay
+out. The month as a whole is 320 by 332 points:
+
+<Source path="website/demos/lib/demos/raw/_ink.dart" region="calendar" title="paper_calendar.dart" fold={40} />
+
+A chore is a `RawGlassListRow`. Its `highlight` comes and goes as the gray of a touched row does on
+iOS. On paper it is a yellow marker:
+
+<Source path="website/demos/lib/demos/raw/_ink.dart" region="task" title="paper_task.dart" fold={40} />
+
+The pencil lies on its line and writes when it is held:
+
+<Source path="website/demos/lib/demos/raw/_ink.dart" region="pencil" title="pencil_slider.dart" fold={40} />
+
+### A tape deck
+
+Here everything has weight. Light falls from above, keys sink, levers throw a shadow, and lamps glow
+behind dark glass.
+
+<Demo
+  id="raw/deck"
+  code="closed"
+  alt="An orange tape deck with turning reels, a red seven segment counter, a thumbwheel, a knob, four faders, eight drum pads and four piano keys. A finger pushes a fader up, turns the knob, lights two pads and slides from one key to the next, which sinks as the held one rises."
+/>
+
+The keys are a `RawGlassSelector`. There is no lens to be seen: each key asks how much of the lens
+stands over it and sinks by that much, so the old key rises exactly as the new one goes down.
+
+<Source path="website/demos/lib/demos/raw/_deck.dart" region="keys" title="deck_keys.dart" fold={40} />
+
+The knob is a `RawGlassSlider` with `showsThumb: false`. That makes the whole box its handle, and the
+builder turns the fill into an angle:
+
+<Source path="website/demos/lib/demos/raw/_deck.dart" region="knob" title="knob.dart" fold={40} />
+
+A fader is a slider in a `RotatedBox`:
+
+<Source path="website/demos/lib/demos/raw/_deck.dart" region="fader" title="fader.dart" fold={40} />
+
+## Every core
+
+| Core | Drawn by the package as | What your drawing gets |
+| --- | --- | --- |
+| `RawGlassButton` | [Button](/widgets/button/) | `body`: how it swells, leans and glows |
+| `RawGlassSwitch` | [Switch](/widgets/switch/) | `thumb`, `progress` |
+| `RawGlassSlider` | [Slider](/widgets/slider/) | `track`, `fill`, `thumb`, and the places of the `ticks` |
+| `RawGlassStepper` | [Stepper](/widgets/stepper/) | The `pressed` half and whether each half can go on. Nothing moves. |
+| `RawGlassSelector` | [Segmented control](/widgets/segmented-control/), [Tab bar](/widgets/tab-bar/) | `lens`, `body`, and `items`, which lays the items out around the lens |
+| `RawGlassPageControl` | [Page control](/widgets/page-control/) | `pose`: every indicator's place and size |
+| `RawGlassWheel` | [Picker](/widgets/picker/), [Date and time pickers](/widgets/date-picker/) | It turns the rows you give it. `selectionBuilder` draws over the selected one, with the wheel's states. |
+| `RawGlassDatePicker` | [Date and time pickers](/widgets/date-picker/) | One builder each for the days, the title, the arrows, the weekdays and the month wheels |
+| `RawGlassTextField` | [Text field](/widgets/text-field/), [Text view](/widgets/text-view/) | `text`, which places the editable text in your look |
+| `RawGlassSearchField` | [Search field](/widgets/search-field/) | `frame` and `text` |
+| `RawGlassList`, `RawGlassReorderHandle` | [List](/widgets/list/), [Editing a list](/widgets/list-editing/) | How far a dragged row is lifted |
+| `RawGlassListRow` | [List](/widgets/list/) | `highlight` |
+| `RawGlassSwipeActions` | [Swipe actions](/widgets/swipe-actions/) | One builder an action, with its states, whether a full swipe stretches it and whether the room is tight |
+| `RawGlassSectionIndex` | [Section index](/widgets/section-index/) | A builder for a title, plain text without one, and one for the strip |
+| `RawGlassSliverRefreshControl` | [Pull to refresh](/widgets/refresh/) | `reveal`, `spin` |
+| `RawGlassSheet` | [Sheet](/widgets/sheet/) | Builders for the background, the drag handle and the content |
+| `RawGlassPopover` | [Popover](/widgets/popover/) | The outline with its arrow, for the glass behind your content |
+
+Every page in the middle column has a raw demo, and explains its details field by field. Alone they
+come from `package:apple_liquid_glass/raw.dart`, for a design system that shouldn't see the glass
+widgets.
+
+The last two are not widgets to put on a page. They stand in a route or an overlay that you show, and
+take the motion that opens and closes them: a `SheetMotion` and a `PopoverMotion`. For a sheet of your
+own look you rarely need that, since `GlassSheetStyle` takes the same two builders.
+
+Menus, alerts, toasts, tooltips, navigation bars and toolbars have no core. A menu's style takes
+builders for its rows, its header and its highlight, an alert's and a tooltip's take one for the
+panel, a toast shows any widget you return, and a bar places any widget you put on it. Two raw pieces
+connect your controls to them: a [source](/widgets/raw-source/), so a menu can grow out of a button you
+drew, and a [tooltip scope](/widgets/tooltip/#write-another-tooltip), so a tooltip can name it.
+
+If what you want to build is no iOS control at all, start from
+[the parts the cores are made of](/motion/own-control/).
+
+### What each one says and plays
+
+A core can't read what you paint, so it asks for the words. Its haptics answer a finger and stay
+silent for keys and screen readers. The wheel alone ticks for its keys too:
+
+| Core | Words from you | Haptics |
+| --- | --- | --- |
+| `RawGlassButton` | None for a text. `semanticLabel` for a glyph | None |
+| `RawGlassSwitch` | `semanticLabel` | A light impact when a touch flips it |
+| `RawGlassSlider` | `semanticLabel`, and `semanticFormatterCallback` where a percentage says little | A tick at each of its `ticks`, a light impact at an end |
+| `RawGlassStepper` | `semanticLabel`, and `semanticFormatterCallback` for a unit | None |
+| `RawGlassSelector` | `itemLabels`: an item without one has no name | None |
+| `RawGlassPageControl` | `semanticLabel`. It reads the page and the count itself | A tick for each page a finger slides to |
+| `RawGlassWheel` | `semanticLabel` and `rowLabel`: without `rowLabel` it reads no value | A tick for each row |
+| `RawGlassDatePicker` | None. It reads the dates | None |
+| `RawGlassTextField`, `RawGlassSearchField` | `semanticLabel`. A search field has a word of its own | A tick when a hold takes the caret |
+| `RawGlassListRow`, `RawGlassReorderHandle` | None. The row's content is read, and the handle says Reorder | None |
+| `RawGlassSwipeActions` | None. It reads each action's title | A light impact when a full swipe takes over, a tick when it lets go |
+| `RawGlassSectionIndex` | None. It reads the titles | A tick for each title |
+| `RawGlassSliverRefreshControl` | None | A light impact as the refresh starts |
+
+To add one of your own, call `MotionHaptic.selection.play(context)` where the value changes.
+`MotionHaptic` comes from `package:apple_liquid_glass/motion.dart`, and a `MotionHapticScope` above
+turns your haptics off together with the core's.
+
+## Before you ship
+
+The rest is yours to check:
+
+- **Disabled.** Draw it. The core takes no touch and says so to a screen reader, and the look stays
+  as it was unless you read `WidgetState.disabled`.
+- **Focus.** Show `WidgetState.focused`. A control has it for a keyboard and not for a finger, a text
+  field for as long as it is edited.
+- **Room for a finger.** A target grows to 44 points only inside the parent's box. A small button in a
+  tight row stays small.
+- **Colors.** `GlassColors.systemRed` and its kin change with the light and dark setting. Call
+  `resolveFrom(context)` before you give one to a `Paint` or an `Icon`: unresolved it fails an assert
+  in debug, and in release it stays the light one.
+- **Right to left.** The rects are already mirrored. An arrow or a word in your painter is not.
+- **Text size and contrast.** `GlassTextScale.of` and `MediaQuery.highContrastOf` say what the reader
+  asked for.
+- **Your own motion.** Reduce Motion calms the core. An animation that you add has to ask for
+  itself.
+
+## Test it
+
+The helpers of `apple_liquid_glass_test` look for the core, so they work on your controls as they do
+on the glass ones. This is the bus app from above. The window gives it room, because the letters of
+Flutter's test font are wider than any real ones:
+
+```dart
+testWidgets('three riders to the airport', (tester) async {
+  const GlassTestWindow('roomy', size: Size(800, 900)).apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: NightLine()));
+  await tester.setGlassSlider(find.byType(LineMap), 6);
+  await tester.stepGlassStepper(find.byType(TransitStepper));
+  expect(find.text('PAY 13.50'), findsOneWidget);
+});
+```
+
+`setGlassSlider` drags the thumb with a finger, at the place where the core has it. No helper looks at
+your painter. Whether it draws the thumb under that finger is for a [golden](/testing/goldens/) to show.

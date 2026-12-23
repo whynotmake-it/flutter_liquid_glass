@@ -1,0 +1,51 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { href } from '../site.mjs';
+---
+
+<StarlightPage
+  frontmatter={{ title: 'No such page', description: 'There is no page at this address.', template: 'splash', pagefind: false, tableOfContents: false }}
+>
+  <div class="lost not-content">
+    <glass-hero class="stage">
+      <h1><span class="line">Lost</span></h1>
+      <canvas aria-hidden="true"></canvas>
+    </glass-hero>
+    <p>
+      There is no page at this address. It may have moved: search for its name, or start from{' '}
+      <a href={href('/widgets/')}>all widgets</a>, <a href={href('/guide/overview/')}>the guide</a> or{' '}
+      <a href={href('/api/')}>every public name</a>.
+    </p>
+    <button type="button">Search the site</button>
+  </div>
+</StarlightPage>
+
+<style is:global>
+  body:has(.lost) .content-panel:has(#_top) { display: none; }
+  body:has(.lost) .content-panel { padding: 0; border: 0; }
+  body:has(.lost) .sl-container { max-width: none; margin: 0; }
+</style>
+
+<style>
+  @font-face {
+    font-family: 'Archivo Hero';
+    src: url('../assets/fonts/archivo-hero.woff2') format('woff2');
+    font-display: block;
+  }
+  .lost { --edge-pad: clamp(1.25rem, 3.4vw, 3.5rem); padding-bottom: 5rem; }
+  .stage { position: relative; display: block; padding: clamp(2.5rem, 4vw, 4rem) var(--edge-pad); overflow: hidden; }
+  h1 { position: relative; margin: 0; font: 400 clamp(6rem, 25vw, 23rem) / 0.86 'Archivo Hero', var(--font-text); letter-spacing: -0.045em; color: var(--ink); white-space: nowrap; user-select: none; }
+  .line { display: block; width: max-content; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; touch-action: pan-y; }
+  .glazed canvas { opacity: 1; }
+  canvas:global(.over) { cursor: grab; }
+  canvas:global(.held) { cursor: grabbing; }
+  p { margin: 0; padding-inline: var(--edge-pad); max-width: 44rem; font-size: 1.2rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+  p a { color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
+  button { margin: 1.5rem var(--edge-pad) 0; padding: 0.7rem 1.15rem; border: 0; border-radius: 0.6rem; background: var(--edge); color: var(--edge-ink); font: 600 1rem/1.5 var(--font-text); cursor: pointer; }
+</style>
+
+<script>
+  import '../scripts/glass-hero.ts';
+  document.querySelector('.lost button')!.addEventListener('click', () => document.querySelector<HTMLButtonElement>('.palette-open')!.click());
+</script>

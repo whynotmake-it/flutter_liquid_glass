@@ -1,0 +1,14 @@
+{
+  "name": "glass-webgl",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/liquid-glass.d.ts",
+      "default": "./dist/liquid-glass.js"
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}

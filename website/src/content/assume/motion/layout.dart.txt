@@ -1,0 +1,4 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final height = MotionValue<double>(0);
+late Widget details;

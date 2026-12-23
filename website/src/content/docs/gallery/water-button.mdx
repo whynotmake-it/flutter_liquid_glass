@@ -1,0 +1,63 @@
+---
+title: Water button
+description: A glass button that holds water up to a level you set, and ripples only while the level moves.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/water_button"
+  code="none"
+  alt="Each tap on the button pours in a third of its height. The surface ripples as it climbs and lies flat once it stops. A tap on the full button drains it."
+/>
+
+The water lies flat until its level moves, and a flat level asks for no frames. The ripple is the
+speed of the water: a spring that rushes to the new level makes waves, and they die as it settles.
+
+The look is built from parts. `GlassButtonStyle.builder` replaces the body of a `GlassButton` and
+leaves the button itself alone, so it still lifts, leans and glows under a finger as iOS does. The
+label is the stock `GlassButtonLabel`, painted over the water with its usual font and padding.
+
+```dart
+GlassButton(
+  onPressed: () => withSpring(Spring.bouncy, () => tank.target = 1),
+  style: GlassButtonStyle(
+    builder: (context, details) => WaterBody(details: details, level: tank),
+  ),
+  child: const Text('Water the bed'),
+)
+```
+
+`WaterBody` isn't in the package. Copy it from the file at the end of this page. A builder draws the
+whole body, so the colors, the padding and the control size of the style no longer count, and
+`WaterBody` takes a `controlSize` of its own.
+
+## Worth taking
+
+**Read the speed, too.** A `MotionValue` knows its velocity. The painter turns it into the height of
+the ripple, with a cap for a fast spring, so there is no second animation to start and stop:
+
+```dart
+final ripple = math.min(level.velocity.abs() * 5, size.height * 0.12);
+```
+
+**Give the painter the value.** `super(repaint: level)` repaints the water on each frame of the
+spring. The button and its label are not built again.
+
+**Let the glass clip.** `GlassSurface.live` clips its child to the shape it draws, and takes that
+shape from the button's own frame. The painter fills a plain box with a wavy top, and the water
+follows the capsule even while a finger stretches it:
+
+```dart
+GlassSurface.live(
+  frame: details.body,
+  states: details.statesListenable,
+  child: water,
+)
+```
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/water_button.dart" />
+
+See also: [Button](/widgets/button/), [MotionValue](/motion/values/), [Water
+tube](/gallery/water-tube/), [Rain row](/gallery/rain-row/).

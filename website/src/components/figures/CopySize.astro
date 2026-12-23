@@ -1,0 +1,26 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './copySize.ts';
+---
+
+<Figure caption="A pane of glass on an iPhone 16 Pro and the copy it reads, drawn to one scale. The sizes are the ones the renderer's own code works out. Glass that blurs more takes a coarser copy.">
+  <copy-size>
+    <svg class="wide" viewBox="0 0 640 330" role="img" aria-label="A large rectangle for the glass and, beside it, a much smaller one for the copy with its blur levels below it.">
+      <g data-scene set:html={draw(start)} />
+    </svg>
+    <div class="controls">
+      <label>height of the pane <output data-unit=" pt">{start.side} pt</output><input type="range" name="side" min="44" max="500" step="4" value={start.side} /></label>
+      <fieldset class="choice">
+        <label><input type="radio" name="glass:copy" value="clear" /><span>Clear</span></label>
+        <label><input type="radio" name="glass:copy" value="regular" checked /><span>Regular</span></label>
+        <label><input type="radio" name="glass:copy" value="reduced" /><span>Reduce Transparency</span></label>
+      </fieldset>
+    </div>
+  </copy-size>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+
+  import('./copySize').then(({ draw, start }) => enliven('copy-size', start, draw));
+</script>

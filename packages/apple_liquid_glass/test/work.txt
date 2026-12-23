@@ -1,0 +1,35 @@
+# What the widgets' heaviest motions cost the UI thread, the worst
+# frame of each phase: builds layouts paints layers fusions frames
+# (fusions: menu silhouettes fused on the UI thread, no worker).
+# Rewrite with UPDATE_COST=1 when a change in cost is meant.
+GlassActivityIndicator spinning 0 0 2 16 0 21
+GlassListEditing editing on change 783 606 441 102 0 1
+GlassListEditing editing on moving 48 342 297 102 0 25
+GlassMenuAnchor open change 212 88 130 41 0 1
+GlassMenuAnchor open moving 20 9 78 42 1 51
+GlassMenuAnchor open rest 0 0 0 27 0 1
+GlassPageView page turn drag 5 6 7 25 0 8
+GlassPageView page turn settle 49 6 8 25 0 33
+GlassPicker fling drag 1 14 49 53 0 6
+GlassPicker fling settle 32 15 69 53 0 68
+GlassScope theme change 41 0 0 15 0 1
+GlassScope theme moving 50 0 26 15 0 43
+GlassScope theme rest 0 0 0 15 0 1
+GlassSliverListSection reorder drag 351 36 38 79 0 15
+GlassSliverListSection reorder drop 368 37 39 79 0 21
+GlassSwipeActions swipe drag 6 20 30 15 0 12
+GlassSwipeActions swipe settle 2 20 39 20 0 46
+showGlassFullScreen zoom close 112 22 111 68 0 39
+showGlassFullScreen zoom drag 63 22 111 64 0 12
+showGlassFullScreen zoom drag return 64 9 70 64 0 32
+showGlassFullScreen zoom open 309 144 147 68 0 46
+showGlassSheet drag dragging 10 65 67 70 0 30
+showGlassSheet drag rest 0 0 0 58 0 1
+showGlassSheet drag settle 7 67 70 76 0 34
+showGlassSheet liquid close 92 20 102 66 1 47
+showGlassSheet liquid close docked 92 20 87 89 1 50
+showGlassSheet liquid open 380 255 150 66 1 44
+showGlassSheet zoom close 92 6 82 60 0 30
+showGlassSheet zoom open 317 199 155 60 0 38
+showGlassSheet zoom scrub 0 2 32 58 0 12
+showGlassSheet zoom scrub return 0 2 32 58 0 32

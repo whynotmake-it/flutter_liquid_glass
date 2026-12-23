@@ -1,0 +1,26 @@
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+
+enum GlassChoice {
+  liquid(LiquidGlassRenderer()),
+  flat(FlatGlassRenderer());
+
+  const GlassChoice(this.renderer);
+
+  final GlassRenderer renderer;
+}
+
+GlassChoice choice = GlassChoice.liquid;
+
+class MapPage extends StatelessWidget {
+  const MapPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class PlainMapPage extends StatelessWidget {
+  const PlainMapPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

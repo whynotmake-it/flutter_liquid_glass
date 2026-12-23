@@ -1,42 +1,28 @@
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+import 'package:liquid_glass_renderer/src/widgets/consolidated_fake_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
 
 void main() {
   final placements = <String, Widget Function({required bool fake})>{
-    'explicit layer': ({required fake}) => LiquidGlassLayer(
+    'glass on a layer': ({required fake}) => RawGlassLayer(
       fake: fake,
-      child: const LiquidGlass(
+      child: const RawGlass(
         shape: LiquidOval(),
         child: SizedBox.square(dimension: 80),
       ),
     ),
-    'auto in explicit layer': ({required fake}) => LiquidGlassLayer(
-      fake: fake,
-      child: const LiquidGlass.auto(
-        shape: LiquidOval(),
-        child: SizedBox.square(dimension: 80),
-      ),
-    ),
-    'grouped in explicit layer': ({required fake}) => LiquidGlassLayer(
+    'glass in a blend group': ({required fake}) => RawGlassLayer(
       fake: fake,
       child: const LiquidGlassBlendGroup(
         blend: 12,
-        child: LiquidGlass.grouped(
+        child: RawGlass(
           shape: LiquidOval(),
           child: SizedBox.square(dimension: 80),
         ),
       ),
-    ),
-    'owned layer': ({required fake}) => LiquidGlass.withOwnLayer(
-      fake: fake,
-      shape: const LiquidOval(),
-      child: const SizedBox.square(dimension: 80),
-    ),
-    'auto-owned layer': ({required fake}) => LiquidGlass.auto(
-      fake: fake,
-      shape: const LiquidOval(),
-      child: const SizedBox.square(dimension: 80),
     ),
   };
 
@@ -56,27 +42,38 @@ void main() {
 
         await tester.pump();
 
-        expect(find.byType(LiquidGlassLayer), findsOneWidget);
-        expect(find.byType(FakeGlass), fake ? findsOneWidget : findsNothing);
+        expect(find.byType(RawGlassLayer), findsOneWidget);
+        expect(
+          find.byType(ConsolidatedFakeGlassLayer),
+          fake ? findsOneWidget : findsNothing,
+        );
         expect(tester.takeException(), isNull);
       });
     }
   }
 
-  testWidgets('standalone FakeGlass does not require a layer', (tester) async {
-    await tester.pumpWidget(
-      const CupertinoApp(
-        home: FakeGlass(
-          settings: LiquidGlassSettings(frost: 0),
-          shape: LiquidOval(),
-          child: SizedBox.square(dimension: 80),
+  for (final (name, glass) in const [
+    (
+      'glass',
+      RawGlass(shape: LiquidOval(), child: SizedBox.square(dimension: 80)),
+    ),
+    (
+      'a blend group',
+      LiquidGlassBlendGroup(child: SizedBox.square(dimension: 80)),
+    ),
+  ]) {
+    testWidgets('$name without a layer says a layer is missing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(CupertinoApp(home: glass));
+      expect(
+        tester.takeException(),
+        isFlutterError.having(
+          (error) => error.message,
+          'message',
+          contains('No LiquidGlassLayer found.'),
         ),
-      ),
-    );
-    await tester.pump();
-
-    expect(find.byType(LiquidGlassLayer), findsNothing);
-    expect(find.byType(FakeGlass), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      );
+    });
+  }
 }

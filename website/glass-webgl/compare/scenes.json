@@ -1,0 +1,113 @@
+{
+  "size": [390, 640],
+  "devicePixelRatio": 2,
+  "scenes": {
+    "light": {
+      "backdrop": "coast",
+      "theme": { "brightness": "light" },
+      "panes": [
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 40, "y": 48, "width": 220, "height": 56 }] },
+        { "settings": { "kind": "lens" }, "shapes": [{ "x": 268, "y": 130, "width": 96, "height": 96, "shape": "oval" }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 30, "y": 300, "width": 330, "height": 260, "shape": "superellipse", "radius": 38 }] }
+      ]
+    },
+    "dark": {
+      "backdrop": "city",
+      "theme": { "brightness": "dark" },
+      "panes": [
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 40, "y": 48, "width": 220, "height": 56 }] },
+        { "settings": { "kind": "loupe" }, "shapes": [{ "x": 220, "y": 150, "width": 130, "height": 90 }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 30, "y": 300, "width": 330, "height": 260, "shape": "superellipse", "radius": 38 }] }
+      ]
+    },
+    "text": {
+      "backdrop": "text",
+      "theme": { "brightness": "light" },
+      "panes": [
+        { "settings": { "kind": "clear" }, "shapes": [{ "x": 40, "y": 48, "width": 220, "height": 56 }] },
+        { "settings": { "kind": "switchThumb" }, "shapes": [{ "x": 270, "y": 150, "width": 64, "height": 40 }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 40, "y": 150, "width": 52, "height": 52, "shape": "oval" }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 30, "y": 300, "width": 330, "height": 260, "shape": "superellipse", "radius": 38 }] }
+      ]
+    },
+    "custom": {
+      "backdrop": "alpine",
+      "theme": { "brightness": "light" },
+      "panes": [
+        {
+          "settings": {
+            "kind": "custom", "refractionHeight": 24, "refractionAmount": 80, "blur": 0,
+            "colorModel": { "kind": "direct", "saturation": 1.3, "vibrancy": 0.3 },
+            "lens": { "pull": 10, "pullDepth": 24, "aberration": 6, "aberrationDepth": 14 }
+          },
+          "shapes": [{ "x": 40, "y": 60, "width": 160, "height": 160, "shape": "oval" }]
+        },
+        {
+          "settings": {
+            "kind": "custom", "refractionHeight": 16, "refractionAmount": 40, "blur": 6,
+            "colorModel": { "kind": "direct", "saturation": 1.5, "transmissionGamma": 0.9 },
+            "shadows": [{ "color": [0, 0, 0, 0.4], "y": 8, "blurRadius": 24 }]
+          },
+          "shapes": [{ "x": 40, "y": 320, "width": 300, "height": 180, "shape": "rectangle", "radius": 32, "tint": [0.1, 0.4, 1, 0.35] }]
+        }
+      ]
+    },
+    "fused": {
+      "backdrop": "dunes",
+      "theme": { "brightness": "light" },
+      "panes": [
+        {
+          "settings": { "kind": "regular" },
+          "blend": 24,
+          "shapes": [
+            { "x": 60, "y": 100, "width": 150, "height": 60 },
+            { "x": 222, "y": 100, "width": 60, "height": 60, "shape": "oval" }
+          ]
+        },
+        {
+          "settings": { "kind": "regular" },
+          "blend": 24,
+          "shapes": [
+            { "x": 60, "y": 300, "width": 150, "height": 60 },
+            { "x": 216, "y": 300, "width": 60, "height": 60, "shape": "oval", "tint": [1, 0.2, 0.3, 0.9] }
+          ]
+        }
+      ]
+    },
+    "stacked": {
+      "backdrop": "bloom",
+      "theme": { "brightness": "dark", "sliderPosition": 0.6 },
+      "panes": [
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 30, "y": 120, "width": 330, "height": 300, "shape": "superellipse", "topRadius": 44, "bottomRadius": 14 }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": 60.4, "y": 150.3, "width": 180, "height": 50 }] },
+        { "settings": { "kind": "sliderThumb" }, "shapes": [{ "x": 250, "y": 300, "width": 60, "height": 38 }] },
+        { "settings": { "kind": "regular" }, "shapes": [{ "x": -40, "y": 560, "width": 260, "height": 120, "shape": "rectangle", "radius": 30 }] },
+        {
+          "settings": {
+            "kind": "custom", "blur": 3, "colorModel": { "kind": "direct" },
+            "lens": { "aberration": 8, "aberrationDepth": 20, "dispersion": 0.6 }
+          },
+          "shapes": [{ "x": 250, "y": 460, "width": 110, "height": 110, "shape": "oval" }]
+        }
+      ]
+    },
+    "fading": {
+      "backdrop": "aurora",
+      "theme": { "brightness": "light", "highContrast": true },
+      "panes": [
+        {
+          "settings": { "kind": "custom", "blur": 30, "shadows": [{ "color": [0, 0, 0, 0.5], "y": 10, "blurRadius": 30 }] },
+          "shapes": [{ "x": 20, "y": 40, "width": 350, "height": 280, "shape": "superellipse", "radius": 44 }]
+        },
+        {
+          "settings": { "kind": "custom", "blur": 8, "shadows": [{ "color": [0, 0, 0, 0.5], "y": 10, "blurRadius": 30 }] },
+          "shapes": [{ "x": 40, "y": 360, "width": 200, "height": 90, "shape": "superellipse", "radius": 30, "visibility": 0.5 }]
+        },
+        {
+          "settings": { "kind": "regular" }, "theme": { "reduceTransparency": true },
+          "shapes": [{ "x": 40, "y": 500, "width": 300, "height": 100, "shape": "superellipse", "radius": 30 }]
+        }
+      ]
+    }
+  }
+}

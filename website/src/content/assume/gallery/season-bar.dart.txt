@@ -1,0 +1,10 @@
+import 'package:apple_liquid_glass_example/looks/season_bar.dart';
+
+late List<GlassTabDestination> destinations;
+late int selected;
+late ValueChanged<int> select;
+late GlassSelectorDetails details;
+late Color season;
+late GlassFrame frame;
+
+Color seasonUnder(GlassFrame lens) => season;

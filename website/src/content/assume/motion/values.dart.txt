@@ -1,0 +1,8 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+const pi = math.pi;
+var month = 6;
+final height = MotionValue<double>(200);
+final offset = MotionValue(Offset.zero);
+void onClosed() {}
+void setState(VoidCallback change) => change();

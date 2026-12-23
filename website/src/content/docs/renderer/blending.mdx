@@ -1,0 +1,99 @@
+---
+title: Blending
+description: Shapes in a LiquidGlassBlendGroup reach for each other and join like drops of water once they are close enough.
+---
+
+import Demo from '~/components/Demo.astro';
+import Tune from '~/components/Tune.astro';
+import Params from '~/components/Params.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="blending/basic"
+  region="look"
+  alt="A finger pulls one of two joined glass drops away. The bridge between them thins and snaps, and forms again as the drop returns."
+/>
+
+Wrap the shapes in a `LiquidGlassBlendGroup` below their `LiquidGlassLayer`. The group lays nothing
+out: its child is any widget, and every `LiquidGlass` in it, however deep, joins in. You move the
+shapes with ordinary widgets, and the glass between them follows.
+
+## Set the distance
+
+`blend` is how far apart two edges start to notice each other, in logical pixels. The default is 20.
+
+- Closer than `blend`, facing edges bulge toward each other.
+- Closer than half of it, they join.
+- At 0 the shapes only unite where they overlap, with a sharp crease.
+
+<Tune
+  backdrop="grid"
+  vary={['blend']}
+  settings={{ kind: 'clear' }}
+  shapes={[
+    { shape: 'oval', width: 130, height: 130, x: -80, y: 0 },
+    { shape: 'superellipse', radius: 40, width: 190, height: 130, x: 94, y: 0 },
+  ]}
+  blend={40}
+  height={300}
+  alt="A round and a square glass shape with a slider for how far they reach for each other"
+  caption="Drag either shape. Slide one along the other: edges that lie side by side stay straight, and only the gap between them rounds."
+/>
+
+The distance and the shape of the neck are measured on iOS 27. There, `spacing` of a glass container
+means the same.
+
+## Split a button into more
+
+Shapes that lie on each other are one drop. Move them apart and they separate, so a menu of actions
+can start as a single button.
+
+<Demo
+  id="blending/expand"
+  region="look"
+  alt="A tap on a round plus button sends three more drops out of it. Another tap draws them back in."
+/>
+
+The three drops stay in the tree while they are under the button. If a shape grows or shrinks
+instead, use a live frame and give it a `LiquidGlassShapeFrame.restingSize`: the group sizes its lens
+by its smallest shape, and a tiny one would flatten the bend of all the others until it has grown.
+
+## What a group shares
+
+- **The layer's glass.** Settings belong to the layer. To blend regular with regular and clear with
+  clear in one row, nest the layers as [Layers and shapes](/renderer/layers/) shows.
+- **One lens.** The smallest shape sizes the bevel for all, the way iOS 27 does it. A shape that fades
+  out by `LiquidGlassVisibility` counts for as much of it as is still visible.
+- **Tints stay their own.** Where two tinted shapes meet, the colors cross over. See
+  [Tint and color](/renderer/color/).
+
+A shape joins the nearest group above it. Groups inside groups are therefore separate, and shapes of
+the same layer outside the group don't blend with it. A group in the child of another `LiquidGlass`
+draws on a layer of its own, on top of that glass.
+
+## The limit of 16
+
+A blend group draws its first 16 shapes. The 17th and later ones are not drawn, wherever they lie, and
+a debug build prints a warning, once per layer. Shapes outside a group count only where they lie close
+to each other: spread over the page, a layer draws any number of them.
+
+<Demo
+  id="blending/sixteen"
+  code="none"
+  alt="Three wreaths of glass drops. The one of 16 is whole, the one of 20 lacks its last four, and 20 drops on two layers are whole again."
+/>
+
+Rows of buttons never get near this. Particles, wreaths and grids do. Give them more layers, split
+where a missing bridge is least visible: glass on different layers does not blend.
+
+## What moving a shape costs
+
+Moving one shape against the others draws the outline of the group again, in that frame. Moving the
+whole group, as a scroll does, only moves the finished outline. So keep a group to the shapes that
+meet, and put glass that never touches it outside.
+
+## Reference
+
+<Params of="LiquidGlassBlendGroup" />
+
+<ApiIndex />

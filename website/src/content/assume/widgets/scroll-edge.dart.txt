@@ -1,0 +1,5 @@
+late List<Widget> days;
+
+class DiaryPage extends _AppPage {
+  const DiaryPage({super.key});
+}

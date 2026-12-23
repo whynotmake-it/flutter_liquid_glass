@@ -1,0 +1,7 @@
+class ChatPage extends _AppPage {
+  const ChatPage({super.key});
+}
+
+class Composer extends _AppPage {
+  const Composer({super.key});
+}

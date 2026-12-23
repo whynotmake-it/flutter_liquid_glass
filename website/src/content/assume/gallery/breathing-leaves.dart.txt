@@ -1,0 +1,9 @@
+import 'package:apple_liquid_glass_example/looks/breathing_leaves.dart';
+
+late List<Color> leaves;
+late List<Color> colors;
+late int index;
+late double height;
+late ValueListenable<int> image;
+late GlassActivityIndicatorDetails details;
+late Widget leavesPaint;

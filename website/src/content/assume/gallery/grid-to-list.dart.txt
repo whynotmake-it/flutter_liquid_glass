@@ -1,0 +1,6 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late MotionSelection<GlassFrame> frame;
+late LayoutMotion layout;
+late Key id;
+late LiquidShape shape;

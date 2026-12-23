@@ -1,0 +1,139 @@
+:is(glass-tune, glass-lab) {
+  --d-type: #1553a0;
+  --d-number: #8a5200;
+  --d-word: #5a3fb5;
+  --d-soft: #4c6159;
+  --d-string: #08694a;
+}
+[data-theme='dark'] :is(glass-tune, glass-lab) {
+  --d-type: #9ecbff;
+  --d-number: #f2c26b;
+  --d-word: #c0b0ff;
+  --d-soft: #a9bdb5;
+  --d-string: #7fdcbb;
+}
+
+:is(glass-tune, glass-lab) .field { min-width: 0; font: 0.8rem/1.4 var(--font-code); color: var(--ink); }
+:is(glass-tune, glass-lab) .named { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 1rem; }
+:is(glass-tune, glass-lab) .named > :is([type='range'], select, [type='text']) { grid-column: 1 / -1; }
+:is(glass-tune, glass-lab) output { color: var(--quiet); font-variant-numeric: tabular-nums; }
+
+:is(glass-tune, glass-lab) [type='range'] {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+:is(glass-tune, glass-lab) [type='range']::-webkit-slider-runnable-track {
+  height: 0.25rem;
+  border-radius: 1rem;
+  background: linear-gradient(90deg, var(--edge) var(--at, 0%), var(--line-strong) var(--at, 0%));
+}
+:is(glass-tune, glass-lab) [type='range']::-moz-range-track { height: 0.25rem; border-radius: 1rem; background: var(--line-strong); }
+:is(glass-tune, glass-lab) [type='range']::-moz-range-progress { height: 0.25rem; border-radius: 1rem; background: var(--edge); }
+:is(glass-tune, glass-lab) [type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: -0.4rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--edge);
+}
+:is(glass-tune, glass-lab) [type='range']::-moz-range-thumb { width: 1.05rem; height: 1.05rem; border: 0; border-radius: 50%; background: var(--edge); }
+:is(glass-tune, glass-lab) [type='range']:focus-visible { outline: none; }
+:is(glass-tune, glass-lab) [type='range']:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--edge); outline-offset: 3px; }
+:is(glass-tune, glass-lab) [type='range']:focus-visible::-moz-range-thumb { outline: 2px solid var(--edge); outline-offset: 3px; }
+
+:is(glass-tune, glass-lab) :is(select, [type='text']) {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.45rem;
+  background: var(--ground);
+  color: var(--ink);
+  font: inherit;
+}
+
+:is(glass-tune, glass-lab) select:not([multiple]) {
+  padding-inline-end: 1.8rem;
+  background:
+    linear-gradient(45deg, transparent 50%, var(--quiet) 50%) calc(100% - 1.05rem) 50% / 0.32rem 0.32rem no-repeat,
+    linear-gradient(-45deg, transparent 50%, var(--quiet) 50%) calc(100% - 0.75rem) 50% / 0.32rem 0.32rem no-repeat,
+    var(--ground);
+  text-overflow: ellipsis;
+}
+
+:is(glass-tune, glass-lab) .choice { min-width: 0; margin: 0; padding: 0; border: 0; }
+:is(glass-tune, glass-lab) .choice legend { padding: 0; }
+:is(glass-tune, glass-lab) .choice > div { display: flex; margin-top: 0.35rem; padding: 0.15rem; border-radius: 0.55rem; background: var(--pane-2); }
+:is(glass-tune, glass-lab) .choice label { flex: 1 1 0; min-width: 0; cursor: pointer; }
+:is(glass-tune, glass-lab) .choice input { position: absolute; opacity: 0; pointer-events: none; }
+:is(glass-tune, glass-lab) .choice span { display: block; padding: 0.3rem 0.4rem; border-radius: 0.42rem; text-align: center; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+:is(glass-tune, glass-lab) .choice input:checked + span { background: var(--ground); color: var(--ink); }
+:is(glass-tune, glass-lab) .choice input:focus-visible + span { outline: 2px solid var(--edge); }
+
+:is(glass-tune, glass-lab) .toggle { display: flex; align-items: center; gap: 0.6rem; min-height: 1.6rem; cursor: pointer; }
+:is(glass-tune, glass-lab) [type='checkbox'] {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 0.3rem;
+  background: var(--ground);
+  cursor: pointer;
+}
+:is(glass-tune, glass-lab) [type='checkbox']:checked { border-color: var(--edge); background: var(--edge); }
+:is(glass-tune, glass-lab) [type='checkbox']:checked::before {
+  content: '';
+  width: 0.62rem;
+  height: 0.5rem;
+  background: var(--edge-ink);
+  clip-path: polygon(10% 52%, 24% 36%, 41% 56%, 78% 8%, 94% 22%, 42% 92%);
+}
+
+:is(glass-tune, glass-lab) .tint { display: grid; gap: 0.3rem; }
+:is(glass-tune, glass-lab) .tint label { display: flex; align-items: center; justify-content: space-between; }
+:is(glass-tune, glass-lab) [type='color'] { width: 2.6rem; height: 1.5rem; padding: 0; border: 1px solid var(--line-strong); border-radius: 0.4rem; background: none; cursor: pointer; overflow: hidden; }
+:is(glass-tune, glass-lab) [type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+:is(glass-tune, glass-lab) [type='color']::-webkit-color-swatch { border: 0; }
+
+:is(glass-tune, glass-lab) pre {
+  margin: 0;
+  padding: 1.05rem 1.15rem;
+  overflow-x: auto;
+  background: none;
+  font: 0.81rem/1.62 var(--font-code);
+  color: var(--ink);
+}
+:is(glass-tune, glass-lab) pre code { font: inherit; }
+:is(glass-tune, glass-lab) mark { margin: 0 -0.15em; padding: 0.1em 0.15em; border-radius: 0.25em; background: var(--edge-wash); color: inherit; }
+.d-type { color: var(--d-type); }
+.d-number { color: var(--d-number); }
+.d-word { color: var(--d-word); }
+.d-soft { color: var(--d-soft); }
+.d-string { color: var(--d-string); }
+
+:is(glass-tune, glass-lab) .copy {
+  position: absolute;
+  inset: 0.6rem 0.6rem auto auto;
+  padding: 0.25rem 0.6rem;
+  border: 0;
+  border-radius: 0.42rem;
+  background: var(--pane-2);
+  color: var(--ink-2);
+  font: 500 0.8rem/1.4 var(--font-text);
+  cursor: pointer;
+}
+:is(glass-tune, glass-lab) .copy:hover { background: var(--edge-wash); color: var(--ink); }

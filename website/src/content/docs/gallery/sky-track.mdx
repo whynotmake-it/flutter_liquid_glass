@@ -1,0 +1,68 @@
+---
+title: Sky track
+description: A switch whose track is a sky, stars while it is off, the sun up while it is on, and dusk in between.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/sky_track"
+  code="none"
+  alt="A finger drags the thumb of a switch slowly across. The stars on its track fade, the sky goes through a violet dusk, and the sun rises on a blue day."
+/>
+
+Switch it on and the day breaks: the stars go out, the sky passes through dusk, the sun comes up.
+The track has no animation of its own. It runs on the spring that turns a stock track green, so it
+sets off when the switch changes sides and plays to the end wherever your finger stops. In a drag
+that is about 25 points in. Night falls faster than day breaks, as the green on iOS does.
+
+Of the stock switch only the track is gone. `GlassSwitchStyle.builder` stacks `SkyTrack` where a
+`GlassSwitchTrack` would be and puts iOS's own `GlassSwitchThumb` back on top. Lifted, that thumb is
+a lens, and it bends the stars it passes over.
+
+```dart
+GlassSwitchStyle(
+  builder: (context, details) => Stack(
+    children: [
+      Positioned.fill(child: SkyTrack(details: details)),
+      Positioned.fill(child: GlassSwitchThumb(details: details)),
+    ],
+  ),
+)
+```
+
+`SkyTrack` isn't in the package. Copy it from the file at the end of this page.
+
+## Worth taking
+
+**Write the picture as a function of progress.** The painter repaints on `details.progress` and
+works out everything from that one number. The stars fade faster than the sky brightens because
+their opacity is squared:
+
+```dart
+final stars = math.pow(1 - t, 2).toDouble();
+final sun = Offset(high * 0.62, high * (1.5 - t));
+```
+
+For a sky that follows the finger, work the number out from `details.thumb`, the frame of the thumb,
+as [Day track](/gallery/day-track/) does from its lens.
+
+**Measure in track heights.** Each star is kept as a share of the height, so the same sky fits a
+switch of any size.
+
+**Mirror the canvas once.** In a right-to-left language the thumb travels the other way. Two calls
+at the top turn the whole sky with it, and nothing below them has to know:
+
+```dart
+if (mirrored) {
+  canvas
+    ..translate(size.width, 0)
+    ..scale(-1, 1);
+}
+```
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/sky_track.dart" />
+
+See also: [Switch](/widgets/switch/), [Lamp switch](/gallery/lamp-switch/), [Day
+track](/gallery/day-track/).

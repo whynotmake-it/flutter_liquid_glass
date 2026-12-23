@@ -1,0 +1,80 @@
+---
+import bloom from '../../../../packages/apple_liquid_glass/example/assets/backdrops/bloom.webp';
+import city from '../../../../packages/apple_liquid_glass/example/assets/backdrops/city.webp';
+import { href, sourceUrl } from '../../site.mjs';
+---
+
+<glass-hero class="hero">
+  <img class="photo on-light" src={bloom.src} alt="" fetchpriority="high" />
+  <img class="photo on-dark" src={city.src} alt="" fetchpriority="high" />
+  <h1>
+    <span class="line">Liquid Glass</span>
+    <span class="line">for Flutter</span>
+  </h1>
+  <canvas aria-hidden="true"></canvas>
+  <p class="hint">This is the renderer's own shader, running in your browser. Drag the glass.</p>
+</glass-hero>
+
+<div class="under">
+  <p>
+    iOS 27's controls, bars, sheets and menus, drawn on real liquid glass: it bends, blurs and lights
+    what lies under it, in the same frame. On iOS, Android, macOS, Windows and Linux.
+  </p>
+  <nav aria-label="Start here">
+    <a class="primary" href={href('/guide/first-app/')}>Build your first app</a>
+    <a href={href('/widgets/')}>See every widget</a>
+  </nav>
+  <ul>
+    <li><a href={href('/guide/overview/#where-it-stands')}>A beta, installed from Git</a></li>
+    <li><a href={href('/guide/install/')}>Flutter 3.47.1 or newer</a></li>
+    <li><a href={href('/guide/renderers/')}>A simpler glass on the web</a></li>
+    <li><a href={sourceUrl('LICENSE')}>Apache License 2.0</a></li>
+  </ul>
+</div>
+
+<style>
+  @font-face {
+    font-family: 'Archivo Hero';
+    src: url('../../assets/fonts/archivo-hero.woff2') format('woff2');
+    font-display: block;
+  }
+  .hero { position: relative; display: block; padding: clamp(3.5rem, 8.5vw, 8rem) var(--edge-pad) clamp(5rem, 11vw, 11rem); overflow: hidden; }
+  .photo { position: absolute; inset-block: 0; inset-inline: 56% 0; width: 44%; height: 100%; object-fit: cover; }
+  :global([data-theme='light']) .on-dark, :global([data-theme='dark']) .on-light { display: none; }
+  h1 {
+    position: relative;
+    margin: 0;
+    font: 400 clamp(3rem, 13.7vw, 17rem) / 0.94 'Archivo Hero', var(--font-text);
+    letter-spacing: -0.045em;
+    color: var(--ink);
+    white-space: nowrap;
+    user-select: none;
+  }
+  .line { display: block; width: max-content; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; touch-action: pan-y; }
+  .glazed canvas { opacity: 1; }
+  canvas:global(.over) { cursor: grab; }
+  canvas:global(.held) { cursor: grabbing; }
+  .hint { position: absolute; inset-inline: var(--edge-pad) calc(44% + 1rem); inset-block-end: 0.9rem; margin: 0; font-size: 0.9rem; color: var(--quiet); pointer-events: none; opacity: 0; }
+  .glazed .hint { opacity: 1; }
+  @media (max-width: 50rem) {
+    .hero { padding-block: 2.2rem 20rem; }
+    h1 { font-size: 13.6vw; }
+    .photo { inset: calc(2.2rem + 26vw) 0 3.8rem; width: 100%; height: calc(100% - 6rem - 26vw); }
+    .hint { inset-inline-end: var(--edge-pad); inset-block-end: 0; min-height: 3.3rem; }
+  }
+  .under { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.5rem 4rem; padding: 0.5rem var(--edge-pad) 0; }
+  .under p { margin: 0; max-width: 40rem; font-size: clamp(1.15rem, 1rem + 0.6vw, 1.45rem); line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+  nav { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+  nav a { padding: 0.7rem 1.15rem; border-radius: 0.6rem; color: var(--ink); background: var(--pane); text-decoration: none; font-weight: 600; }
+  nav a:hover { background: var(--pane-2); }
+  nav .primary { background: var(--edge); color: var(--edge-ink); }
+  nav .primary:hover { background: color-mix(in srgb, var(--edge) 88%, var(--ink)); }
+  .under ul { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 0.35rem 2rem; margin: 0; padding: 0; list-style: none; font-size: 0.98rem; }
+  .under li a { color: var(--quiet); text-decoration-color: var(--line-strong); text-underline-offset: 0.25em; }
+  .under li a:hover { color: var(--ink); }
+</style>
+
+<script>
+  import '../../scripts/glass-hero.ts';
+</script>

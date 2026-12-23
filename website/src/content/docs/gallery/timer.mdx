@@ -1,0 +1,79 @@
+---
+title: Timer
+description: A kitchen timer with a ring of glass to dial the minutes on, rolling digits, and a card that shrinks to a pill when the time runs.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="apps/timer"
+  alt="A finger drags a white knob round a glass ring. The knob turns to clear glass under the finger and the minutes in the middle roll with it. A tap on Start shrinks the card of presets into a pill, two round buttons part from it, and the seconds count down as sand drains from the ring."
+/>
+
+This is the whole app but for its picture: `Photo` holds this site's, so give the `Image` in
+`TimerPage` a photo of your own. Open `TimerPage` as a page of an app that has a `GlassScope` and a
+`GlassToaster` above its navigator, as in [Your first app](/guide/first-app/). Without the scope glass
+draws flat, and without the toaster the toast at the end throws.
+
+## How it is built
+
+### The ring is glass with a hole
+
+`GlassSurface.outline` takes a border, `GlassPathBorder` makes one of any path, and a path may have a
+hole. Two ovals and `PathFillType.evenOdd` make a ring:
+
+<Source path="website/demos/lib/demos/apps/timer.dart" region="ring" title="The outline" />
+
+Liquid glass bends and lights both edges, the inner one too. `GlassPathBorder` takes a function, so
+keep it static or at the top level: a closure made in `build` is a new outline on every build.
+
+### One value is the clock
+
+`_left` holds the seconds that are left. Dialing springs it to a number, Start animates it to zero
+at the pace of a clock, and Pause sets the target to where it stands:
+
+<Source path="website/demos/lib/demos/apps/timer.dart" region="count" title="Dial, run, pause, stop" />
+
+The sand, the knob and the digits all read `_left`, so none of them can disagree. `_seconds` is a
+`MotionSelection` of whole seconds. While the timer runs it changes once a second, and the digits
+rebuild only then.
+
+`completion` hears `true` when the count got to zero, and the toast shows. A pause or a stop takes the
+value over before that, so it hears `false`.
+
+The order in `_run` matters. The last transaction before a frame also animates what the layout moves
+in it, so `_show` comes after the count. The other way round the islands of a six minute timer would
+take six minutes to get to their places.
+
+### The knob counts turns
+
+A `DragInteraction` reports how far the finger went. The knob adds that to where it began and takes
+the angle, so the finger may start anywhere on the dial. The step from the last angle is kept under
+half a turn either way, so the knob does not jump from 59 back to 1 at the top:
+
+<Source path="website/demos/lib/demos/apps/timer.dart" region="knob" title="The knob" />
+
+A `CommandInteraction` beside it takes the arrow keys and a screen reader's adjustments, a minute
+each.
+
+### The card becomes the pill
+
+The presets and the pill are one `GlassIsland` with one `id`, and only its rectangle and its child
+differ. In a `GlassContainer` a rebuild is enough: the glass flows from one layout to the other. Start
+is an island with an `id` too, so it shrinks into the round pause button, and the stop button parts
+from it.
+
+<Source path="website/demos/lib/demos/apps/timer.dart" region="islands" title="The islands" />
+
+## Take it further
+
+- Keep the time at which the timer ends as a `DateTime`, and set `_left` from it when the app comes
+  back from the background.
+- Run several timers and give each pill an island of its own.
+- Play a haptic each time `_raw` passes a minute.
+
+The widgets of this page: [outlines](/glass/outlines/),
+[containers and islands](/glass/containers/), [MotionValue](/motion/values/),
+[text that rolls](/motion/text-and-symbols/), [gestures](/motion/gestures/),
+[lenses and magnifiers](/glass/lenses/) and [toast](/widgets/toast/).

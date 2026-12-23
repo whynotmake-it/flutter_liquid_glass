@@ -1,0 +1,9 @@
+class const VentSwitch({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class const Settings({required final bool haptics}) {}
+
+const settings = Settings(haptics: true);
+final List<Interaction> _interactions = [PressInteraction()];

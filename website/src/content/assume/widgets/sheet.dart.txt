@@ -1,0 +1,44 @@
+import 'package:go_router/go_router.dart';
+
+final rootKey = GlobalKey<NavigatorState>();
+
+const stops = <String>['Harbour', 'Lighthouse'];
+
+int remaining = 0;
+
+GlassSheetController sheet = GlassSheetController();
+
+bool saved = false;
+
+class Draft extends StatelessWidget {
+  const Draft({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class CoastWalkPage extends StatelessWidget {
+  const CoastWalkPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class WalkPage extends StatelessWidget {
+  const WalkPage(this.id, {super.key});
+
+  final String id;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class SheetPage extends Page<void> {
+  const SheetPage({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) =>
+      glassSheetRoute(context: context, builder: (context) => child);
+}

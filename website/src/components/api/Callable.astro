@@ -1,0 +1,50 @@
+---
+import { sourceUrl } from '../../site.mjs';
+import Doc from './Doc.astro';
+import Entries from './Entries.astro';
+import Signature from './Signature.astro';
+
+interface Props {
+  own: string;
+  title: string;
+  anchor: string;
+  entry: any;
+  words?: string[];
+  /** The signature as HTML; unset where the parameters below say it all. */
+  signature?: string;
+  /** What to say in place of a long signature whose parameters the page explains elsewhere. */
+  folded?: string;
+  params?: any[];
+  /** The anchor of the constructor that takes the same parameters, and its name. */
+  sameAs?: { href: string; title: string };
+}
+const { own, title, anchor, entry, words = [], signature, folded, params = [], sameAs } = Astro.props;
+const overrides = entry.overrides && !entry.overrides.startsWith('http') ? entry.overrides : undefined;
+---
+
+<section class="api-callable">
+  <div class="api-entry-head">
+    <h3 id={anchor}><a class="api-name" href={`#${encodeURIComponent(anchor)}`}>{title}</a></h3>
+    {entry.deprecated !== undefined && <span class="api-word is-deprecated">deprecated</span>}
+    {words.map((word) => <span class="api-word">{word}</span>)}
+    {entry.source && (
+      <a class="api-source" href={sourceUrl(entry.source.path, entry.source.line)} aria-label={`Source of ${title}`}>source</a>
+    )}
+  </div>
+  {
+    signature &&
+      (folded ? (
+        <details class="api-fold">
+          <summary>{folded}</summary>
+          <Signature html={signature} />
+        </details>
+      ) : (
+        <Signature html={signature} />
+      ))
+  }
+  {entry.deprecated && <p class="api-deprecated">{entry.deprecated}</p>}
+  {entry.doc && <Doc text={entry.doc} own={own} />}
+  {overrides && !entry.doc && <Doc text={`Overrides [\`${overrides.split('/')[1].replace('#', '.')}\`](api:${overrides.replaceAll(' ', '%20')}).`} own={own} />}
+  {sameAs && <p class="api-same">Takes the parameters of <a href={sameAs.href}><code>{sameAs.title}</code></a>.</p>}
+  {params.length > 0 && <Entries entries={params} own={own} level="h4" />}
+</section>

@@ -1,0 +1,246 @@
+---
+title: Menus, sheets and alerts
+description: "The laws of what comes over a page: a sheet that follows a finger and picks its height, a button that melts into a menu, a popover that finds its side, and the timing of alerts and full-screen pages."
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Subtypes from '~/components/Subtypes.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="laws/menu"
+  code="closed"
+  alt="A round glass button melts into a menu of four rows and back. For a moment the two are one body with a neck between them. A plot beside it draws the progress, the rows fading in and the glyph fading out."
+/>
+
+A law is the movement of one presentation as a class, without the widget. For a menu, a sheet or an alert as iOS
+has it, take [`GlassMenuAnchor`](/widgets/menu/), [`showGlassSheet`](/widgets/sheet/) or
+[`showGlassAlert`](/widgets/alert/), which run these already. Take the law when you draw the thing yourself, or need
+to know where it would stand.
+
+These laws move and place. What puts a layer over the page, holds the focus and takes the back gesture is a
+[presentation](/motion/presentations/); most of the motions here have `open` and `leave` and drop into one.
+[The laws of iOS motion](/motion/laws/) shows how to host them.
+
+## Come and go
+
+Three presentations are a single spring each:
+
+| Law | What it moves | Spring |
+| --- | --- | --- |
+| `AlertMotion` | The alert shrinks from 1.2 times its size while it and the dimming fade in. It leaves by fading at its size | 0.275 s |
+| `FullScreenMotion` | A page comes up from the bottom edge | 0.344 s |
+| `PopoverMotion` | The popover grows out of the tip of its arrow | 0.345 s with a small overshoot; 0.373 s on the way out |
+
+Read `pose` from the alert and the popover and hand it to a [`MotionTransition`](/motion/transitions/);
+`FullScreenMotion.progress` runs from 0 to 1 and takes the height of the page, so it knows when it has arrived.
+All three turn around where they stand when somebody dismisses them early. Under Reduce Motion the alert and the
+popover only fade.
+
+`ToastMotion` has no counterpart on iOS, so its numbers are the library's own. It is a set of static values and no
+motion: `ToastMotion.planner` moves the stack in a [`MotionLayout`](/motion/layout/), `ToastMotion.drag` is the
+resistance to a finger that pulls the wrong way, and `ToastMotion.dismisses` says whether a swipe up was enough: 16
+points, or 300 points a second.
+
+## Follow a finger and pick a height
+
+<Demo
+  id="laws/sheet"
+  code="closed"
+  alt="A glass sheet peeks in from the bottom edge. A flick sends it to half the height, where it still floats, and a second one to the top, where it docks at the edges and turns opaque. The plot draws its height, its dock and its fill."
+/>
+
+A detent is a height a sheet rests at. `SheetLayout` turns the ones you name into points. Give it the size of the page
+and the detents, and `SheetMotion.layout` takes the result whenever either changes. Until the first one the sheet has
+no height to go to, and `open` waits for it. `resolve` returns the `SheetDetentHeights`, if all you want is the numbers.
+
+`SheetMotion` does the rest. Feed it the drag. A slow release settles on the detent nearest to the finger. From 250
+points a second on, the motion looks 0.099 seconds ahead of the finger and takes the detent nearest to that, and from
+1000 it goes at least one detent further. It settles on a spring of 0.344 seconds that swings past a little. A sheet
+that still floats at its largest detent stretches by up to 100 points when it is pulled over it. Then draw what the
+motion says:
+
+<Source path="website/demos/lib/demos/laws/sheet.dart" region="frame" />
+
+| Read | For |
+| --- | --- |
+| `visibleRect` | Where the sheet is. A small one floats 8 points from the edges, and one of 100 points or less is a capsule 28 points from them |
+| `dock` | How far it has come to the edges of the screen, 0 to 1 |
+| `fill` | How far its glass has turned into an opaque ground |
+| `dimming` | The shade on the page behind, 0 to 1, to multiply with the opacity of your color |
+| `recede` | How far a docked sheet beneath steps back |
+| `scale` | How much smaller than the page it is drawn while it floats, with the swell under a finger |
+| `bottomRadius`, `topRadiusFor` | Its corners at full size, so multiply them by `scale` |
+
+`animateTo` goes to a height from code, `pick` to one a person chose, and `tapDragHandle` to the next one up, or from
+the top back to the smallest. `drainEvents` tells you what happened:
+
+| `SheetEvent` | |
+| --- | --- |
+| `SheetDetentChanged` | It settles on another height, `byUser` unless `animateTo` sent it there |
+| `SheetDismissed` | A drag closed it. A form sheet only asks to: you close it |
+| `SheetDismissRefused` | A sheet that must not close came down more than 50 points under a finger, and springs back. Ask about unsaved changes here |
+
+A sheet that grows out of a button hands you a `SheetZoom` in `zoom`: the rect, its radius and how
+much of the button still shows.
+
+### Where a sheet stands
+
+A window decides the form of a sheet, and `SheetStance.of` says which. It gives a card only when you ask for one with
+`form: true`:
+
+| Stance | How the sheet stands |
+| --- | --- |
+| `EdgeAttachedSheetStance` | On the bottom edge and as wide as the window: a phone held upright, a narrow tablet window |
+| `FloatingSheetStance` | Clear of the edges at every height, all corners 32 points: a wide tablet window |
+| `FormSheetStance` | A card in the middle that stays put under a finger. It leaves when the drag ends 450 points down or faster than 1000 a second |
+| `FullScreenSheetStance` | Over everything: a window too low for more, such as a phone on its side |
+
+`SheetStance.formSize` gives the size of the card, and `SheetLayout.recede` a `SheetRecede` for the sheets under a
+stack: they shrink about their top edge until 16 points of margin show at each side, 20 on a phone wider than 402.
+
+## Melt a button into a menu
+
+`MenuMotion` runs one progress and draws two bodies from it. The menu grows from half the height of the button; the button
+shrinks to a quarter and slides toward it. While they are close, their outlines are blurred together, which makes the
+neck in the demo.
+
+`rootBody` is what to draw. It is a `MenuBody`: a rounded rect as `shape`, or an `outline` while the two are one. A
+`GlassFrame` takes either:
+
+<Source path="website/demos/lib/demos/laws/menu.dart" region="frame" />
+
+<Aside type="caution" title="Two methods called select">
+`MenuMotion.select` chooses a row, at a time you give. It hides the `select` with which you read a value from every
+other motion, so `menu.select((menu) => menu.progress)` does not compile. Write
+`MotionSelect(menu).select((menu) => menu.progress)`.
+</Aside>
+
+The rows go where `contentRect` says, at `contentScale`, `contentOpacity` and `contentBlur`, clipped to `menuBlob`. The
+button's glyph has the same as `buttonLookOpacity`, `buttonLookBlur` and `buttonBlob`. Both blobs are a `MenuBlob`, a rect
+that knows the size it was scaled from.
+
+| | |
+| --- | --- |
+| Opens on | 0.35 s, damping 0.75 |
+| Closes on | 0.49 s, damping 0.8 |
+| A context menu does both on | 0.284 s, damping 0.81 |
+| A submenu opens on | 0.395 s, damping 0.86 |
+| Rows that appear while it is open | Grow it on 0.565 s, damping 0.84 |
+
+Reduce Motion fades a button's menu in and out at its place, with no neck. `fadesInPlace` tells you so. A context menu
+still opens by its morph and only fades on the way out.
+
+### Its rows
+
+A plain `itemCount` makes equal rows. For anything else, describe the rows as `MenuSpec`s and let `MenuLayout.build` place
+them:
+
+```dart
+final menu = MenuMotion(
+  source: MenuSource(button),
+  bounds: const Size(402, 874),
+  padding: const EdgeInsets.only(top: 62, bottom: 34),
+  layout: ({required reversed}) => MenuLayout.build(
+    const [
+      MenuRowSpec(title: 'Rename', hasIcon: true),
+      MenuRowSpec(title: 'Move to', hasIcon: true, submenu: true),
+      MenuDividerSpec(),
+      MenuSectionSpec(
+        title: 'Sort',
+        singleSelection: true,
+        children: [
+          MenuRowSpec(title: 'By name', marked: true),
+          MenuRowSpec(title: 'By date'),
+        ],
+      ),
+    ],
+    reversed: reversed,
+  ),
+);
+```
+
+It is `reversed` for a menu that opens upward, so that the first row stays next to the button. `MenuLayout.build`
+measures no text: each title gets one line unless you give it `titleLines`. A row with a `submenu` opens nothing until
+you set `submenuLayout` on the motion.
+
+<Subtypes of="MenuSpec" />
+
+A `MenuSpecSize` turns the first rows of a section into cells beside each other: four with `MenuSpecSize.small`, three
+with `MenuSpecSize.medium`, and the rest stay rows below them. `MenuSpecSize.palette` makes a strip of all.
+`GlassMenuMetrics` holds the measures, 250 points wide with rows of 42.
+
+A `MenuLayout` then holds two lists. Each `MenuPlaced` is something to draw, its `MenuPlacedKind` telling a row from a
+header, a separator or a cell. Each `MenuTarget` is something to touch, and its `MenuTargetKind` says what a tap does:
+run an action, open a submenu or go back.
+
+### Its touches
+
+You recognize the gesture and tell the motion what came of it: `openAfterTap`, `holdOpen` for a finger that stays and
+slides onto a row, `select`, `highlight`, `back`, `close`. A finger on the open menu goes to `pointerDown`, `pointerMove`
+and `pointerUp`; the menu stretches after it and `touchGlow` lights the spot. That chooses nothing yet: `highlight` what
+`rowAt` finds as the finger moves, and `select` it at the lift. Both count in the menu's targets, which leave out
+disabled rows. `areaAt` returns a `MenuArea`:
+
+<Values of="MenuArea" />
+
+What you act on comes out of `drainEvents` as a `MenuEvent`. `MenuHighlightChanged` is the moment for a haptic,
+`MenuActivated` the one to run the action. The menu then closes by itself, unless the row's `keepsOpen` or the menu's
+`dismissOnSelect` says otherwise.
+
+An open submenu is a `MenuCard` in `cards`, on top of the list it came from. `cardGlow` and `cardFlex`, a `MenuFlexShape`,
+are the touch on it.
+
+### Its source
+
+`MenuSource` is the rect the menu grows from. For one button in a capsule of several, use a `MenuCapsuleSource`, which knows
+both. `sourceMoved` follows a source that moves while the menu is open, in the coordinates of the screen, and the menu
+closes into it there. `MenuMotion.place` returns the `MenuPlacement` a menu of some size gets, without running
+anything.
+
+A context menu has no button. `MenuMotion.context` takes a `MenuAttachment` with the view that is held and the preview
+lifted off it and stands 16 points from the preview. Where the two don't fit, `previewShift` says how far to move the
+preview. Before that comes the hold, here of a view 300 points long:
+
+```dart
+final hold = ContextHoldMotion();
+
+late final scale = hold.select((hold) => 1 + hold.growth / 300);
+```
+
+`ContextHoldMotion` grows the held view, by nothing for the first 0.184 seconds and then by up to 15 points along its
+longer side. It opens no menu itself. Call `down` and `release` from your long press, and open the menu after 0.78
+seconds, `ContextHoldMotion.openAfter`, or when a finger lifts after `ContextHoldMotion.commitAfter`, 0.42. A finger that
+lifts earlier opens nothing, and the view drops back. Under Reduce Motion the view does not grow.
+
+## Point at something
+
+<Demo
+  id="laws/popover"
+  code="closed"
+  alt="A red glass pin on a map of the coast is dragged across the bay. Its note closes, and opens again where the pin lands: above it where there is room, below it near the top edge, with the arrow on the pin."
+/>
+
+`placePopover` finds the side of the source where a box fits. It tries above, below, trailing and leading, and the place
+where the box slides least wins. `PopoverShape` then draws box and arrow as one outline:
+
+<Source path="website/demos/lib/demos/laws/popover.dart" region="place" />
+
+`size` is what your content would like. The `PopoverPlacement` it returns has the box as `content` and the tip of the
+arrow as `anchor`, which is the point to scale about. Lay your content out in `content`: where no side has the room, the
+box is smaller than you asked, unless you allow it to cover the source with `canOverlapSource`. It keeps 10 points from
+the sides of the window and out of the safe area you pass as `padding`.
+
+`permittedArrowDirections` limits the sides it tries, as a set of `GlassPopoverArrowDirection`:
+
+<Values of="GlassPopoverArrowDirection" />
+
+Take the shape alone for a bubble on a chart or a callout in a tour. `PopoverShape.path` works on any canvas, and
+`PopoverShape.outline` is a `GlassOutline`, the form in which glass takes a shape that is no rounded rect.
+
+## Everything on this page
+
+<ApiIndex />

@@ -1,0 +1,246 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { demoWith, mediaOf } from '../../lib/demos';
+import { sourceUrl } from '../../site.mjs';
+import Recording from '../Recording.astro';
+import './api.css';
+import './page.css';
+import Callable from './Callable.astro';
+import Doc from './Doc.astro';
+import Entries from './Entries.astro';
+import Rows from './Rows.astro';
+import Signature from './Signature.astro';
+import { api, href, importOf, kindInWords, libraryName, libraryPath, linkTo, ownerPage } from './model.mjs';
+import { headingsOf, planOf } from './plan.mjs';
+import { sidebarFor } from './sidebar.mjs';
+import { docHtml, firstParagraph, inlineHtml, inlineText, plain } from './text.mjs';
+
+const { symbol } = Astro.props;
+const { symbols } = api();
+const plan = planOf(symbol);
+const own = symbol.id;
+const summary = firstParagraph(symbol.doc);
+const rest = symbol.doc.trimStart().slice(summary.length).trim();
+const page = ownerPage(symbol);
+const demo = page && (await demoWith(page.slug, own));
+const media = demo ? mediaOf(demo) : null;
+const importLine = `import '${importOf(symbol)}';`;
+const chain = symbol.superclasses
+  .filter((type: any) => !['Diagnosticable', 'DiagnosticableTree'].includes(inlineText(type)))
+  .toReversed();
+const listOf = (types: any[] = []) => types.map((type) => inlineHtml(type, own)).join(', ');
+const showsSignature =
+  !['class', 'mixin', 'enum'].includes(symbol.kind) || (symbol.typeParameters?.length ?? 0) > 0;
+const isSealed = symbol.modifiers.includes('sealed');
+const manySubtypes = !isSealed && plan.subtypes.length > 10;
+const path = symbol.source.path.replace(/^packages\/[^/]+\/lib\/src\//, '');
+const size = symbol.name.length * 0.68;
+const memberHref = (member: any) => (member.ref ? linkTo(member.ref) : undefined);
+---
+
+<StarlightPage
+  frontmatter={{
+    title: symbol.name,
+    description: `${kindInWords(symbol)} in ${symbol.package}`,
+    head: [
+      { tag: 'meta', attrs: { name: 'description', content: plain(summary) } },
+      { tag: 'meta', attrs: { property: 'og:description', content: plain(summary) } },
+    ],
+    pagefind: false,
+    prev: false,
+    next: false,
+  }}
+  headings={headingsOf(symbol, plan)}
+  sidebar={sidebarFor(symbol)}
+>
+  <style is:inline set:html={`:root{--api-name:${size.toFixed(1)}}`}></style>
+  {symbol.deprecated !== undefined && <p class="api-deprecated">Deprecated. {symbol.deprecated}</p>}
+  {summary && <div class="api-lead" set:html={docHtml(summary, own)} />}
+  {
+    media && (
+      <a class:list={['api-shot not-content', media.frame, { foot: page.foot }]} style={`--ratio:${media.frame === 'phone' ? 2.4 : Math.max(1.8, media.width / media.height)}`} href={href(`/${page.slug}/`)} aria-label={`${page.title}, with its demos`}>
+        <demo-stage>
+          <Recording id={demo!} media={media} alt="" />
+        </demo-stage>
+      </a>
+    )
+  }
+  <dl class="api-facts">
+    <div class="is-import">
+      <dt>Import</dt>
+      <dd class="api-import"><code set:html={importLine.replace(/\/(?=[^/]*$)/, '/<wbr>')} /><button type="button" data-copy={importLine}>Copy</button></dd>
+    </div>
+    {
+      page && (
+        <div>
+          <dt>Explained in</dt>
+          <dd><a href={href(`/${page.slug}/`)}>{page.title}</a></dd>
+        </div>
+      )
+    }
+    {
+      chain.length > 0 && (
+        <div>
+          <dt>Extends</dt>
+          <dd>
+            <ol class="api-chain">
+              {chain.map((type: any) => <li set:html={`<code class="api-type">${inlineHtml(type, own)}</code>`} />)}
+            </ol>
+          </dd>
+        </div>
+      )
+    }
+    {
+      [
+        ['Implements', symbol.implements],
+        ['Mixes in', symbol.mixins],
+        ['On', symbol.on],
+      ].map(
+        ([label, types]: any) =>
+          types?.length > 0 && (
+            <div>
+              <dt>{label}</dt>
+              <dd><code class="api-type" set:html={listOf(types)} /></dd>
+            </div>
+          ),
+      )
+    }
+    <div>
+      <dt>Libraries</dt>
+      <dd>
+        {
+          symbol.libraries.map((uri: string, index: number) => (
+            <>
+              {index > 0 && ', '}
+              <a href={href(libraryPath(uri))}>{libraryName(uri)}</a>
+            </>
+          ))
+        }
+      </dd>
+    </div>
+    <div>
+      <dt>Source</dt>
+      <dd><a href={sourceUrl(symbol.source.path, symbol.source.line)}>{path}, line {symbol.source.line}</a></dd>
+    </div>
+  </dl>
+
+  {showsSignature && <Signature html={inlineHtml(symbol.signature, own)} />}
+  {rest && <div class="api-about"><Doc text={rest} own={own} shift={2} /></div>}
+
+  {
+    plan.subtypes.length > 0 && (
+      <>
+        <h2 id="subtypes">Subtypes</h2>
+        {isSealed && <p>A sealed class: these are all there are, so a switch over them needs no default.</p>}
+        {manySubtypes ? (
+          <ul class="api-names">
+            {plan.subtypes.map((subtype: any) => (
+              <li><a href={linkTo(subtype.id)} data-api={subtype.id}>{subtype.name}</a></li>
+            ))}
+          </ul>
+        ) : (
+          <Rows
+            names
+            caption={`Subtypes of ${symbol.name}`}
+            rows={plan.subtypes.map((subtype: any) => ({
+              name: subtype.name,
+              id: subtype.id,
+              href: linkTo(subtype.id),
+              html: docHtml(subtype.summary),
+            }))}
+          />
+        )}
+      </>
+    )
+  }
+
+  {plan.values.length > 0 && <><h2 id="values">Values</h2><Entries entries={plan.values} own={own} /></>}
+  {plan.params.length > 0 && <><h2 id="parameters">Parameters</h2><Entries entries={plan.params} own={own} /></>}
+  {
+    plan.constructors.length > 0 && (
+      <>
+        <h2 id="constructors">Constructors</h2>
+        {plan.constructors.map(({ short, ...entry }: any) => <Callable own={own} {...entry} />)}
+      </>
+    )
+  }
+  {
+    plan.statics.length > 0 && (
+      <>
+        <h2 id="static-methods">Static methods</h2>
+        {plan.statics.map((entry: any) => <Callable own={own} {...entry} />)}
+      </>
+    )
+  }
+  {plan.constants.length > 0 && <><h2 id="constants">Constants</h2><Entries entries={plan.constants} own={own} /></>}
+  {
+    plan.properties.length > 0 && (
+      <>
+        <h2 id="properties">Properties</h2>
+        {plan.absorbed > 0 && (
+          <p>
+            Beside these, each parameter of <a href={`#${plan.constructors[0].anchor}`}><code>{plan.constructors[0].title}</code></a> is
+            a property of the same name.
+          </p>
+        )}
+        <Entries entries={plan.properties} own={own} />
+      </>
+    )
+  }
+  {
+    plan.methods.length > 0 && (
+      <>
+        <h2 id="methods">Methods</h2>
+        {plan.methods.map((entry: any) => <Callable own={own} {...entry} />)}
+      </>
+    )
+  }
+  {
+    plan.operators.length > 0 && (
+      <>
+        <h2 id="operators">Operators</h2>
+        {plan.operators.map((entry: any) => <Callable own={own} {...entry} />)}
+      </>
+    )
+  }
+  {
+    (plan.inherited.length > 0 || plan.overrides.length > 0) && (
+      <>
+        <h2 id="inherited">Inherited</h2>
+        {plan.inherited.map((group: any) => {
+          const parent = symbols[group.from];
+          const name = parent?.name ?? group.from;
+          const link = parent ? linkTo(parent.id) : group.url;
+          return group.members.length === 0 ? (
+            <p class="api-fold-line">Everything of {link ? <a href={link}><code>{name}</code></a> : <code>{name}</code>}.</p>
+          ) : (
+            <details class="api-fold">
+              <summary>From <code>{name}</code>, {group.members.length} {group.members.length === 1 ? 'member' : 'members'}</summary>
+              <ul class="api-names">
+                {group.members.map((member: any) => (
+                  <li><a href={memberHref(member)} data-api={member.ref}>{member.name}</a></li>
+                ))}
+              </ul>
+            </details>
+          );
+        })}
+        {plan.overrides.length > 0 && (
+          <details class="api-fold">
+            <summary>Overridden from Flutter and Dart, {plan.overrides.length}</summary>
+            <ul class="api-names">
+              {plan.overrides.map((member: any) => (
+                <li id={member.name}>
+                  <a href={sourceUrl(member.source.path, member.source.line)}>{member.name}</a>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </>
+    )
+  }
+</StarlightPage>
+
+<script>
+  import '../../scripts/api-page.ts';
+</script>

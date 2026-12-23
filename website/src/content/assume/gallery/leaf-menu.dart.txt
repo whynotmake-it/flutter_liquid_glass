@@ -1,0 +1,14 @@
+import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass_example/looks/leaf_menu.dart';
+
+late List<GlassMenuEntry> entries;
+
+class LeafRow extends StatelessWidget {
+  const LeafRow(this.details, this.item, {super.key});
+
+  final GlassMenuRowDetails details;
+  final GlassMenuItem item;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

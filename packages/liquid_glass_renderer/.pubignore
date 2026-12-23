@@ -5,11 +5,10 @@ example/integration_test/
 example/test/
 example/tool/
 example/test_driver/
-example/lib/glint_ab_main.dart
-example/lib/pages/glint_ab_page.dart
 example/macos/DerivedData/
 test/src/failures/
 test/src/goldens/
+test_fixes/
 **/.snaptest/
 
 # Repository-only media that the package README does not use. The generated

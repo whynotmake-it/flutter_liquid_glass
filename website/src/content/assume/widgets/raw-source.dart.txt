@@ -1,0 +1,10 @@
+class Compass extends _AppPage {
+  const Compass({super.key});
+}
+
+class MapPage extends _AppPage {
+  const MapPage({super.key});
+}
+
+late bool isDown;
+late MotionSource source;

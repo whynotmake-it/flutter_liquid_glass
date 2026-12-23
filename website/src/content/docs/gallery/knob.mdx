@@ -1,0 +1,58 @@
+---
+title: A knob on a rubber band
+description: A glass knob on a rubber band, written from nothing, and a replay that plays your own touch back in slow motion.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="moves/knob"
+  code="none"
+  alt="A finger drags a glass knob away from its place, slower the further it goes, and lets go: it springs back past the middle and settles. Below, a finger moves a slider and a second knob repeats the same path."
+/>
+
+Drag the knob, then move the slider under it. The second knob goes through what yours did, forward and
+back, at any speed. The path of the knob was never stored. The replay feeds the touches it recorded to a
+fresh knob and asks where that one is at a given time.
+
+That works because `KnobMotion` never looks at a clock. Every input carries its own time, every
+command takes one, and the knob is a function of what it heard.
+
+## Worth taking
+
+**Follow a finger.** A `Motion` that is also a `PointerFollower` hears a touch from `FollowInteraction`:
+down, move, then up or cancel. While the finger is down it writes the position, and on release it hands
+the speed to a spring:
+
+```dart
+offset.setVelocity(t, velocity);
+offset.retarget(t, Offset.zero, spring: Spring.bouncy);
+press.retarget(t, 0, spring: Spring.smooth);
+```
+
+**Resist, and grab it anywhere.** `RubberBand.apply` turns where the finger is into where the knob
+shows. Catch the knob on its way home and `RubberBand.invert` finds the finger position that would have
+put it there, so it doesn't jump under the finger:
+
+```dart
+const band = RubberBand(-44, 44, dimension: 176);
+final from = band.invert(shown.dx);
+final x = band.apply(from + input.position.dx - start.dx);
+```
+
+`FollowInteraction` hears the touch and claims nothing. In a list, a finger that moves up or down
+still scrolls, and the knob goes home. `DragInteraction` is the one that holds a touch once it
+travels, as long as the list doesn't scroll the same way.
+
+**Keep a touch as data.** The list of inputs is enough to write a test, to chase a bug someone saw once
+on a phone, or to look at one bounce at a tenth of its speed.
+
+The file goes on where the clip stops. `OwnControlSection` stands the knob in a list beside two controls
+of the package in the app's own look: a `RawGlassSwitch` with a sun and a moon, and a `GlassButton`
+whose builder brings its own glass. `Wallpaper` there is a photo of the example app.
+
+<Source path="packages/apple_liquid_glass/example/lib/motion/own_control.dart" title="own_control.dart" />
+
+See also: [A control of your own](/motion/own-control/), [Following a finger](/motion/follow/),
+[Motions](/motion/motions/), [Testing motion](/testing/motion/).

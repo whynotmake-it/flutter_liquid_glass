@@ -1,0 +1,140 @@
+---
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import { topicOf, topics } from '../../nav.mjs';
+import { href, site } from '../../site.mjs';
+
+const base = href('/');
+const path = Astro.url.pathname.startsWith(base) ? Astro.url.pathname.slice(base.length) : Astro.url.pathname;
+const current = topicOf(path);
+const { hasSidebar } = Astro.locals.starlightRoute;
+---
+
+<div class="bar">
+  <SiteTitle />
+  <nav class="topics" aria-label="Topics">
+    {
+      topics.map((topic) => (
+        <a href={href(topic.href)} aria-current={current?.id === topic.id ? 'true' : undefined}>
+          {topic.title}
+        </a>
+      ))
+    }
+  </nav>
+  <div class="tools">
+    <Search />
+    <ThemeSelect />
+    <a class="github" href={site.repo} aria-label="Source on GitHub">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"
+        ><path
+          d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.09 1.77 1.2 1.77 1.2 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.4-5.27 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5Z"
+        ></path></svg
+      >
+    </a>
+    <button class:list={['menu', { besides: hasSidebar }]} type="button" popovertarget="topics-menu" aria-label="Topics">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h16"></path>
+      </svg>
+    </button>
+    <nav id="topics-menu" popover aria-label="Topics">
+      {
+        topics.map((topic) => (
+          <a href={href(topic.href)} aria-current={current?.id === topic.id ? 'true' : undefined}>
+            {topic.title}
+          </a>
+        ))
+      }
+      <a href={site.repo}>GitHub</a>
+    </nav>
+  </div>
+</div>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+    height: 100%;
+  }
+  .topics {
+    display: none;
+    align-self: stretch;
+    gap: 0.25rem;
+  }
+  .topics a {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding-inline: 0.7rem;
+    color: var(--quiet);
+    text-decoration: none;
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+  .topics a:hover { color: var(--ink); }
+  .topics a[aria-current] { color: var(--ink); font-weight: 600; }
+  .topics a[aria-current]::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0.7rem;
+    inset-block-end: calc(var(--sl-nav-pad-y) * -1);
+    height: 2px;
+    background: var(--dispersion-x);
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-inline-start: auto;
+  }
+  .github {
+    display: none;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 0.5rem;
+    color: var(--quiet);
+  }
+  .github:hover { color: var(--ink); background: var(--pane); }
+  .menu {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 0;
+    border-radius: 0.5rem;
+    color: var(--ink);
+    background: none;
+    cursor: pointer;
+  }
+  .menu:hover { background: var(--pane); }
+  @media (max-width: 49.99rem) {
+    .menu.besides { display: none; }
+  }
+  #topics-menu {
+    position: fixed;
+    inset: calc(var(--sl-nav-height) + 0.4rem) 0.75rem auto auto;
+    width: min(16rem, calc(100vw - 1.5rem));
+    margin: 0;
+    padding: 0.45rem;
+    border: 1px solid var(--line);
+    border-radius: 0.9rem;
+    background: var(--ground);
+  }
+  #topics-menu a { display: block; padding: 0.65rem 0.8rem; border-radius: 0.5rem; color: var(--ink); text-decoration: none; }
+  #topics-menu a:hover { background: var(--pane); }
+  #topics-menu a[aria-current] { font-weight: 600; background: var(--pane); }
+  @media (min-width: 58rem) {
+    .topics { display: flex; }
+    .menu, #topics-menu { display: none; }
+  }
+  @media (min-width: 58rem) and (max-width: 71.99rem) {
+    .bar { gap: 0.75rem; }
+    .topics a { padding-inline: 0.55rem; }
+    .topics a[aria-current]::after { inset-inline: 0.55rem; }
+  }
+  @media (min-width: 50rem) {
+    .github { display: grid; }
+  }
+</style>

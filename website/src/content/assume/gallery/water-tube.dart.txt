@@ -1,0 +1,4 @@
+import 'package:apple_liquid_glass_example/looks/water_tube.dart';
+
+late double liters;
+late double filled;

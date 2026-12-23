@@ -1,0 +1,10 @@
+include: ../../analysis_options.yaml
+
+analyzer:
+  exclude:
+    - build/**
+
+linter:
+  rules:
+    no_adjacent_strings_in_list: false
+    public_member_api_docs: false

@@ -1,0 +1,41 @@
+# Miscellaneous
+*.class
+*.log
+*.pyc
+*.swp
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+.mason/
+migrate_working_dir/
+
+# IntelliJ related
+*.iml
+*.ipr
+*.iws
+.idea/
+
+# See https://www.dartlang.org/guides/libraries/private-files
+
+# Files and directories created by pub
+.dart_tool/
+.packages
+build/
+pubspec.lock
+pubspec_overrides.yaml
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# The README animations and the tool that records them. pub.dev shows the
+# README images from the repository.
+doc/readme/
+example/tool/readme/
+
+# The dart fix goldens: old API on purpose, checked in the repository only.
+test_fixes/
+
+# The golden grids' images and their failure diffs: the repository's, as the renderer's are.
+test/goldens/goldens/
+test/goldens/failures/

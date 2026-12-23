@@ -1,0 +1,30 @@
+double get gap => 8;
+Widget get panel => const SizedBox();
+Widget get preview => const SizedBox();
+class TrailList extends StatelessWidget {
+  const TrailList({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class TrailMap extends StatelessWidget {
+  const TrailMap({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class TrailsPage extends StatelessWidget {
+  const TrailsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class CaptionPage extends StatelessWidget {
+  const CaptionPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

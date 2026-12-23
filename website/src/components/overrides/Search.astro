@@ -1,0 +1,220 @@
+---
+import { guidePages } from '../../nav.mjs';
+import { href } from '../../site.mjs';
+
+const starts = ['guide/overview', 'guide/install', 'widgets/button', 'renderer/lab']
+  .map((slug) => guidePages.find((page) => page.slug === slug))
+  .filter((page) => page !== undefined)
+  .map((page) => ({ title: page.title, url: href(`/${page.slug}/`) }));
+---
+
+<site-palette data-starts={JSON.stringify([...starts, { title: 'All names of the API', url: href('/api/') }])}>
+  <button type="button" class="palette-open" aria-label="Search" aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K /">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm4.8 11.3L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
+    </svg>
+    <span class="palette-open-label">Search</span>
+    <kbd data-shortcut></kbd>
+  </button>
+  <dialog class="palette" aria-label="Search the documentation">
+    <div class="palette-field">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm4.8 11.3L20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"></path>
+      </svg>
+      <input
+        type="text"
+        role="combobox"
+        aria-label="Search names and pages"
+        aria-expanded="true"
+        aria-controls="palette-results"
+        aria-autocomplete="list"
+        autocomplete="off"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        enterkeyhint="go"
+        placeholder="A name, a page or a word"
+      />
+      <button type="button" class="palette-close">Close</button>
+    </div>
+    <div class="palette-results" id="palette-results" role="listbox" aria-label="Results"></div>
+    <p class="palette-empty" hidden></p>
+    <p class="sr-only" role="status"></p>
+    <div class="palette-keys" aria-hidden="true">
+      <span><kbd>Up</kbd> <kbd>Down</kbd> to move</span>
+      <span><kbd>Enter</kbd> to open</span>
+      <span><kbd>Esc</kbd> to close</span>
+    </div>
+  </dialog>
+</site-palette>
+
+<script>
+  import '../../scripts/palette.ts';
+</script>
+
+<style is:global>
+  site-palette { display: contents; }
+  .palette-open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    color: var(--quiet);
+    font: inherit;
+    font-size: 0.93rem;
+    cursor: pointer;
+  }
+  .palette-open:hover { color: var(--ink); background: var(--pane); }
+  .palette-open-label, .palette-open kbd { display: none; }
+  .palette-open kbd, .palette-keys kbd {
+    padding: 0.08rem 0.36rem;
+    border-radius: 0.3rem;
+    background: var(--pane);
+    font-family: var(--font-text);
+    font-size: 0.8rem;
+    color: var(--quiet);
+  }
+  @media (min-width: 72rem) or ((min-width: 50rem) and (max-width: 57.99rem)) {
+    .palette-open {
+      justify-content: flex-start;
+      width: 12.5rem;
+      padding-inline: 0.7rem 0.45rem;
+      border: 1px solid var(--line);
+    }
+    .palette-open:hover { border-color: var(--line-strong); background: none; }
+    .palette-open-label { display: block; }
+    .palette-open kbd { display: block; margin-inline-start: auto; }
+  }
+
+  html:has(.palette[open]) { overflow: hidden; scrollbar-gutter: stable; }
+  .palette {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: var(--ground);
+    color: var(--ink-2);
+    overflow: hidden;
+  }
+  .palette[open] { display: flex; flex-direction: column; }
+  .palette::backdrop { background: var(--sl-color-backdrop-overlay); }
+  .palette-field {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0 1.1rem;
+    border-bottom: 1px solid var(--line);
+    color: var(--quiet);
+  }
+  .palette-field svg { flex: none; }
+  .palette-field input {
+    flex: 1;
+    min-width: 0;
+    height: 3.5rem;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 1.1rem;
+  }
+  .palette-field input::placeholder { color: var(--quiet); opacity: 1; }
+  .palette-close, .palette-clear {
+    flex: none;
+    padding: 0.3rem 0;
+    border: 0;
+    background: none;
+    color: var(--edge);
+    font: inherit;
+    font-size: 0.93rem;
+    font-weight: 400;
+    cursor: pointer;
+  }
+  .palette-results { flex: 1; min-height: 0; padding: 0.35rem 0 0.75rem; overflow-y: auto; overscroll-behavior: contain; }
+  .palette-results:empty { display: none; }
+  .palette-group { margin: 0; padding: 0; }
+  .palette-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 0.7rem 1.1rem 0.25rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--quiet);
+  }
+  .palette-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 1rem;
+    padding: 0.45rem 1.1rem;
+    color: var(--ink-2);
+    text-decoration: none;
+    scroll-margin-block: 2.5rem 0.75rem;
+  }
+  .palette-row[aria-selected='true'] { background: var(--pane); }
+  .palette-row[aria-selected='true']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.55rem;
+    inset-inline-start: 0.35rem;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--dispersion);
+  }
+  .palette-name { font-size: 0.98rem; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+  .palette-row.is-code .palette-name { font-family: var(--font-code); font-size: 0.89rem; }
+  .palette-owner { font-weight: 400; color: var(--quiet); }
+  .palette-word { font-size: 0.84rem; line-height: 1.8; color: var(--quiet); }
+  .palette-about {
+    grid-column: 1 / -1;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--quiet);
+  }
+  .palette-row.is-text .palette-about { -webkit-line-clamp: 2; }
+  .palette mark { background: none; color: var(--edge); font-weight: inherit; }
+  @media (pointer: coarse) {
+    .palette-row { padding-block: 0.6rem; }
+    .palette-close, .palette-clear { padding-block: 0.65rem; }
+  }
+  .palette-empty { flex: 1; margin: 0; padding: 1.25rem 1.1rem; color: var(--quiet); }
+  .palette-keys { display: none; }
+  @media (min-width: 50rem) {
+    .palette {
+      width: min(42rem, calc(100vw - 4rem));
+      height: fit-content;
+      max-height: min(38rem, calc(100dvh - 9rem));
+      margin: 4.5rem auto auto;
+      border: 1px solid var(--line);
+      border-radius: 0.8rem;
+      box-shadow: var(--sl-shadow-lg);
+    }
+  }
+  @media (min-width: 50rem) and (hover: hover) {
+    .palette-keys {
+      display: flex;
+      flex: none;
+      gap: 1.4rem;
+      padding: 0.6rem 1.1rem;
+      border-top: 1px solid var(--line);
+      font-size: 0.84rem;
+      color: var(--quiet);
+    }
+  }
+</style>

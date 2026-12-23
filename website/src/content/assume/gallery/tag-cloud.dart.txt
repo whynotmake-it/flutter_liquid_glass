@@ -1,0 +1,12 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late List<String> tags;
+
+class Tag extends StatelessWidget {
+  const Tag(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Text(label);
+}

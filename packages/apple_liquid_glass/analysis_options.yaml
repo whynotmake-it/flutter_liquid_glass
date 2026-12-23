@@ -1,10 +1,26 @@
 analyzer:
   exclude:
     - build/**
+    # Old API on purpose: dart fix rewrites it, see lib/fix_data.yaml.
+    - test_fixes/**
     - android/**
     - ios/**
     - web/**
     - windows/**
     - macos/**
     - linux/**
+    - lib/src/foundation/advapi32.g.dart
+    - lib/src/foundation/android.g.dart
+    - lib/src/foundation/platform.g.dart
+    - lib/src/foundation/uikit.g.dart
+    - lib/src/foundation/user32.g.dart
 include: package:lintervention/analysis_options.yaml
+
+linter:
+  rules:
+    # Fields and the constructor that sets them read as one declaration.
+    use_primary_constructors: true
+    use_declaring_parameters: true
+    # Cascades read as a second statement glued onto the first; this package
+    # writes one statement per line instead.
+    cascade_invocations: false

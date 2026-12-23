@@ -1,0 +1,24 @@
+int tab = 0;
+late Widget page;
+late void Function(int days) turn;
+late List<Widget> pages;
+late List<GlassTabDestination> destinations;
+
+class Weather extends StatelessWidget {
+  const Weather({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class DayBar extends StatelessWidget {
+  const DayBar(this.day, {required this.onTurn, super.key});
+
+  final String day;
+  final ValueChanged<int> onTurn;
+
+  static const double height = 54;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

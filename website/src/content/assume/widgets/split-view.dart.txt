@@ -1,0 +1,28 @@
+class Mailboxes extends StatelessWidget {
+  const Mailboxes({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class Letters extends StatelessWidget {
+  const Letters({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class MailPage extends StatelessWidget {
+  const MailPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+late GlassSplitViewController columns;
+late Map<String, Object?> saved;
+void store(Map<String, Object?> json) {}
+
+late double width;
+late ValueNotifier<double> columnWidth;
+double dragStart = 0;

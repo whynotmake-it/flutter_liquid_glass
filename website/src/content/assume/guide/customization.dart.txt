@@ -1,0 +1,22 @@
+enum PhotoLook {
+  original('Original'),
+  warm('Warm'),
+  mono('Mono');
+
+  const PhotoLook(this.title);
+
+  final String title;
+}
+
+PhotoLook look = PhotoLook.original;
+
+void onChanged(PhotoLook look) {}
+
+GlassSegmentedStyle looksStyle = GlassSegmentedControl.styleFrom();
+
+class PhotoTrack extends StatelessWidget {
+  const PhotoTrack({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

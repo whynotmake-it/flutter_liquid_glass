@@ -1,0 +1,225 @@
+---
+title: Alert and action sheet
+description: An alert stops the app with a question that needs an answer. An action sheet springs from a button and offers what to do with one thing.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="alert/basic"
+  alt="A tap on Delete trip dims the page and a glass alert settles in the middle. A finger that rests on Delete slides over to Cancel and lifts, and the alert fades."
+/>
+
+## Use it
+
+`showGlassAlert` shows the alert over the whole window. It takes a `title`, a `message`, and a list of
+`actions`, all optional, and returns a future of the `GlassAlertAction` the user chose:
+
+- `GlassAlertAction` is a plain button.
+- `GlassAlertAction.destructive` is red, for what can't be undone.
+- `GlassAlertAction.cancel` is the way out. Escape, Android's back and a screen reader's dismiss choose
+  it for the user. In an alert without one they do nothing, and neither does a tap beside any alert, so
+  give it at least one action.
+
+There are two places to put what happens next. Read the returned action, as above, or give the action
+an `onPressed`. Either way your code can show the next thing: the future completes as the alert starts
+to fade, and `onPressed` runs once it has gone.
+
+A `Navigator.pop` of yours closes the alert too. With no result it counts as the cancel action, whose
+`onPressed` runs. The future gives null only when there is no cancel action to choose.
+
+The alert goes on the app's outermost navigator, over every bar and tab. Its glass comes from a
+`GlassScope` [above that navigator](/guide/scope/#put-it-above-the-navigator); with none there it draws
+flat. While it is up, the accent of everything under it [turns gray](/guide/colors/).
+
+## Name the way forward
+
+`isDefaultAction` fills one button with the accent and sets its label semibold. It takes the keyboard
+focus, so Return chooses it.
+
+<Demo
+  id="alert/actions"
+  region="look"
+  alt="An alert with three stacked buttons: a blue Save, a red Discard changes and Keep drawing. A finger slides down across them, each button lifting under it, and lifts on the last."
+/>
+
+Two actions stand side by side, with cancel first, when both labels fit half the width. Any other
+number, or a longer label, makes a column with cancel at the bottom. You list them in the order that
+reads best in code; the alert puts cancel in its place. A label that isn't a `Text` can't be measured
+ahead, so it makes a column too.
+
+The buttons are one target. A finger may land on one, slide to another and lift there, with a tick of
+haptics at each change. Lift outside all of them and nothing is chosen.
+
+A destructive action can be the default as well. It keeps its red label on a gray fill, in semibold.
+
+## Disable an action
+
+`enabled: false` grays an action out. When it depends on something that changes while the alert is up,
+pass an `enabledListenable`, since the alert's content doesn't rebuild with your page.
+
+A disabled cancel holds the alert: Escape and back wait until it is enabled.
+
+## Ask for text
+
+`textFields` puts one or more fields under the message. The first takes the focus as the alert opens,
+so the keyboard comes up with it, and the alert stays clear of the keyboard.
+
+<Demo
+  id="alert/text_field"
+  region="look"
+  alt="An alert asks for the name of a new album. While the field is empty its Create button is gray; a name typed in turns it blue, and a tap on it closes the alert."
+/>
+
+You own each `TextEditingController`, and read it after the alert has closed. The keyboard's Return key
+only ends the typing. To make it answer the alert, give the field an `onSubmitted` that pops the alert
+with an action. Two fields stand as one group, as a sign-in does:
+
+```dart
+showGlassAlert(
+  context: context,
+  title: const Text('Sign in to the library'),
+  textFields: [
+    GlassAlertTextField(controller: name, placeholder: 'Card number'),
+    GlassAlertTextField(controller: code, placeholder: 'PIN', obscureText: true),
+  ],
+  actions: const [cancel, signIn],
+)
+```
+
+A touch elsewhere on the alert leaves the keyboard up. The rest of what a field takes:
+
+<Params of="GlassAlertTextField" />
+
+## Offer choices from a button
+
+An action sheet is for choices about one thing: what to do with this photo, how to remove this song.
+Hand `showGlassActionSheet` an `anchor` and it grows out of the button with an arrow that points at it.
+
+<Demo
+  id="alert/action_sheet"
+  region="look"
+  alt="A tap on a round trash button makes a glass panel grow up out of it with two choices, one of them red. A tap beside it sends the panel back into the button."
+/>
+
+`GlassAnchor.context` takes the context of the button itself, which is what the `Builder` is for. The
+panel follows the button if the page moves, and stands on whichever side has room;
+`permittedArrowDirections` narrows that down.
+
+It shows no cancel button, since a tap beside it cancels. List a `GlassAlertAction.cancel` anyway: it is
+what the future returns for that tap.
+
+Without an `anchor` the action sheet stands in the middle of the window, looks like an alert and stacks
+its actions in a column, cancel included. A tap on the dimmed page chooses cancel there too, or closes
+the sheet when there is none. A tap beside an alert does nothing.
+
+For commands rather than a decision, a [menu](/widgets/menu/) is quicker: it opens under the finger.
+
+## Long text and large text
+
+An alert is 320 points wide, less on a screen that leaves no 20 points at its sides. Above and below it
+stays 27 points inside the safe area. When it would be taller than that,
+its text scrolls and the buttons stay in reach. Text grows with the system's setting up to 2.4 times.
+
+On a phone with a fold, `anchorPoint` says which half of the screen to stand in, as it does for
+Flutter's `showDialog`.
+
+## Make it yours
+
+<Levels
+  stock="alert/basic"
+  style="alert/style"
+  parts="alert/parts"
+  notes={{
+    stock: 'Title, message, actions',
+    style: 'Colors, text and measures',
+    parts: 'A body of your own around the stock buttons',
+  }}
+/>
+
+<Fields of="GlassAlertStyle" />
+
+Pass it as `style` for one alert, or put it in `GlassThemeData.styles` and every alert and action sheet
+takes it. The measures are a value of their own, so you can change one and keep the rest:
+
+<Fields of="GlassAlertMetrics" />
+
+### A body of your own
+
+`GlassAlertStyle.builder` replaces everything inside the alert. The dimming, the place on the screen, the
+scale it settles from and the closing stay, and you get a `GlassAlertDetails`:
+
+<Fields of="GlassAlertDetails" />
+
+Your body fades itself by `opacity`. The demo writes it into the frame of a `GlassSurface.live`, and what
+stands on that glass fades with it. Leave the buttons to `GlassAlertActions` and the fields to
+`GlassAlertFields`, which keep the slide between buttons, the keys and the order. If you draw your own,
+call `onChosen` with the action.
+
+The same builder serves both, and `GlassAlertDetails.form` tells you which one is asking:
+
+<Values of="GlassAlertForm" />
+
+### In a page
+
+`GlassAlert` is the body by itself, for a card that doesn't stop anyone. It stands where you put it and
+calls `onChosen` with the action. Nothing closes it and no `onPressed` runs: what follows is up to you.
+Its default action, or its first text field, still takes the focus as the card is first built.
+
+<Demo
+  id="alert/inline"
+  region="look"
+  alt="A glass card with the title Trains are late, a line of text and two buttons, Hide and Reroute, stands on a mountain photo."
+/>
+
+## Accessibility
+
+- **Screen reader.** An alert is announced by its title, by its message where there is no title, or as
+  "Alert" where there is neither. The page below is out of reach. An action sheet reads as a dialog, and
+  the area beside it as a button that says "Dismiss action sheet".
+- **Keys.** Tab and the arrows move between buttons, Return and Space choose, Escape cancels. The default
+  action has the focus from the start, unless there is a text field, which takes it first.
+- **Reduce Motion.** The alert fades in place, without settling from a larger size. An action sheet
+  doesn't grow out of its button.
+- **Right to left.** Side by side, cancel stands on the right.
+
+## Test it
+
+`apple_liquid_glass_test` chooses an action by its label and waits until the alert has gone:
+
+```dart
+testWidgets('a trip can be deleted', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: TripPage()));
+  await tester.tap(find.text('Delete trip'));
+  await tester.settleMotion();
+
+  await tester.pickGlassAlertAction('Delete');
+  expect(find.text('Delete trip'), findsNothing);
+});
+```
+
+`dismissGlassPresentation` taps beside an action sheet.
+
+## Reference
+
+### showGlassAlert
+
+<Params of="showGlassAlert" />
+
+### showGlassActionSheet
+
+<Params of="showGlassActionSheet" />
+
+### GlassAlertAction
+
+<Params of="GlassAlertAction" />
+
+`glassAlertRoute` and `glassActionSheetRoute` give the same two as routes, for a router or for
+`Navigator.restorablePush`.
+
+<ApiIndex />

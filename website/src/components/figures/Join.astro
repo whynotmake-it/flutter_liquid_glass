@@ -1,0 +1,25 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './join.ts';
+---
+
+<Figure caption="Drag the two buttons. Dashed is what gets copied. The bar is the price of sharing: in blue the pixels the common copy has beyond the two small ones, in amber the area between the glass, which the GPU passes over for nothing. While the bar stays short of the mark, one read for both is cheaper.">
+  <glass-join>
+    <svg class="wide" viewBox="0 0 640 392" role="img" aria-label="Two buttons with the area copied under them. Close together or in one row they share an area, far apart across the page each has its own.">
+      <rect x="0" y="0" width="640" height="300" rx="14" fill="var(--pane)" />
+      <g data-scene set:html={draw(start)} />
+      {[['ax ay', 'first', start.ax, start.ay], ['bx by', 'second', start.bx, start.by]].map(([names, which, x, y]) => (
+        <g data-handle={names} data-within="85 47 555 253" transform={`translate(${x} ${y})`} tabindex="0" role="button" aria-label={`The ${which} button. Drag it, or move it with the arrow keys`}>
+          <rect class="grip" x="-60" y="-22" width="120" height="44" rx="22" fill="transparent" />
+        </g>
+      ))}
+    </svg>
+  </glass-join>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './join';
+
+  enliven('glass-join', start, draw);
+</script>

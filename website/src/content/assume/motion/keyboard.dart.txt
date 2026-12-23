@@ -1,0 +1,42 @@
+class const VolumeBar({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class const ShortcutHints({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class const PlantList({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class const FanIcon({required final bool lit, super.key})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class const FanButton({
+  required final VoidCallback onPressed,
+  final WidgetStatesController? statesController,
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<FanButton> createState() => throw UnimplementedError();
+}
+
+class const DeleteIntent() extends Intent {}
+
+final List<Interaction> _interactions = [PressInteraction()];
+final _volume = VolumeSource();
+int? _selected;
+
+class VolumeSource {
+  ValueListenable<AdjustRange> select(AdjustRange Function(double volume) of) =>
+      ValueNotifier(of(4));
+}
+
+void _delete() {}

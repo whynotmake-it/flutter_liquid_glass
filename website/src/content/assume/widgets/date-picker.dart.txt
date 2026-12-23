@@ -1,0 +1,27 @@
+late DateTime day;
+late DateTime opens;
+late DateTime closes;
+
+void countDown(Duration time) {}
+void loadEvents(DateTime month) {}
+
+class DutchGlassDelegate extends LocalizationsDelegate<GlassLocalizations> {
+  const DutchGlassDelegate();
+
+  @override
+  bool isSupported(Locale locale) => true;
+
+  @override
+  Future<GlassLocalizations> load(Locale locale) =>
+      SynchronousFuture(const DefaultGlassLocalizations());
+
+  @override
+  bool shouldReload(DutchGlassDelegate old) => false;
+}
+
+class TripPage extends StatelessWidget {
+  const TripPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -1,0 +1,199 @@
+---
+title: Moving with a scroll
+description: Read a scroll view as a motion, so headers, backgrounds and bars follow the content in the frame it moves in.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="motion_scroll/header"
+  region="look"
+  alt="A page about a mountain trail scrolls. Its tall photo shrinks into a slim, blurred bar and the big title into a small one; scrolled back past the top, the photo stretches."
+/>
+
+The height of the photo, its blur and the size of the title all come from one number: how far the
+page is scrolled. `MotionScroll` gives you the scroll as a motion. Anything you can say about it is a
+line of `select`, and moves without a build.
+
+## Hear a scroll view
+
+Make a `MotionScroll`, put its `handle` above the scroll view and hold it in a `MotionScope`:
+
+```dart
+final scroll = MotionScroll();
+late final titleOpacity = scroll.select(
+  (scroll) => Ramp.fraction(scroll.metrics?.pixels ?? 0, 40, 90),
+);
+
+Widget build(BuildContext context) => MotionScope(
+  motion: scroll,
+  child: NotificationListener<Notification>(
+    onNotification: scroll.handle,
+    child: Stack(
+      children: [
+        ListView(children: rows),
+        MotionTransition(opacity: titleOpacity, child: title),
+      ],
+    ),
+  ),
+);
+```
+
+There is no `ScrollController` in it, so it works with a list that you don't own. It hears the
+outermost scroll view under the listener; to follow an inner one, pass a `predicate`.
+
+Write `NotificationListener<Notification>`, as above. A listener of `ScrollNotification` hears
+nothing until the first scroll, since the size of the content comes in a notification of another type.
+
+`metrics` is Flutter's `ScrollMetrics`: `pixels` is how far the content is scrolled and
+`maxScrollExtent` where it ends. With bouncing physics `pixels` goes below 0 while the content is
+pulled past the top. `metrics` is null until the first layout. `position` is the `ScrollPosition`
+itself, for when you want to scroll the view.
+
+The selections run in the frame the content moves in, before it paints. A header can't lag behind.
+
+## Know who moves it
+
+`phase` says what the content is doing:
+
+<Values of="MotionScrollPhase" />
+
+`MotionScrollPhase.byUser` covers the two that a person causes, which is what a bar that shrinks on
+the way down asks for: it shouldn't shrink because the app jumped to a message.
+
+`glideTarget` is where a glide will end, known one frame after the finger leaves and null when nothing
+glides. Decide then whether a header will be open or closed, and let it move along with the content. A
+header that waits for the end of the scroll and corrects itself afterwards always looks late.
+
+## Move things at their own speed
+
+Each selection can turn the same number into something else. A row of cards with a fixed width
+knows where every card is, so the photo in each can lag behind its frame:
+
+<Demo
+  id="motion_scroll/parallax"
+  region="look"
+  alt="Postcards slide past sideways. The photo in each moves slower than its frame, as if it lay behind a window."
+/>
+
+Something that flies over a list, such as a photo on its way to a row, has to go along when the list
+scrolls. `scrollOffsetOf` adds up how far the scroll views around a render object have scrolled. Add
+it to a point on the screen and you have the point in the content, which a scroll doesn't move. Keep
+the flight there, and take the offset away again when you paint. `Matched` does this for its own
+flights.
+
+## Paint from a motion
+
+A render object can hear motion values by itself. With `RenderMotionFollowMixin` it names in
+`motionFollow.hear` what it listens to, and the mixin listens while the object is attached and
+`following` is on. The widget sets `following` to `followsMotion(context)`, which is false where
+tickers are muted:
+
+```dart
+class const Dim({
+  required final ValueListenable<double> amount,
+  super.child,
+  super.key,
+}) extends SingleChildRenderObjectWidget {
+  @override
+  RenderDim createRenderObject(BuildContext context) =>
+      RenderDim(amount)..following = followsMotion(context);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderDim renderObject) =>
+      renderObject
+        ..amount = amount
+        ..following = followsMotion(context);
+}
+
+class RenderDim(var ValueListenable<double> _amount)
+    extends RenderProxyBox
+    with RenderMotionFollowMixin {
+  this {
+    motionFollow.hear([(_amount, markNeedsPaint)]);
+  }
+
+  set amount(ValueListenable<double> value) {
+    _amount = value;
+    motionFollow.hear([(_amount, markNeedsPaint)]);
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final shade = Color.fromRGBO(0, 0, 0, _amount.value);
+    context.canvas.drawRect(offset & size, Paint()..color = shade);
+  }
+}
+```
+
+An element or a `State` keeps a `MotionFollow` for the same job, and calls its `attach` and `detach`:
+`MotionFollow.render` hears in time for paint, and `MotionFollow.widget` outside the build, where
+`setState` is allowed.
+
+## Scroll by the same laws
+
+These are the numbers behind a native scroll, for a surface you scroll yourself: a canvas, a map, a
+wheel. All are measured on iOS.
+
+- `ScrollDeceleration` slows a flick down. `ScrollDeceleration.normal` is a list,
+  `ScrollDeceleration.fast` stops sooner. `landingOffset` says where it will stop. `step` advances an
+  offset and a speed by the seconds you give it, bounces at the ends unless you turn that off, and
+  returns a `ScrollStep`.
+- `PagingPhysics` picks the page a release goes to. Faster than 300 points a second turns the page,
+  slower goes to the nearer one. `PagingPhysics.defaultSpring` takes it there.
+- `ScrollToTopCurve` is the way back up at a tap on the status bar. It covers half of any distance in
+  0.07 s and nine tenths in 0.24 s, and takes the rest of its 1.6 s to settle.
+
+```dart
+void scrollToTop() => controller.animateTo(
+  0,
+  duration: ScrollToTopCurve.duration,
+  curve: const ScrollToTopCurve(),
+);
+```
+
+```dart
+const physics = PagingPhysics();
+final page = physics.targetPage(
+  offset: 410,
+  velocity: 120,
+  pageExtent: 390,
+  pageCount: 5,
+);
+```
+
+## Scroll by whole pixels
+
+Flutter moves a list by fractions of a pixel, and iOS by whole ones. Glass cares: on a card that scrolls along
+with it, a whole step shows the picture of the frame before, so the glass is moved and not drawn. A fraction
+of a step changes every pixel under it.
+
+The scroll views inside a `GlassContentScroll` and a `GlassPageView` move by whole pixels already. Give any
+other one `WholePixelScrollPhysics`, over the physics it had:
+
+```dart
+ListView(
+  physics: const WholePixelScrollPhysics(parent: BouncingScrollPhysics()),
+  children: rows,
+)
+```
+
+A list with physics of its own that answer a drag, such as `BouncingScrollPhysics`, keeps to those alone, inside
+a `GlassContentScroll` too. So wrap them there as well.
+
+What a finger moves short of a pixel counts toward its next step, and the content is never more than half a
+pixel off the finger. `jumpTo`, `animateTo` and a mouse wheel move the content as they say.
+[Keep glass for what floats](/guide/performance/#keep-glass-for-what-floats) has what it saves.
+
+## Reference
+
+### MotionScroll
+
+<Params of="MotionScroll" />
+
+<ApiIndex />

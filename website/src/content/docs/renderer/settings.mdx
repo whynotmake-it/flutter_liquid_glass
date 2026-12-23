@@ -1,0 +1,182 @@
+---
+title: Kinds of glass
+description: The glass of iOS 27, the lenses it lifts out of a control, and glass of your own numbers, all as one value you give a layer.
+---
+
+import Demo from '~/components/Demo.astro';
+import Tune from '~/components/Tune.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="renderer_settings/basic"
+  region="look"
+  alt="Photos scroll under three glass squares. Regular glass frosts them, clear glass only bends their edges, and custom glass strengthens their colors."
+/>
+
+`LiquidGlassLayer.settings` takes a `LiquidGlassSettings`. Leave it out and you get iOS 27 regular
+glass.
+
+- `LiquidGlassSettings.ios27Regular`: buttons, bars, menus, panels, anything with text on it
+- `LiquidGlassSettings.ios27Clear`: controls over photos and video
+- `LiquidGlassSettings.ios27Lens`: the lens a finger lifts out of a tab bar or a segmented control
+- `LiquidGlassSettings.ios27SwitchThumb`, `LiquidGlassSettings.ios27SliderThumb`: the thumb of a held
+  switch or slider
+- `LiquidGlassSettings.ios27Loupe`: the loupe over a text field's caret
+- `LiquidGlassSettings.custom`: everything else
+
+You don't set the blur, the bend, the light or the color of the iOS kinds. They were measured on
+iOS 27 and follow the size of the shape and the system: light or dark, Increase Contrast, the Liquid
+Glass slider, Reduce Transparency. The nearest `LiquidGlassTheme` says what the system is set to:
+[Following the system](/renderer/theme/).
+
+## Regular and clear glass
+
+<Tune
+  backdrop="coast"
+  vary={[
+    { of: 'settings', options: ['ios27Regular', 'ios27Clear'] },
+    { of: 'height', from: 44, to: 240 },
+    { of: 'sliderPosition', label: 'sliderPosition' },
+  ]}
+  shape={{ shape: 'superellipse', radius: 40, width: 260, height: 160 }}
+  height={320}
+  alt="A glass panel over a coast with a choice of regular or clear glass, its height and the position of the system's Liquid Glass slider"
+/>
+
+Regular glass changes with its size. Up to 64 points on the shorter side it colors the page as a
+control does, from 160 as a panel does, and in between it mixes the two. Its blur grows with the size
+and with the slider.
+
+It also casts a shadow, faint up to 64 points and full from 160. `castsShadow: false` leaves it out:
+
+```dart
+const LiquidGlassSettings.ios27Regular(castsShadow: false)
+```
+
+Clear glass colors the page the same at every size, and casts no shadow. It blurs only once the
+slider moves up or Reduce Transparency is on. Its bend follows the size: whole from 93 points on the
+shorter side, less on smaller glass.
+
+Both kinds are a `LiquidGlassIos27Settings`, and `clear` tells them apart.
+
+## Lift a lens
+
+The glass iOS lifts out of a held control changes as it rises: its edge bends the page more and more,
+and a thumb that rests frosted clears. `lift` runs from 0 at rest to 1. The renderer animates nothing,
+so you write the lift of every frame, best through `LiquidGlassLayer.live`, which needs no rebuild:
+
+<Demo
+  id="renderer_settings/lift"
+  region="look"
+  alt="A finger holds a frosted capsule over large words. It clears into a lens while it is held and frosts over when it is let go."
+/>
+
+<Tune
+  backdrop="grid"
+  vary={[
+    { of: 'settings', options: ['ios27Lens', 'ios27SwitchThumb'] },
+    'lift',
+    { of: 'width', from: 60, to: 320 },
+  ]}
+  settings={{ kind: 'lens', lift: 1 }}
+  shape={{ shape: 'capsule', width: 220, height: 140 }}
+  height={300}
+  alt="A lens over ruled paper with a choice of two kinds, its lift and its width"
+/>
+
+- `LiquidGlassSettings.ios27Lens` keeps the colors of the page. At rest it does nothing to the page
+  but light its own rim. Lifted, its edge bends the page, pulls in what lies up to 9 points outside,
+  and parts red from blue.
+- `LiquidGlassSettings.ios27SwitchThumb` rests blurred and lifts clear. Lifted, it bends the page twice
+  as far, lightens black and parts no colors.
+- `LiquidGlassSettings.ios27SliderThumb` is the switch's thumb without the pull.
+
+None of them casts a shadow. All three are a `LiquidGlassIos27LensSettings` with its `lift`, `small`
+for the two thumbs, and `pulls`.
+
+## The loupe
+
+<Tune
+  backdrop="type"
+  vary={['open']}
+  shape={{ shape: 'capsule', width: 180, height: 118 }}
+  height={260}
+  alt="The glass of iOS's text loupe over large words, with a slider for how far it is open"
+/>
+
+`LiquidGlassSettings.ios27Loupe` is only the glass. It wears the look of its open size, 85 points
+high, however small it is while it opens, so write `open` from 0 to 1 along with its size. It does
+not magnify, because no glass here does: draw the text larger under it yourself, as the
+[example loupe](https://github.com/whynotmake-it/flutter_liquid_glass/blob/main/packages/liquid_glass_renderer/example/lib/loupe/liquid_glass_loupe.dart)
+does. Reduce Motion takes away its bend and its parted colors, Reduce Transparency only the bend. It
+is a `LiquidGlassIos27LoupeSettings`, measured on the iOS 27.2 simulator.
+
+## Glass of your own
+
+`LiquidGlassSettings.custom` puts together a face and an edge. Only the face is required:
+
+```dart
+const LiquidGlassSettings.custom(
+  colorModel: LiquidGlassColorModel.direct(saturation: 1.3),
+  refractionHeight: 24,
+  refractionAmount: 40,
+  blur: 3,
+)
+```
+
+- `colorModel` is the face: how the glass colors what shows through it, and its rim.
+  [Tint and color](/renderer/color/) has them all.
+- `refractionHeight`, `refractionAmount`, `refractionFitsShape` and `lens` are the edge:
+  [Refraction and lenses](/renderer/refraction/).
+- `shadows` is a list of `LiquidGlassShadow`, cast as given at every size:
+  [Glow and shadow](/renderer/light/).
+- `blur` is below.
+
+It still follows the system. Light and dark change its color, Reduce Transparency takes away the bend
+of its bevel, and the iOS faces keep following Increase Contrast and the slider.
+
+### Set the blur
+
+<Tune
+  backdrop="type"
+  vary={[{ of: 'blur', to: 16 }]}
+  settings={{ kind: 'custom', colorModel: { kind: 'regular' }, blur: 3 }}
+  shape={{ shape: 'superellipse', radius: 44, width: 300, height: 190 }}
+  height={300}
+  alt="Custom glass over large words with a slider for its blur"
+/>
+
+`blur` is the sigma of a Gaussian blur in logical pixels, the same number as in Flutter's
+`ImageFilter.blur`. 0 doesn't blur. Left null, the glass blurs the way its face does on iOS, which
+follows the size and the slider and adds the milky fill of regular glass. A number adds no fill.
+
+To compare: where regular glass is drawn with one Gaussian blur, as fake glass is, a shape 94 points
+across takes a sigma of 4.5 with the slider at 0, 6.9 in the middle and 18.7 at 1.
+
+`LiquidGlassCustomSettings.copyWith` changes some of the values and keeps the rest. It cannot set
+`blur` back to null.
+
+## Reference
+
+### LiquidGlassSettings.custom
+
+<Params of="LiquidGlassSettings" constructor="custom" />
+
+### LiquidGlassSettings.ios27Regular
+
+<Params of="LiquidGlassSettings" constructor="ios27Regular" />
+
+`LiquidGlassSettings.ios27Clear` takes no parameters. The three lenses take `lift` and the loupe
+`open`, both required.
+
+### Fields of the iOS kinds
+
+<Fields of="LiquidGlassIos27Settings" />
+
+<Fields of="LiquidGlassIos27LensSettings" />
+
+<Fields of="LiquidGlassIos27LoupeSettings" />
+
+<ApiIndex />

@@ -1,0 +1,43 @@
+---
+import Figure from './Figure.astro';
+import { contour, slab } from './field.ts';
+
+const whole = contour(slab(110, 75, 160, 100, 34), 220, 150, 5);
+const quarter = 'M40 130H180V64A44 44 0 0 0 136 20H40Z';
+const smaller = 'M40 130H136V64H40Z';
+---
+
+<Figure caption="A rounded corner is a square corner with a constant distance around it. Measuring to the smaller rectangle and taking the radius off again gives the rounding for free.">
+  <div class="panels">
+    <div>
+      <p class="name">Fold</p>
+      <svg viewBox="0 0 220 150" role="img" aria-label="The four quarters of a rounded rectangle. A point in one of them is carried to the same place in the first.">
+        <path d={whole} fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
+        <path d="M110 75H190V59A34 34 0 0 0 156 25H110Z" fill="var(--edge-wash)" stroke="var(--edge)" stroke-width="2" />
+        <circle cx="46" cy="112" r="4" fill="var(--quiet)" />
+        <circle cx="174" cy="38" r="5" fill="var(--red)" />
+        <path d="M52 107Q110 40 166 38" fill="none" stroke="var(--red)" stroke-width="1.5" stroke-dasharray="4 4" />
+      </svg>
+    </div>
+    <div>
+      <p class="name">Shrink by the radius</p>
+      <svg viewBox="0 0 220 150" role="img" aria-label="The quarter with a smaller rectangle inside it, whose corner is the middle of the rounding.">
+        <path d={quarter} fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
+        <path d={smaller} fill="var(--edge-wash)" stroke="var(--edge)" stroke-width="2" />
+        <path d="M136 64L167 33" stroke="var(--ink)" stroke-width="1.5" />
+        <text x="156" y="60">r</text>
+        <circle cx="136" cy="64" r="4" fill="var(--edge)" />
+      </svg>
+    </div>
+    <div>
+      <p class="name">Measure, then take the radius off</p>
+      <svg viewBox="0 0 220 150" role="img" aria-label="Two points outside the smaller rectangle: one measures straight across to its side, the other to its corner.">
+        <path d={quarter} fill="none" stroke="var(--line-strong)" stroke-width="1.5" />
+        <path d={smaller} fill="var(--edge-wash)" stroke="var(--edge)" stroke-width="2" />
+        <path d="M136 104H206M136 64L196 16" stroke="var(--red)" stroke-width="2" />
+        <circle cx="206" cy="104" r="5" fill="var(--red)" />
+        <circle cx="196" cy="16" r="5" fill="var(--red)" />
+      </svg>
+    </div>
+  </div>
+</Figure>

@@ -1,0 +1,14 @@
+import 'package:apple_liquid_glass_example/looks/leaf_dots.dart';
+
+const green = Color(0xFF8CF29A);
+
+late List<String> walks;
+late int page;
+late int index;
+late double open;
+late double bud;
+late Rect box;
+late Canvas canvas;
+late GlassPageControlPose pose;
+
+void turnTo(int page) {}

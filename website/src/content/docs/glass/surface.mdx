@@ -1,0 +1,185 @@
+---
+title: GlassSurface
+description: One body of glass behind any widget. It is what the package's own controls are made of, and where glass of your own starts.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="surface/drops"
+  region="look"
+  alt="Three drops of colored glass over a page of letters. A finger drags the pink one into the yellow one, and the two run together, their colors mixing at the seam. Let go, it springs home."
+/>
+
+Each drop above is a `GlassSurface`. A surface puts glass behind its child, clips the child to it and
+takes the child's size, so it goes wherever a `DecoratedBox` would:
+
+```dart
+const GlassSurface(
+  child: Padding(
+    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    child: Text('3 new trips'),
+  ),
+)
+```
+
+How it is drawn is up to the renderer that the [`GlassScope`](/guide/scope/) at the root of the
+app sets: liquid glass, fake glass or a flat fill ([Renderers](/guide/renderers/)). With no scope
+above it, a surface is flat. When the renderer changes, the child keeps its state.
+
+## Pick the glass
+
+<Demo
+  id="surface/kinds"
+  region="look"
+  alt="Four capsules over a photo of flowers: regular glass frosts it, clear glass lets it through, and each again filled with dark blue."
+/>
+
+`Glass.regular` is what bars, buttons and menus are made of. It frosts what lies under it, so a label
+stays readable over a busy page. `Glass.clear` passes the page through almost untouched. Keep it for
+photos, video and maps, and give what stands on it a contrast of its own, such as white text.
+
+A `tint` fills either one. Use a translucent color to keep some of the glass, and a dynamic color
+such as `GlassColors.systemBlue` to follow light and dark. `Glass.withTint` makes the same glass in
+another color, and `Glass.lerp` goes from one glass to another. Two tints blend. A tint that only one
+of them has comes in at the halfway point, where regular also turns into clear.
+
+`role` says what the body is for, and the renderer picks a look by it:
+
+<Values of="GlassRole" />
+
+Liquid and fake glass draw a control, a panel and a bar alike and go by size instead: regular glass
+frosts more and casts a deeper shadow as it grows from a button to a sheet. Flat glass leaves the
+shadow off a bar. A track is a flat fill under each of them, and a [lens](/glass/lenses/) is a
+platter that lifts into clear glass.
+
+## Let a touch lift it
+
+<Demo
+  id="surface/card"
+  region="look"
+  alt="A finger presses a now playing card, which grows and leans after it, lit under the fingertip. Then taps on the play button turn it into a pause button and back."
+/>
+
+`GlassSurface.interactive` answers a finger as a glass button does. It grows, stretches along a drag,
+leans toward the finger and glows under it, then settles. When a scroll view takes the finger, the
+card lets go.
+
+It only watches the touch, so what lies on it still works. A `GestureDetector`, like the play button
+on this card, gets its tap while the card lifts along. A control of this package answers for itself:
+a finger on a `GlassButton` presses that button, and the card under it stays still.
+
+A surface lifts whether or not something happens when you tap it, and it tells a screen reader
+nothing. Give the tap and its semantics to the child. If the whole surface is one button, start from
+[`RawGlassButton`](/widgets/button/) instead, which brings both. [Touch](/glass/touch/) has the glow
+and the lift in parts, for a press of your own.
+
+## Move it
+
+`GlassSurface.live` follows a `GlassFrame`: where the body is drawn, how it is stretched, its tint,
+its glow. Nothing rebuilds while it moves. A frame moves the drawing and leaves the layout alone.
+
+The frame comes out of a `MotionSelection`, a function of [motion values](/motion/values/) that runs
+again whenever one of them moves. This is one drop of the demo at the top. It stretches by its own speed:
+
+<Source path="website/demos/lib/demos/surface/drops.dart" region="frame" title="One drop" />
+
+`GlassGroup` around the three makes them one piece of glass where they come within 40 points. For
+islands that come, go and change places, use a [container](/glass/containers/), which builds on the
+same thing.
+
+<Fields of="GlassFrame" />
+
+- **Touches stay with the layout.** The box that was laid out takes the finger, wherever the body is
+  drawn.
+- **Springs overshoot.** `drawnOpacity`, `drawnTintAmount` and `drawnLift` are the values a renderer
+  draws, held between 0 and 1.
+- **A tint in a frame is a plain color.** Resolve a dynamic one with `GlassDynamicColor.resolve`
+  first. The `tint` of a `Glass` resolves by itself.
+
+`GlassSurface.written` takes any `ValueListenable` of frames. It is for an owner that knows the frame
+only after layout, as a bar knows its capsules once its items are placed. If a motion value can tell
+you, use `live`.
+
+## Draw along with it
+
+`GlassBody.of` answers where a frame draws its body in a box. A painter that follows the same frames
+stays on the glass while it moves, scales and stretches:
+
+```dart
+class Seam(final ValueListenable<GlassFrame> frame) extends CustomPainter {
+  this : super(repaint: frame);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final body = GlassBody.of(frame.value, size);
+    body.paintIn(canvas, Offset.zero, (canvas) {
+      canvas.drawPath(
+        body.edge,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..color = const Color(0x80FFFFFF),
+      );
+    });
+  }
+
+  @override
+  bool shouldRepaint(Seam oldDelegate) => frame != oldDelegate.frame;
+}
+```
+
+`paintIn` moves the canvas into the body's own coordinates, where `edge`, `bounds` and `radius` are.
+In the box's coordinates the same body is `edgeInBox`, `drawnRect` and `drawnRadius`. `childToBox`
+is the transform the child rides on, and null while it is drawn where it was laid out. `silhouette`
+is the form a shadow is cast from.
+
+A shape can ask for more radius than its box has room for. `glassCornerRadii` gives the radii that
+are really drawn, as a `GlassCornerRadii` with `top` and `bottom`.
+
+## Lay something over it
+
+A surface clips its child. For something that lies over the glass without being its child, such as a
+progress bar across the bottom of a card, `GlassClip` cuts it to the same edge:
+
+```dart
+Stack(
+  children: [
+    const GlassSurface(shape: cardShape, child: TrackTile()),
+    Positioned.fill(
+      child: GlassClip(
+        shape: cardShape,
+        child: Align(
+          alignment: Alignment.bottomLeft,
+          child: Container(width: played, height: 3, color: brand),
+        ),
+      ),
+    ),
+  ],
+)
+```
+
+`GlassClip.live` follows the frames of a body that moves.
+
+## Accessibility
+
+- **Focus and hover.** Give `states` the control's states. A surface in `WidgetState.focused` draws a
+  ring outside its edge in `focusColor` while the keyboard is in use, and one in `WidgetState.hovered`
+  brightens by `hoverColor`. A transparent color turns either off.
+- **Reduce Motion.** An interactive surface glows and holds still.
+- **Reduce Transparency.** Liquid and fake glass turn into a wide blur under a flat face. Flat glass
+  turns opaque.
+- **Show Borders.** With that setting on, every surface gets a one point line around its edge.
+
+## Reference
+
+<Params of="GlassSurface" />
+
+`outline` gives a still surface any border or path for an edge: see [Outlines](/glass/outlines/).
+`lens` belongs to `GlassRole.lens`: see [Lenses](/glass/lenses/).
+
+<ApiIndex />

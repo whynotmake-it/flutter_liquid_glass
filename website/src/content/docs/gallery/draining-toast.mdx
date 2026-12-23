@@ -1,0 +1,59 @@
+---
+title: Draining toast
+description: A toast whose color runs out from the right as the time to take the action back does.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/draining_toast"
+  code="none"
+  alt="Archive the letter drops a toast from the top, full of blue. The blue drains toward its left end until a tap on Undo sends the toast away."
+/>
+
+An Undo that disappears without warning is a small cruelty. Here the toast shows how long the offer
+stands: full when it lands, empty when it goes.
+
+`showGlassToast` shows any widget, so this one uses no part of `GlassToast`. It is a `GlassSurface`
+with a rectangle painted in it, cut round by the glass. The `GlassToaster` still places it, drops it in,
+stacks it with others, sends it off on a swipe and keeps the time.
+
+## Worth taking
+
+**Give both the same duration.** The toaster doesn't tell a toast how long it has, so the app hands
+one value to the two of them. The bar and the toast then end together:
+
+```dart
+const stays = Duration(seconds: 4);
+showGlassToast(
+  context: context,
+  duration: stays,
+  builder: (context, toast) => DrainingToast(
+    message: 'Moved to Archive',
+    action: 'Undo',
+    duration: stays,
+    onAction: () {
+      toast.dismiss();
+      undo();
+    },
+  ),
+);
+```
+
+**Tell the toaster there is an action.** While a screen reader is navigating, a toast with something
+to press waits for its user. A toast of your own says so by wrapping its button in
+`GlassToastAction`.
+
+**Null means it stays.** With no duration the toast keeps its full color, which is what an offline
+notice wants.
+
+Two things the look doesn't do. The toaster waits while a mouse rests on the toast or a finger holds it,
+and the color drains on. And with animations turned off in the system, an `AnimationController` runs
+twenty times as fast, so the color is gone at once. The drain is a clock more than an animation: give
+its controller `animationBehavior: AnimationBehavior.preserve` and it keeps time there too.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/draining_toast.dart" />
+
+See also: [Toast](/widgets/toast/), [Glass surface](/glass/surface/),
+[Water tube](/gallery/water-tube/).

@@ -1,0 +1,93 @@
+name: Goldens
+
+# Tier 4 (the table is in main.yaml): what only macOS 27 draws as the
+# references expect. The references are rendered with `flutter test
+# --update-goldens` on macOS 27.2.1 (26B131); the xcode-27 image runs macOS
+# 27.0.1 (26A434), which draws the same pixels. Every push to main, and a PR
+# while it carries the `goldens` label.
+
+# A label other than `goldens` runs in a group of its own, so adding it does
+# not cancel a run in progress.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'goldens' &&
+    github.event.label.name || 'run' }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+    types: [labeled, synchronize, reopened]
+
+jobs:
+  changes:
+    name: Changes
+    if: >-
+      github.event_name == 'push' ||
+      (contains(github.event.pull_request.labels.*.name, 'goldens') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'goldens'))
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: goldens.yaml
+    permissions:
+      actions: read
+      contents: read
+
+  goldens:
+    name: Goldens and macOS pixels (${{ matrix.package }})
+    # The tests tagged golden or macos_pixels (the cost table among them), one
+    # job per package. apple_liquid_glass's take about 16 minutes, and twice
+    # that on a slow runner (2026-12-15).
+    needs: changes
+    if: needs.changes.outputs.pixels != '[]'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.pixels) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the goldens and the macOS pixel tests
+        env:
+          MELOS_PACKAGES: ${{ matrix.package }}
+        run: melos run goldens:select --no-select
+
+  without_composer:
+    name: Renderer without the composer, macOS
+    # The renderer's default path with its goldens and macOS pixel tests.
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.tests), 'liquid_glass_renderer')
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the renderer's tests without the composer
+        run: melos run test-without-composer

@@ -1,0 +1,14 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Catalog from '../../components/Catalog.astro';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Widgets',
+    description: 'Every control, bar, page and presentation of the package, recorded from the code on its page.',
+    tableOfContents: false,
+  }}
+>
+  <Catalog topic="widgets" wide />
+</StarlightPage>

@@ -1,0 +1,9 @@
+import 'package:apple_liquid_glass_example/looks/moon_day.dart';
+
+const moss = Color(0xFF2F9E5B);
+const month = 29.530588853;
+
+late DateTime newMoon;
+late double radius;
+late double phase;
+late Canvas canvas;

@@ -1,0 +1,9 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late double t;
+late Offset velocity;
+late MotionValue<Offset> offset;
+late MotionValue<double> press;
+late Offset shown;
+late Offset start;
+late PointerMoveInput input;

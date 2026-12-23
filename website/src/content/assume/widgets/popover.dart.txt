@@ -1,0 +1,17 @@
+BuildContext button = throw UnimplementedError();
+
+Rect wordOnPage = Rect.zero;
+
+class Bookmarks extends StatelessWidget {
+  const Bookmarks({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class ReaderPage extends StatelessWidget {
+  const ReaderPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

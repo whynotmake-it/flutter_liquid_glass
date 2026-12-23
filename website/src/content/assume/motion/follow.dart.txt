@@ -1,0 +1,11 @@
+const _band = RubberBand(0, 200, dimension: 120);
+const _detents = [120.0, 360.0, 720.0];
+
+final _height = MotionValue<double>(120);
+final _x = MotionValue<double>(0);
+var _start = 0.0;
+var _raw = 0.0;
+
+late final PointerFollower _glow;
+
+void _open() {}

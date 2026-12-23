@@ -1,0 +1,63 @@
+---
+title: Moon calendar
+description: A date picker with the moon of each night over its day, for gardeners who sow by it.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/moon_day"
+  code="none"
+  alt="A glass calendar for June 2026 shows a small moon over every date, full on the first and the last day and dark in the middle of the month. Tapping a day moves the green tile and names its phase and the work it is good for."
+/>
+
+Thirty small moons, and no picture among them. Each is worked out from its date and drawn with two
+curves.
+
+A calendar is a lot to rebuild: pages that turn, a header that opens into wheels, arrow keys, what a
+screen reader says about each day. `GlassDatePickerStyle.dayBuilder` leaves all of it in place and
+asks for one cell. The days stand in a row as wide as they are drawn, so give the cell its
+`day.size` and the columns stay under their weekdays:
+
+```dart
+GlassDatePickerStyle(
+  accentColor: moss,
+  dayBuilder: (context, day) => SizedBox.fromSize(
+    size: day.size,
+    child: MoonDay(day: day, accent: moss),
+  ),
+)
+```
+
+`MoonDay` isn't in the package. Copy it from the file at the end of this page.
+
+## Worth taking
+
+**Compute the moon.** Count the days since a new moon you know and divide by the length of a month.
+The remainder is the phase, close enough for a picture 14 points wide:
+
+```dart
+double phaseOf(DateTime date) {
+  final noon = DateTime.utc(date.year, date.month, date.day, 12);
+  return noon.difference(newMoon).inMinutes / (24 * 60 * month) % 1;
+}
+```
+
+**Draw one half, then mirror it.** The lit part is half a disc closed by half an ellipse, whose
+width is the cosine of the phase. A waning moon is the same path with the canvas turned over:
+
+```dart
+final edge = radius * math.cos(2 * math.pi * phase);
+canvas.scale(phase < 0.5 ? 1 : -1, 1);
+```
+
+**Take the states as fields.** The details say whether the day is `selected`, `today` or `enabled`,
+and the cell is a `StatelessWidget` that reads them. No frame of a page turn builds a day. The month
+is built again when one of those changes or when `dayBuilder` is a new function, so for a page that
+rebuilds often keep the style in a field.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/moon_day.dart" />
+
+See also: [Date and time pickers](/widgets/date-picker/), [Sky wheel](/gallery/sky-wheel/), [Seed
+packets](/gallery/seed-packets/).

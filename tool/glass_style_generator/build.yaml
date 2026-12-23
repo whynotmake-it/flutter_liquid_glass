@@ -1,0 +1,11 @@
+builders:
+  glass_style:
+    import: package:glass_style_generator/builder.dart
+    builder_factories: [glassStyleBuilder]
+    build_extensions: {".dart": [".style.g.dart"]}
+    auto_apply: dependents
+    build_to: source
+    defaults:
+      generate_for:
+        include: [lib/**]
+        exclude: ["lib/**.g.dart"]

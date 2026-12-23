@@ -1,0 +1,136 @@
+---
+title: Haptics
+description: Play a tick, an impact or a notification for what a finger does, turn it off for a part of the app, and check it in a test.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="motion_haptics/timer"
+  region="play"
+  alt="A strip of minutes slides under a glass lens as a finger drags it. Below, marks run to the left: a short one for each minute that passed the lens, and a tall one when the strip reaches zero."
+/>
+
+The marks under the strip are what the hand would feel: a tick for each minute, and one hard knock at
+either end.
+
+## Give a region its haptics
+
+`InputRegion.feedback` maps what happened to a `MotionHaptic`, or to null for nothing. It runs only for
+a finger, a mouse or a stylus. A key or a screen reader changes the value in silence. The `event` is one
+the region's interactions raise, and the [input page](/motion/input/#write-a-gesture-of-your-own) lists
+them.
+
+```dart
+InputRegion(
+  interactions: _interactions,
+  feedback: (event) => switch (event) {
+    ActivationEvent() => MotionHaptic.lightImpact,
+    LongPressStartEvent() => MotionHaptic.mediumImpact,
+    _ => null,
+  },
+  child: const VentSwitch(),
+)
+```
+
+An `InputZones` has the same callback with the part as its first argument. Glass controls bring their own
+haptics, and their pages say which.
+
+## Play one yourself
+
+Where nothing raises an event, call `MotionHapticPlay.play` on the haptic, as the strip above does. It
+needs the `context` to find out whether haptics are on and who plays them. It plays whenever you call it,
+so leave it out of code that a key runs too.
+
+On iOS the first haptic can arrive late, because the hardware has to wake up. `MotionHapticPlay.prepare`
+does that ahead of time. A finger that lands on a region already readies `selection` and `lightImpact`,
+so you need it for the others, such as a success at the end of a wait. On other systems it does nothing.
+
+<Values of="MotionHaptic" />
+
+Use `selection` for steps of a value, an impact for something that hits or lifts, and a notification for
+a result. `play` takes an `intensity` from 0 to 1 for impacts, which iOS alone follows.
+
+Ticks closer together than 0.04 s are dropped, `MotionHaptic.selectionMinimumInterval`, measured. A fast
+drag over many steps feels like a buzz at that rate and doesn't queue up.
+
+## Turn them off
+
+A `MotionHapticScope` with `enabled: false` silences everything below it, `play` included. A scope further
+down cannot turn it back on, so a setting in your app needs one place:
+
+```dart
+MotionHapticScope(
+  enabled: settings.haptics,
+  child: const HomePage(),
+)
+```
+
+`MotionHapticScope.enabledOf` reads it, for the switch in your settings or a control that plays a sound
+instead.
+
+## Choose what plays them
+
+A `MotionHapticPlayer` does the playing. Which one depends on what is above the control:
+
+- **iOS under a `GlassScope`:** the system's own feedback generators, with every kind and intensity.
+- **macOS under a `GlassScope`:** the Force Touch trackpad, while a finger rests on it. It has one
+  pattern for `selection` and one for all the rest.
+- **Everywhere else, and in tests:** `FlutterHapticPlayer`, which goes through Flutter's
+  `HapticFeedback`. It plays soft impacts as light ones, rigid as heavy, and knows no intensity.
+
+Give the scope a `player` to put your own in between. The strip above has one that draws the marks. This
+one keeps a list and passes each haptic on to `inner`, such as a `const FlutterHapticPlayer()`:
+
+```dart
+class HapticLog(final MotionHapticPlayer inner) implements MotionHapticPlayer {
+  final played = <MotionHaptic>[];
+
+  @override
+  void touchBegan() => inner.touchBegan();
+
+  @override
+  void prepare(MotionHaptic haptic) => inner.prepare(haptic);
+
+  @override
+  void play(MotionHaptic haptic, {double intensity = 1}) {
+    played.add(haptic);
+    inner.play(haptic, intensity: intensity);
+  }
+}
+```
+
+`player` wins over the platform's wherever the two scopes stand. `defaultPlayer` is the slot the platform
+fills. Leave it alone in an app.
+
+<Params of="MotionHapticScope" />
+
+## Test them
+
+`MotionHapticRecorder` is a player that only writes down. Its `played` list has the haptics in order, and
+its `events` have the touches and preparations too. `MotionHapticRecorder.clear` forgets them.
+
+```dart
+testWidgets('the switch taps back', (tester) async {
+  final haptics = MotionHapticRecorder();
+  await tester.pumpWidget(
+    GlassTestApp(
+      home: MotionHapticScope(
+        player: haptics,
+        child: GlassSwitch(value: false, onChanged: (on) {}),
+      ),
+    ),
+  );
+
+  await tester.tap(find.byType(GlassSwitch));
+  await tester.settleMotion();
+  expect(haptics.played, [MotionHaptic.lightImpact]);
+});
+```
+
+## All names
+
+<ApiIndex />

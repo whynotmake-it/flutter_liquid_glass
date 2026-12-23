@@ -1,0 +1,3 @@
+late int hour;
+
+Color skyAt(double hour) => const Color(0xFF58B4F5);

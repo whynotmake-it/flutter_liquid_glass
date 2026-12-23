@@ -1,0 +1,17 @@
+class TripPage extends StatelessWidget {
+  const TripPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class SignIn {
+  static final TextEditingController name = TextEditingController();
+  static final TextEditingController code = TextEditingController();
+}
+
+final TextEditingController name = SignIn.name;
+final TextEditingController code = SignIn.code;
+
+const cancel = GlassAlertAction.cancel(child: Text('Cancel'));
+const signIn = GlassAlertAction(isDefaultAction: true, child: Text('Sign in'));

@@ -1,0 +1,31 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './steps.ts';
+---
+
+<Figure caption="One spring at three frame rates. In green it is asked where it is at each frame. In amber it is pushed on from frame to frame, by speed times the length of the frame.">
+  <spring-steps>
+    <svg class="wide" viewBox="0 0 640 300" role="img" aria-label="Two curves that rise, overshoot and settle. The green one is the same at every frame rate. The amber one leaves it, farther at 30 frames a second than at 120.">
+      <path d="M44 62h590M44 262h590" stroke="var(--line)" stroke-width="1.5" />
+      <text x="36" y="67" text-anchor="end">to</text>
+      <text x="36" y="267" text-anchor="end">from</text>
+      <g data-scene set:html={draw(start)} />
+      <text x="44" y="290">0</text>
+      <text x="634" y="290" text-anchor="end">1 s</text>
+    </svg>
+    <div class="controls">
+      <fieldset class="choice">
+        <label><input type="radio" name="rate:steps" value="30" checked /><span>30 frames</span></label>
+        <label><input type="radio" name="rate:steps" value="60" /><span>60</span></label>
+        <label><input type="radio" name="rate:steps" value="120" /><span>120 a second</span></label>
+      </fieldset>
+    </div>
+  </spring-steps>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './steps';
+
+  enliven('spring-steps', start, draw);
+</script>

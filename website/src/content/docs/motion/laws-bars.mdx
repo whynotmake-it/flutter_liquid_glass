@@ -1,0 +1,315 @@
+---
+title: Bars, islands and pages
+description: "The laws of what stands around the content: which buttons of a bar stay, how a tab bar gives way to a scroll, how glass islands grow out of each other and how a page is thrown back."
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="laws/compose"
+  code="closed"
+  alt="A list scrolls under a blue glass button that says Compose. The button shrinks a little as the scroll begins, then draws in to a round pencil. Back at the top of the list it opens again. A plot shows the morph against the progress of the scroll."
+/>
+
+A law is the movement of one bar or page as a class, without the widget. The library's own run on these laws:
+[`GlassTabBar`](/widgets/tab-bar/), [`GlassNavigationBar`](/widgets/navigation-bar/) and the rest have them already.
+Come here when you draw a bar of your own, or want one piece of their behavior on something else, like the button
+above.
+
+Half of the page is motion and half is layout: functions that take sizes and return rects, with no widget
+and no clock. [The laws of iOS motion](/motion/laws/) shows how to host the ones that move.
+
+## Give way to a scroll
+
+The button above gets out of the way as an iPhone's tab bar does. `TabBarMinimizeMotion` has two parts.
+
+`ScrollAway` listens to the scroll. It counts only the scrolls you report to it, and its `progress` runs from 0 to
+1 over 64 points. At 1 the bar minimizes. A scroll that stops short goes back to 0, and one that glides to the top
+by itself opens the bar again. Turning around in the middle of the page does not. Content that can scroll by less
+than 96 points never minimizes anything.
+
+Tell it about the scroll with the notifications Flutter already sends, and bring the motion to the present first.
+A scroll your code started only moves `last`, so that a jump does not count as a person's scroll:
+
+<Source path="website/demos/lib/demos/laws/compose.dart" region="scroll" />
+
+`TabBarMinimizeMotion` answers with numbers. `hint` is the scale of the whole bar while a scroll makes up its
+mind, down to 0.95. `morph` then runs from 0 to 1 on a spring of 0.3 seconds that swings past a little, and you
+draw what lies between your two shapes:
+
+<Source path="website/demos/lib/demos/laws/compose.dart" region="frame" />
+
+`setMinimized` opens or closes it from code. `accessoryX` and `accessoryY` carry something that rides along, one
+axis after the other. `pressDown`, `pressMove` and `pressUp` are for a finger on the small circle: it opens the bar
+as it lifts, or once it has moved 4 points. What starts it all is a `GlassTabBarMinimizeBehavior`:
+
+<Values of="GlassTabBarMinimizeBehavior" />
+
+`TabBarHidingMotion.hide` is the other way for a bar to go: it fades in place, by a `MotionValue` you own that it
+sends on a spring of 0.3 seconds. `TabCircleMotion` brings in a circle beside a bar. You say how far `away` it
+starts, half its width on iOS, and read `shown` and `slide`.
+
+## Turn one shape into another
+
+<Demo
+  id="laws/sidebar"
+  code="closed"
+  alt="A glass bar of four tools becomes a tall panel with their names: it narrows first and grows down a moment later. A tap turns it back in the other order. The plot shows the two axes start one after the other."
+/>
+
+`TabSidebarMotion` runs the two axes of a rect apart, which is how an iPad turns its bar into a sidebar.
+`across` starts at once on a spring of 0.2 seconds, `down` follows 0.105 seconds later on 0.4. On the way back the
+height goes first, and the width 0.13 seconds after it. `morph` starts either way, and both are `MotionValue`s
+from 0 for the bar to 1 for the sidebar. Two axes that start apart read as one body that pours into its new place;
+started together they would only scale.
+
+Its `side` is the width of the sidebar, which `fold` changes as the sidebar becomes a rail. That spring is the
+library's own.
+
+`SplitViewMotion` holds the two values of a split view, `reveal` for a column that slides in and `share` for one
+that changes its width. Both run on springs of the library's own too.
+
+`ColumnFold` is the hand that drags the edge between columns. Give it a `ColumnForm` for each width a column may
+rest at, narrowest first:
+
+```dart
+final fold = ColumnFold(
+  const [ColumnForm(width: 72), ColumnForm(width: 320, min: 260, max: 400)],
+  form: 1,
+  width: 320,
+  position: start.dx,
+);
+
+void drag(Offset hand) {
+  final folded = fold.update(hand.dx);
+  if (folded) MotionHaptic.selection.play(context);
+  setState(() => width = fold.width);
+}
+```
+
+The column follows the hand between 260 and 400, sticks at 260, and folds to 72 once the hand is 50 points past
+it. The 50 is the library's choice. `ColumnFold.step` does the same for an arrow key and returns a `ColumnFoldStep`.
+
+## Fit a row of buttons
+
+`layoutGlassBar` places the buttons of a bar in capsules. Describe each with a `GlassBarButtonSpec`, group them
+into a `GlassBarCapsuleSpec`, and you get a `GlassBarCapsuleLayout` for each capsule with a `GlassBarItemLayout`
+for each button in it:
+
+```dart
+const crop = GlassBarButtonSpec('crop', 24, GlassBarButtonKind.icon);
+const light = GlassBarButtonSpec('light', 24, GlassBarButtonKind.icon);
+const save = GlassBarButtonSpec('save', 36, GlassBarButtonKind.label);
+
+final capsules = layoutGlassBar(
+  leading: const [GlassBarCapsuleSpec([crop, light])],
+  trailing: const [GlassBarCapsuleSpec([save])],
+  width: 402,
+  top: 8,
+  leadingInset: 16,
+  trailingInset: 16,
+  metrics: GlassBarMetrics.toolbar,
+);
+```
+
+The number is the width of the content; the `GlassBarButtonKind` decides the padding around it. The rects are in the
+bar's own coordinates: stand a [`GlassIsland`](/glass/containers/) at each capsule's `rect` and a button at each
+item's. Pass `textDirection` for a right-to-left bar, and `center` for the runs of buttons between the two ends.
+
+Capsules stand 12 points apart. A capsule that is `flexible` holds one button and takes the room the others leave.
+The `segment` of a capsule tells which run it came from, by its `GlassBarSegment`. An id has to be unique in the
+bar, so give a second button with the same one a `GlassBarItemId`.
+
+Nothing here checks that the buttons fit. Ask that first:
+
+- `overflowGlassNavigationBar` puts trailing buttons into a menu first, then all the leading ones at once, and
+  returns a `GlassNavigationBarOverflow`.
+- `overflowGlassToolbar` starts with the center, then the trailing end, then the leading one, and returns a
+  `GlassToolbarOverflow`.
+
+Both take `more`, the button that opens the menu, and priorities, one number for each button: the highest leaves
+last. What they return is ready to lay out, with `more` in its place, and `overflowed` lists the ids for your menu.
+A trailing side of a single button never goes into it. In a navigation bar the title gives way too, at a point that
+depends on its kind:
+
+| `GlassBarTitleKind` | When it gives way |
+| --- | --- |
+| `GlassBarTitleKind.text` | Before any button goes into the menu |
+| `GlassBarTitleKind.menu` | Once the trailing buttons are in the menu, before the leading ones |
+| `GlassBarTitleKind.item` | After the leading ones, and it only narrows |
+
+`glassBarTitleShows` answers for a plain title: it truncates down to `glassBarTitleMinWidth`, 75 points, and then
+disappears.
+
+### Tab bars
+
+`TabBarLayout.of` sizes a floating tab bar from the width of each tab's content, and gives a `TabBarButtonSpan` for
+each tab. On a phone, up to three tabs make a bar as wide as they need, and four or more take all the width that is
+`available`. The wide bar is as wide as its tabs, however many. A circle or an accessory beside the tabs changes that, so
+name it with a `TabBarHost`.
+
+| `GlassTabBarMetrics` | `compact` | `wide` |
+| --- | --- | --- |
+| Used by | A phone upright, a narrow window | A phone on its side, a wide window |
+| Height | 62 | 44 |
+| From the bottom | 21 | 20 |
+| From the sides, at least | 21 | 38 |
+| Title | Under the glyph | Beside it |
+
+`GlassTabBarMetrics.of` picks one for a [`GlassEnvironment`](/guide/environment/) and the width of the bar.
+`tabBarGroupGeometry` gives a `TabBarGroupGeometry` with every rect around the bar: the circle it shrinks into, the
+circle beside it, large and small, and the accessory above or beside it.
+
+### Two panes
+
+`resolveGlassArrangement` divides a page in two. A `GlassArrangementLayout.split` stands its panes side by side in a
+regular width, which is iOS's word for a wide one, and shows one of them in a compact width. Split along
+`Axis.vertical` it stacks them in a compact width instead. A `GlassArrangementLayout.overlay` lays one over the
+other. They are the classes `GlassSplitArrangement` and `GlassOverlayArrangement`.
+
+```dart
+final frames = resolveGlassArrangement(
+  const GlassArrangementLayout.split(
+    primary: GlassSplitProperties(
+      width: GlassDimensionRange(
+        minimum: GlassDimension.absolute(320),
+        preferred: GlassDimension.fractional(0.4),
+      ),
+    ),
+  ),
+  size: const Size(1000, 680),
+  regularWidth: true,
+);
+```
+
+`frames` is a `GlassArrangementFrames`: here a `primary` of 400 points and a `secondary` with the 600 that are left.
+A pane that does not show has no rect. Lengths are a `GlassDimension`, and a `GlassDimensionRange` holds the
+preferred one between a least and a most. The `layoutPriority` of `GlassSplitProperties` says which pane stays when
+there is room for one, the primary on a tie. [`GlassArrangement`](/widgets/arrangement/)
+tells each pane which it is with a `GlassArrangementState` and its `GlassArrangementPlacement`.
+
+## Grow glass out of glass
+
+An island is one piece of glass in a [`GlassContainer`](/glass/containers/). When the container gains or loses one,
+`GlassIslandLaw` decides what it does. `GlassIslandLaw.insertion` and `GlassIslandLaw.removal` return a
+`GlassIslandPlan`:
+
+| Plan | What the island does |
+| --- | --- |
+| `GlassIslandStays` | Moves to the island that has its id now |
+| `GlassIslandMatches` | Grows out of a neighbor, or shrinks into one |
+| `GlassIslandMaterializes` | Comes in from up to 16 points larger, out of a blur of 10 |
+| `GlassIslandCut` | Is there at once |
+
+The neighbor is the nearest island within the container's `spacing`. One with a third of the area or less does not
+count, so a large panel never grows out of a small dot. An island without an id has no neighbor: it always
+materializes. You choose between the last three with a `GlassIslandTransition`.
+
+The timing is a `GlassContainerVariant`:
+
+| Variant | Spring | A new island waits to show |
+| --- | --- | --- |
+| `GlassContainerVariant.standard` | 0.5 s, damping 0.7 | 0.1 to 0.3 s, longer the farther it goes |
+| `GlassContainerVariant.toolbar` | 0.416 s, damping 0.75 | 0.083 to 0.249 s |
+| `GlassContainerVariant.search` | 0.25 s, damping 0.9 | 0.1 to 0.3 s |
+
+Only an island that grows out of a neighbor waits. Its shape already moves meanwhile, so the two bodies are seen as
+one that stretches. The neighbor reacts: it swells by about a fifth, 16 points at most, and is pushed toward the
+newcomer by a sixth of the distance between their centers. `GlassPartnerMotionStyle` holds
+that reaction and `GlassIslandAppearance` the look of coming and going, where a match starts at a fifth of the smaller
+size. Pass your own to a container:
+
+```dart
+GlassContainer(
+  variant: const GlassContainerVariant(
+    spring: Spring.response(0.8, dampingRatio: 0.6),
+    appearance: GlassIslandAppearance(partnerScale: 0.5, blur: 4),
+  ),
+  spacing: 24,
+  child: Row(children: islands),
+)
+```
+
+To run an island outside a container, `GlassIslandMotion` is the whole body. Tell it the `size` it is laid out at;
+`materialize`, `fadeIn`, `slide`, `growFrom`, `react`, `leave` and `comeBack` each take a time, and `frame` is what to
+give to [`GlassSurface.live`](/glass/surface/). `GlassIslandLeaveMotion` is a
+body on its way out, and a `GlassIslandMomentum` hands its place and speed over when somebody changes their mind
+halfway.
+
+## Search
+
+`SearchMotion` is a field taking the focus. Its `progress` moves the field, brings in the close button from 1.2 times
+its size and sends the other items out. A focus that raises the keyboard waits for it: call `focusAfterKeyboard`,
+then `keyboardRose` once it moves, with `SearchMotion.keyboardLag`, and the field starts those 0.015 seconds behind
+it. If no keyboard comes within 0.3 seconds, the field goes without one.
+
+`SearchTabMotion` is the tab bar that turns into a field. `turn` starts the morph, and `morph` and `placeholder` say
+how far it is. After 0.16 seconds `activated` turns true: that is when you give your field the focus, and report it
+with `focused`. The moment the placeholder shows is the library's choice. `searchTabLayout` gives the rects at both
+ends as a `SearchTabGeometry`, for any size and keyboard; `SearchTabGeometry.groupIn` returns the `TabBarGroupSpan` the
+whole bar stands in.
+
+`StackedSearchMotion` lifts a field from under a large title to the top of the page, with `present` and `dismiss`.
+`shown` is the way up and `glass` how far its fill has turned to glass. `barFade` is a `MotionValue` you pass in, at 1:
+the opacity of the bar that leaves.
+
+## Push a page and throw it back
+
+`NavigationPopMotion` answers one question: does the page go back or stay? It predicts where the finger would be 0.35
+seconds after it lets go. The page goes if that is past 187.5 points, or past half the page where that is less. Make
+one for each swipe, feed it positions from the first touch on, and ask:
+
+```dart
+final pop = NavigationPopMotion(402);
+
+void touch(double t, double x) => pop.addPosition(t, x);
+void begin(double t) => pop.begin(t);
+void move(double t, double x) {
+  pop
+    ..addPosition(t, x)
+    ..update(t, x / 402);
+}
+
+bool end(double t, double x) {
+  pop.update(t, x / 402, ending: true);
+  return pop.shouldPop(x / 402);
+}
+```
+
+`begin` is the moment you decide that the touch is a swipe. `settleVelocity` is the speed to let the page go at. Where
+a swipe may start and how straight it must be are there as well:
+
+| | | Read it from |
+| --- | --- | --- |
+| The edge of a phone | 10 % of its width in portrait, 9 % up to 390 points; 13 points elsewhere | `NavigationPopMotion.edgeWidth` |
+| From the edge the page moves after | 15 points | `NavigationPopMotion.edgeHysteresis` |
+| From the middle of the page | 30 points, at most about 40 degrees off | `NavigationPopMotion.contentHysteresis`, `NavigationPopMotion.contentFunnel` |
+
+A page's own movement is a `PageMotion`: `progress` for how far it has come in, and `recede` for the page below. The
+library has two. `PageSlideMotion` slides the page in from the side, follows a finger with `hold`, `drag` and
+`release`, and turns into a cross-fade, a `PageFadeOpacity`, where the system asks for one. It takes Android's back
+gesture as a `PredictiveBack`; a page that zooms does not. `ZoomPageMotion` grows the page out of a thumbnail. Its
+height runs on a slower spring than its center and width, and `contentPlacement` is the `ZoomPlacement` that keeps your
+content in proportion inside it.
+
+[`GlassPageRoute`](/widgets/page-route/) runs them for you: the zoom where you give it a `source`, the slide
+everywhere else. In a route of your own mind that they start in two steps. `open` puts the page at its beginning, and
+nothing moves until you call `start` in the first frame after it, so that a slow first frame does not swallow the
+beginning. `PageMotion.transitionOrigin` works out the time to pass.
+
+### Titles
+
+`LargeTitleSnap` finishes a scroll that stops halfway through a large title. `LargeTitleSnap.target` returns the nearer
+end, or null where the scroll rests at one already, and `LargeTitleSnap.spring` is a `SpringDescription` with a
+response of 0.33 seconds for the scroll simulation that goes there.
+
+`PartPresence` makes three small values that switch on and off smoothly. `PartPresence.inlineTitle` is the small title
+that rises 15 points out of a blur, `PartPresence.scrollEdge` the shade under a bar, and `PartPresence.hover` the
+answer to a pointer. Each is a `Presence`, and under Reduce Motion it switches at once.
+
+## Everything on this page
+
+<ApiIndex />

@@ -1,0 +1,151 @@
+/*
+ * Two grounds, both named after glass. Light is float glass: clear, with the
+ * green that shows at the edge of a thick pane as the one accent. Dark is
+ * bottle glass. The site itself is matte: the only glass on a page is the
+ * library's own.
+ */
+:root {
+  --font-text: 'Archivo', system-ui, sans-serif;
+  --font-code: 'Commit Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --sl-font: var(--font-text);
+  --sl-font-mono: var(--font-code);
+
+  --ground: #11211d;
+  --pane: #182c27;
+  --pane-2: #21382f;
+  --line: #2c443c;
+  --line-strong: #48655b;
+  --ink: #eef5f2;
+  --ink-2: #c3d2cc;
+  --quiet: #93aaa1;
+  --edge: #74dcb9;
+  --edge-ink: #0c1f19;
+  --edge-wash: #1b3d32;
+  --amber: #f2c26b;
+  --amber-wash: #3a3118;
+  --red: #ff9a8b;
+  --red-wash: #43241f;
+  --blue: #9cc7ff;
+  --blue-wash: #1d3346;
+  --shade: rgb(0 0 0 / 0.35);
+
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-2);
+  --sl-color-gray-3: var(--quiet);
+  --sl-color-gray-4: var(--line-strong);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--pane);
+  --sl-color-black: var(--ground);
+  --sl-color-text: var(--ink-2);
+  --sl-color-text-accent: var(--edge);
+  --sl-color-text-invert: var(--edge-ink);
+  --sl-color-accent-low: var(--edge-wash);
+  --sl-color-accent: var(--edge);
+  --sl-color-accent-high: var(--edge);
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--pane);
+  --sl-color-bg-accent: var(--edge);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: rgb(6 14 12 / 0.7);
+
+  --sl-shadow-sm: none;
+  --sl-shadow-md: none;
+  --sl-shadow-lg: 0 24px 60px -12px var(--shade);
+
+  --sl-nav-height: 3.75rem;
+  --sl-sidebar-width: 17rem;
+  --sl-content-width: 47rem;
+  --sl-content-pad-x: 1.25rem;
+  --sl-line-height: 1.65;
+  --sl-line-height-headings: 1.14;
+  --sl-text-h1: clamp(2.1rem, 1.6rem + 1.9vw, 2.9rem);
+  --sl-text-h2: 1.6rem;
+  --sl-text-h3: 1.2rem;
+  --sl-text-h4: 1.03rem;
+  --sl-text-code: 0.84rem;
+  --sl-text-code-sm: 0.8rem;
+
+  --dispersion: linear-gradient(180deg, #e8503f, #f0a13a 22%, #e9d64f 38%, #4fbd72 56%, #3b90e2 76%, #6d57d6);
+  --dispersion-x: linear-gradient(90deg, #e8503f, #f0a13a 22%, #e9d64f 38%, #4fbd72 56%, #3b90e2 76%, #6d57d6);
+}
+
+:root[data-theme='light'],
+[data-theme='light'] ::backdrop {
+  --ground: #ffffff;
+  --pane: #f1f5f3;
+  --pane-2: #e4ebe8;
+  --line: #d8e1dd;
+  --line-strong: #a9bab3;
+  --ink: #0d1a16;
+  --ink-2: #2b3d37;
+  --quiet: #566b63;
+  --edge: #08704f;
+  --edge-ink: #ffffff;
+  --edge-wash: #dcefe7;
+  --amber: #8a5a00;
+  --amber-wash: #fbf0d6;
+  --red: #b3261e;
+  --red-wash: #fce8e5;
+  --blue: #1558a8;
+  --blue-wash: #e5effb;
+  --shade: rgb(13 26 22 / 0.22);
+  --sl-color-white: var(--ink);
+  --sl-color-gray-1: var(--ink);
+  --sl-color-gray-2: var(--ink-2);
+  --sl-color-gray-3: var(--quiet);
+  --sl-color-gray-4: var(--line-strong);
+  --sl-color-gray-5: var(--line);
+  --sl-color-gray-6: var(--pane);
+  --sl-color-gray-7: var(--pane);
+  --sl-color-black: var(--ground);
+  --sl-color-text: var(--ink-2);
+  --sl-color-text-accent: var(--edge);
+  --sl-color-text-invert: var(--edge-ink);
+  --sl-color-accent-low: var(--edge-wash);
+  --sl-color-accent: var(--edge);
+  --sl-color-accent-high: var(--edge);
+  --sl-color-bg: var(--ground);
+  --sl-color-bg-nav: var(--ground);
+  --sl-color-bg-sidebar: var(--ground);
+  --sl-color-bg-inline-code: var(--pane);
+  --sl-color-bg-accent: var(--edge);
+  --sl-color-hairline-light: var(--line);
+  --sl-color-hairline: var(--line);
+  --sl-color-hairline-shade: var(--line);
+  --sl-color-backdrop-overlay: rgb(20 40 34 / 0.45);
+  --sl-shadow-lg: 0 24px 60px -12px var(--shade);
+}
+
+html {
+  font-size: 100%;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-text);
+  letter-spacing: 0.003em;
+}
+
+h1, h2, h3, h4, h5, .display {
+  font-family: var(--font-text);
+  font-stretch: 116%;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+
+::selection { background: var(--edge); color: var(--edge-ink); }
+
+:focus-visible { outline: 2px solid var(--edge); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+.sl-menu-button, [data-theme] .sl-menu-button:has(~ :popover-open) { border-radius: 0.5rem; color: var(--ink); background: none; box-shadow: none; }
+.sl-menu-button:hover { background: var(--pane); }

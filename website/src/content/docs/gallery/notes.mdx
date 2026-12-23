@@ -1,0 +1,65 @@
+---
+title: Notes that swipe
+description: Notes that open, swipe away and come in new in a list. The rows below and the card behind them follow on the same spring.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="moves/notes"
+  code="none"
+  alt="A tap opens a note to its text and the rows below make room. Another note is swiped aside, its red Delete button is tapped, and the row and the gap under it close."
+/>
+
+Three different changes, one function. Opening a note, deleting one and adding one all go through this:
+
+```dart
+void change(VoidCallback edit) =>
+    withSpring(Spring.smooth, () => setState(edit));
+```
+
+The code inside edits a list and a set. It never says which row moved, and there is no
+`GlobalKey<AnimatedListState>` to keep in step with the data. `GlassSliverListSection` compares the ids
+of this build with those of the last one and works out what came, went and moved.
+
+## Worth taking
+
+**Give the rows ids.** With `ids`, a change inside `withSpring` animates as an iOS table does: a
+deleted row stays while the ones below slide over it, a new one slides down into its place, and the
+card grows or shrinks around them.
+
+```dart
+GlassSliverListSection(
+  ids: [for (final note in notes) note.id],
+  itemCount: notes.length,
+  itemBuilder: (context, i) => rowOf(notes[i]),
+)
+```
+
+**Height is a change too.** An open note is a row with a `subtitle`. Nothing marks it as special, and
+the rows below travel the difference.
+
+**A swipe is a wrapper.** `GlassSwipeActions` goes around any row. It closes when another row of the
+section is swiped or the list scrolls, and a screen reader hears its actions on the row.
+
+```dart
+GlassSwipeActions(
+  trailing: [
+    GlassSwipeAction(
+      title: 'Delete',
+      destructive: true,
+      icon: const Icon(CupertinoIcons.trash),
+      onPressed: () => delete(note),
+    ),
+  ],
+  child: rowOf(note),
+)
+```
+
+`SettingsIcon`, the orange square of the last row, comes from the example's `widgets.dart`. Any icon does.
+
+<Source path="packages/apple_liquid_glass/example/lib/motion/notes.dart" title="notes.dart" />
+
+See also: [List](/widgets/list/), [Swipe actions](/widgets/swipe-actions/),
+[Editing a list](/widgets/list-editing/), [Layout that animates](/motion/layout/).

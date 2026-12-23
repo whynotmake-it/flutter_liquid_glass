@@ -1,0 +1,31 @@
+---
+import { topicOf, topics } from '../../nav.mjs';
+import { href, site } from '../../site.mjs';
+
+const base = href('/');
+const current = topicOf(Astro.url.pathname.startsWith(base) ? Astro.url.pathname.slice(base.length) : Astro.url.pathname);
+---
+
+<nav aria-label="Topics">
+  {
+    topics.map((topic) => (
+      <a href={href(topic.href)} aria-current={current?.id === topic.id ? 'true' : undefined}>
+        {topic.title}
+      </a>
+    ))
+  }
+  <a href={site.repo}>GitHub</a>
+</nav>
+
+<style>
+  nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+    border-bottom: 1px solid var(--line);
+    padding-block: 0.25rem 0.75rem;
+  }
+  a { padding: 0.45rem 0.85rem; color: var(--ink-2); text-decoration: none; }
+  a[aria-current] { color: var(--edge); font-weight: 600; }
+</style>

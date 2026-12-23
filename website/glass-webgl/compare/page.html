@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<style>body { margin: 0 } canvas { display: block }</style>
+<canvas id="stage"></canvas>
+<script type="module">
+  import { LiquidGlassStage } from '../dist/liquid-glass.js';
+  const load = async (path) =>
+    createImageBitmap(await (await fetch(path)).blob(), {
+      colorSpaceConversion: 'none',
+    });
+  window.draw = async (file, name, backdrops) => {
+    const scene = file.scenes[name];
+    const [width, height] = file.size;
+    const canvas = document.getElementById('stage');
+    window.stage = new LiquidGlassStage(canvas, {
+      width, height,
+      devicePixelRatio: file.devicePixelRatio,
+      theme: scene.theme,
+      preserveDrawingBuffer: true,
+      background: await load(`${backdrops}/${scene.backdrop}.png`),
+      fit: 'fill',
+    });
+    for (const pane of scene.panes) window.stage.add(pane);
+    window.stage.render();
+    await new Promise((done) => setTimeout(done, 400));
+    window.stage.render();
+    return canvas.toDataURL('image/png');
+  };
+  window.ready = true;
+</script>

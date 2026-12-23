@@ -1,0 +1,5 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+VoidCallback get share => () {};
+bool get playing => true;
+bool get solidBars => true;
+const Widget cover = SizedBox();

@@ -1,0 +1,5 @@
+late bool open;
+late Widget minus;
+late Widget plus;
+late Widget time;
+late Color? water;

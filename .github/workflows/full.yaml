@@ -1,0 +1,316 @@
+name: Full CI
+
+# Tier 3 (the table is in main.yaml): every package, whatever changed.
+# Nightly when main changed in the last day; weekly, the tests on the latest
+# stable Flutter, since a Flutter release can break them with no commit of
+# ours; by hand; and on a PR while it carries the `full-ci` label.
+
+# A label other than `full-ci` runs in a group of its own, so adding it
+# does not cancel a run in progress.
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}-${{
+    github.event.action == 'labeled' && github.event.label.name != 'full-ci' &&
+    github.event.label.name || 'run' }}
+  cancel-in-progress: true
+
+on:
+  schedule:
+    - cron: "0 1 * * *"
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    types: [labeled, synchronize, reopened]
+
+jobs:
+  plan:
+    name: Plan
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'full-ci') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'full-ci'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.plan.outputs.versions }}
+      nightly: ${{ steps.plan.outputs.nightly }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Plan
+        id: plan
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          case "$SCHEDULE" in
+            "0 4 * * 1")
+              echo 'versions=["latest stable"]'
+              echo "nightly=false" ;;
+            "0 1 * * *")
+              if [ -n "$(git log --since=25.hours --format=%h -1)" ]; then
+                echo 'versions=["3.47"]'
+                echo "nightly=true"
+              else
+                echo 'versions=[]'
+                echo "nightly=false"
+                echo "main has not changed since the last nightly run." >>"$GITHUB_STEP_SUMMARY"
+              fi ;;
+            *)
+              echo 'versions=["3.47", "latest stable"]'
+              echo "nightly=true" ;;
+          esac >>"$GITHUB_OUTPUT"
+
+  changes:
+    name: Changes
+    needs: plan
+    uses: ./.github/workflows/changes.yaml
+    permissions:
+      actions: read
+      contents: read
+
+  test:
+    name: Tests on Flutter ${{ matrix.flutter }} (${{ matrix.package }})
+    needs: [plan, changes]
+    if: needs.plan.outputs.versions != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter: ${{ fromJSON(needs.plan.outputs.versions) }}
+        package: ${{ fromJSON(needs.changes.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter == '3.47' && '3.47.x' || 'any' }}
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the tests without goldens
+        env:
+          MELOS_PACKAGES: ${{ matrix.package }}
+        run: melos run test-without-goldens:select --no-select
+
+  coverage:
+    name: Coverage
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      pull-requests: write
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the tests with coverage
+        run: melos run coverage
+
+      - name: Generate Coverage
+        uses: whynotmake-it/dart-coverage-assistant@v1.1
+        with:
+          # A fork's token cannot push the badge branch or open its pull request.
+          generate_badges: ${{ github.repository == 'whynotmake-it/flutter_liquid_glass' && 'pr' || 'false' }}
+
+  without_composer:
+    name: Renderer without the composer
+    # What an app gets until it installs the composer: each glass and
+    # filter layer reads its own backdrop. The composer's own tests are left
+    # out (tag composer).
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the renderer's tests without the composer
+        run: melos run test-without-composer
+
+  gles_device:
+    name: OpenGL ES Device Tour
+    # The gallery's tour on the Linux desktop engine, which draws with
+    # Impeller's OpenGL ES backend over Mesa's software rasterizer: the
+    # backend an Android device without a usable Vulkan driver falls back
+    # to, and one neither flutter_tester nor the macOS job draws with. It
+    # aborts the process on a pass it cannot encode, which fails the tour;
+    # the tour itself checks that the engine draws with that backend.
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Install the Linux desktop toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config \
+            libgtk-3-dev xvfb libgl1-mesa-dri libegl1 libgles2
+
+      - name: Run the gallery on Impeller's OpenGL ES
+        working-directory: packages/apple_liquid_glass/example
+        run: |
+          xvfb-run -a -s "-screen 0 1280x900x24" \
+            flutter test integration_test/gallery_device_test.dart -d linux \
+            --enable-impeller --enable-flutter-gpu -r expanded
+
+      - name: Run the journeys and the platform suites on Linux
+        if: ${{ !cancelled() }}
+        # What the platform suites can check without a person: the traits
+        # where the scope reads nothing, and no edit menu asked for; the
+        # keyboard suite needs a script that types, which runs by hand.
+        working-directory: packages/apple_liquid_glass/example
+        run: |
+          for target in journeys platform edit_menu; do
+            xvfb-run -a -s "-screen 0 1280x900x24" \
+              flutter test integration_test/${target}_device_test.dart -d linux \
+              --enable-impeller --enable-flutter-gpu -r expanded
+          done
+
+  windows_device:
+    name: Windows Device Tour
+    # The gallery's tour on the Windows desktop engine, which draws with
+    # Impeller's OpenGL ES backend through ANGLE; a hosted runner has no GPU,
+    # so ANGLE draws over WARP, Direct3D's software device.
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the gallery on Windows
+        working-directory: packages/apple_liquid_glass/example
+        run: >-
+          flutter test integration_test/gallery_device_test.dart -d windows
+          --enable-impeller --enable-flutter-gpu -r expanded
+
+      - name: Run the journeys and the platform suites on Windows
+        if: ${{ !cancelled() }}
+        # GLASS_EXPECT holds the two settings the scope reads on Windows, as
+        # the runner's own system reports them.
+        # The context menu's suite runs on the Windows VM instead: on the
+        # hosted runner its menu never ran its loop (full CI 49682350124).
+        working-directory: packages/apple_liquid_glass/example
+        shell: pwsh
+        run: |
+          Add-Type -Name Spi -Namespace Glass -MemberDefinition '[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(uint a, uint b, out int c, uint d);'
+          $animations = 0
+          [Glass.Spi]::SystemParametersInfoW(0x1042, 0, [ref]$animations, 0) | Out-Null
+          $transparency = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' -Name EnableTransparency -ErrorAction SilentlyContinue).EnableTransparency
+          $expect = "reduceMotion=$(($animations -eq 0).ToString().ToLower()),reduceTransparency=$(($transparency -eq 0).ToString().ToLower())"
+          Write-Output "GLASS_EXPECT=$expect"
+          foreach ($target in 'journeys', 'platform') {
+            flutter test "integration_test/${target}_device_test.dart" -d windows `
+              --enable-impeller --enable-flutter-gpu -r expanded `
+              "--dart-define=GLASS_EXPECT=$expect"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+      - name: Show what the last app built printed as it stopped
+        if: failure()
+        # A debug engine stops at an Impeller validation error, a shader
+        # ANGLE cannot compile among them, and no test reports it.
+        working-directory: packages/apple_liquid_glass/example
+        shell: pwsh
+        run: |
+          $env:FLUTTER_ENGINE_SWITCHES = '2'
+          $env:FLUTTER_ENGINE_SWITCH_1 = 'enable-impeller=true'
+          $env:FLUTTER_ENGINE_SWITCH_2 = 'enable-flutter-gpu=true'
+          $app = Start-Process 'build\windows\x64\runner\Debug\apple_liquid_glass_example.exe' `
+            -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          if (-not $app.WaitForExit(90000)) { $app.Kill() }
+          Write-Output "exit code: $($app.ExitCode)"
+          Get-Content out.txt -Tail 100
+          Get-Content err.txt -Tail 100
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-30) } -MaxEvents 5 -ErrorAction SilentlyContinue |
+            Format-List TimeCreated, ProviderName, Message
+
+  macos_device:
+    name: Renderer device tests, macOS
+    # The renderer's integration tests on the macOS engine (Metal), where
+    # glass reads copies of what lies under it; flutter_tester never does.
+    # One target at a time, as CLAUDE.md's Device Tests run them.
+    needs: plan
+    if: needs.plan.outputs.nightly == 'true'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Run the device tests
+        working-directory: packages/liquid_glass_renderer/example
+        run: |
+          status=0
+          for target in integration_test/*_test.dart; do
+            [ "$target" = integration_test/benchmark_test.dart ] && continue
+            echo "::group::$target"
+            flutter drive --driver=test_driver/backdrop_seed_driver.dart \
+              --target="$target" -d macos \
+              --enable-impeller --enable-flutter-gpu || status=1
+            echo "::endgroup::"
+          done
+          exit $status

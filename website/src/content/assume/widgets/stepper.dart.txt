@@ -1,0 +1,13 @@
+import 'dart:async';
+
+double hour = 7;
+double guests = 2;
+Timer? saving;
+void save(double guests) {}
+
+class BookingPage extends StatelessWidget {
+  const BookingPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -1,0 +1,71 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import './api.css';
+import './page.css';
+import Doc from './Doc.astro';
+import Rows from './Rows.astro';
+import { api, grouped, kindWord, libraryName, linkTo } from './model.mjs';
+import { sidebarFor } from './sidebar.mjs';
+import { docHeadings, docHtml, firstParagraph, plain } from './text.mjs';
+
+const { library, package: owner } = Astro.props;
+const { symbols } = api();
+const name = libraryName(library.uri);
+const groups = grouped(library.exports.map((id: string) => symbols[id]).filter(Boolean));
+const slugOf = (title: string) => title.toLowerCase().replace(/[^a-z]+/g, '-');
+const summary = firstParagraph(library.doc);
+const rest = library.doc.trimStart().slice(summary.length).trim();
+const importLine = `import '${library.uri}';`;
+const count = library.exports.length;
+---
+
+<StarlightPage
+  frontmatter={{
+    title: name,
+    description: `Library of ${owner.name} with ${count} public ${count === 1 ? 'name' : 'names'}`,
+    head: [{ tag: 'meta', attrs: { name: 'description', content: plain(summary) } }],
+    pagefind: false,
+    prev: false,
+    next: false,
+  }}
+  headings={[
+    ...docHeadings(rest, 1).filter((heading: any) => heading.depth <= 3),
+    { depth: 2, slug: 'names', text: 'Names' },
+    ...groups.map((group: any) => ({ depth: 3, slug: slugOf(group.title), text: group.title })),
+  ]}
+  sidebar={sidebarFor()}
+>
+  <style is:inline set:html={`:root{--api-name:${(name.length * 0.68).toFixed(1)}}`}></style>
+  <div class="api-lead" set:html={docHtml(summary)} />
+  <dl class="api-facts">
+    <div class="is-import">
+      <dt>Import</dt>
+      <dd class="api-import"><code set:html={importLine.replace(/\/(?=[^/]*$)/, '/<wbr>')} /><button type="button" data-copy={importLine}>Copy</button></dd>
+    </div>
+  </dl>
+  {rest && <div class="api-about"><Doc text={rest} shift={1} /></div>}
+  <h2 id="names">Names</h2>
+  {
+    groups.map((group: any) => (
+      <section class="api-group">
+        <h3 id={slugOf(group.title)}>{group.title}</h3>
+        <Rows
+          names
+          caption={group.title}
+          rows={group.symbols.map((symbol: any) => ({
+            name: symbol.name,
+            id: symbol.id,
+            href: linkTo(symbol.id),
+            word: group.title.toLowerCase().startsWith(kindWord(symbol)) ? undefined : kindWord(symbol),
+            deprecated: symbol.deprecated !== undefined,
+            html: docHtml(symbol.summary),
+          }))}
+        />
+      </section>
+    ))
+  }
+</StarlightPage>
+
+<script>
+  import '../../scripts/api-page.ts';
+</script>

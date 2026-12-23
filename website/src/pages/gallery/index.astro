@@ -1,0 +1,14 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import Catalog from '../../components/Catalog.astro';
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'Gallery',
+    description: 'What people can make of the same parts: small apps, looks that share no pixel with iOS, and glass that moves by itself. Every one opens to its whole source.',
+    tableOfContents: false,
+  }}
+>
+  <Catalog topic="gallery" wide />
+</StarlightPage>

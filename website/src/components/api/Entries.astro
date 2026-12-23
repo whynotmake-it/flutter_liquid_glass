@@ -1,0 +1,74 @@
+---
+import { sourceUrl } from '../../site.mjs';
+import Doc from './Doc.astro';
+import Signature from './Signature.astro';
+import { shortValue } from './model.mjs';
+import { typeHtml, valueHtml } from './text.mjs';
+
+export interface Entry {
+  name: string;
+  /** The anchor, when this entry holds it. */
+  id?: string;
+  href?: string;
+  type?: unknown;
+  value?: string;
+  words?: string[];
+  required?: boolean;
+  deprecated?: string;
+  doc?: string;
+  source?: { path: string; line: number };
+}
+interface Props {
+  entries: Entry[];
+  own: string;
+  level?: 'h3' | 'h4';
+}
+const { entries, own, level: Heading = 'h3' } = Astro.props;
+const kindOf = (entry: Entry) => {
+  const value = shortValue(entry.value);
+  if (!entry.type) return value === undefined ? '' : `<i>${valueHtml(value)}</i>`;
+  return `${typeHtml(entry.type, own)}${value === undefined ? '' : `<i> = ${valueHtml(value)}</i>`}`;
+};
+const longValue = (entry: Entry) =>
+  entry.value === undefined || shortValue(entry.value) !== undefined ? undefined : valueHtml(entry.value);
+---
+
+<div class="api-entries">
+  {
+    entries.map((entry) => (
+      <div class="api-entry">
+        <div class="api-entry-head">
+          <Heading id={entry.id}>
+            {entry.href || entry.id ? (
+              <a class="api-name" href={entry.href ?? `#${encodeURIComponent(entry.id!)}`}>{entry.name}</a>
+            ) : (
+              <span class="api-name">{entry.name}</span>
+            )}
+          </Heading>
+          {entry.required && <span class="api-word is-required">required</span>}
+          {entry.deprecated !== undefined && <span class="api-word is-deprecated">deprecated</span>}
+          {entry.words?.map((word) => <span class="api-word">{word}</span>)}
+          {entry.source && (
+            <a class="api-source" href={sourceUrl(entry.source.path, entry.source.line)} aria-label={`Source of ${entry.name}`}>
+              source
+            </a>
+          )}
+          {kindOf(entry) && <code class="api-type" set:html={kindOf(entry)} />}
+        </div>
+        <div class="api-entry-doc">
+          {entry.deprecated && <p class="api-deprecated">{entry.deprecated}</p>}
+          {entry.doc && <Doc text={entry.doc} own={own} />}
+          {longValue(entry) &&
+            (longValue(entry)!.split('\n').length > 14 ? (
+              <details class="api-fold">
+                <summary>Value</summary>
+                <Signature html={longValue(entry)!} />
+              </details>
+            ) : (
+              <Signature html={longValue(entry)!} />
+            ))}
+        </div>
+      </div>
+    ))
+  }
+</div>

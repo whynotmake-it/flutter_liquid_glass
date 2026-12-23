@@ -1,0 +1,41 @@
+---
+import Rows from './api/Rows.astro';
+import { aboutParam, linkTo, pick, requireSymbol } from './api/model.mjs';
+import { docHtml, firstParagraph } from './api/text.mjs';
+
+interface Props {
+  /** A class, a function, or a named constructor or method in full: `GlassButton.prominent`. */
+  of: string;
+  /** The named constructor or method on its own. Unset: the unnamed constructor, or the function itself. */
+  constructor?: string;
+  only?: string[];
+  omit?: string[];
+}
+const { only, omit } = Astro.props;
+const [of, inner] = Astro.props.of.split('.');
+const chosen = Object.hasOwn(Astro.props, 'constructor') ? String(Astro.props.constructor) : inner;
+const symbol = requireSymbol(of, 'Params', Astro.url);
+const callable = chosen
+  ? [...symbol.constructors, ...symbol.members].find((entry) => entry.name === chosen && entry.params)
+  : symbol.params
+    ? symbol
+    : (symbol.constructors.find((entry) => entry.name === 'new') ?? symbol.constructors[0]);
+if (!callable) {
+  const names = [...symbol.constructors, ...symbol.members.filter((entry) => entry.params)].map((entry) => entry.name);
+  throw new Error(`${Astro.url.pathname}: <Params of="${of}"> finds no \`${chosen ?? 'constructor'}\`; it has ${names.join(', ')}`);
+}
+const params = pick(callable.params, { only, omit }, `${Astro.url.pathname}: <Params of="${of}">`);
+const shown = only || omit?.includes('key') ? params : params.filter((param) => param.name !== 'key');
+const rows = shown.map((param) => ({
+  name: param.name,
+  id: param.from?.startsWith('http') ? undefined : param.from,
+  href: param.from ? (param.from.startsWith('http') ? param.from : linkTo(param.from)) : linkTo(callable.id),
+  type: param.type,
+  value: param.default,
+  required: param.required,
+  deprecated: param.deprecated !== undefined,
+  html: docHtml(firstParagraph(aboutParam(param))),
+}));
+---
+
+<Rows rows={rows} caption={`Parameters of ${callable === symbol ? of : `${of}${chosen ? `.${chosen}` : ''}`}`} />

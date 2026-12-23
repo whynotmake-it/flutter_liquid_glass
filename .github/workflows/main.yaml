@@ -1,5 +1,19 @@
 name: CI
 
+# What CI proves, and when. Every tier checks only the packages a change
+# touches and the packages that depend on them (changes.yaml); a change
+# outside the packages checks all of them.
+#
+# | tier | workflow     | runs                                        | proves                                                                                             |
+# |------|--------------|---------------------------------------------|----------------------------------------------------------------------------------------------------|
+# | 2    | main.yaml    | every push to main and every PR             | analysis on the pinned Flutter and on 3.47 (the floor), formatting, dart fix data, the agent skills, the tests, generated code, web builds |
+# | 3    | full.yaml    | nightly, weekly, by hand, `full-ci` label   | every package's tests on 3.47 and latest stable, coverage, the renderer without the composer, the OpenGL ES tour, the renderer's macOS device tests |
+# | 4    | goldens.yaml | every push to main, `goldens` label         | goldens and the macOS pixel tests on macOS 27, the renderer without the composer there             |
+#
+# What waits: a runtime difference on 3.47 or latest stable waits for tier 3
+# (at most a night), pixels for tier 4. Pixel and iPhone behaviour is never
+# CI's.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -11,131 +25,189 @@ on:
   pull_request:
     branches:
       - main
-    types: [opened, synchronize, reopened, labeled]
+    types: [opened, synchronize, reopened]
 
 jobs:
   semantic_pull_request:
     name: Check PR Title
+    if: github.event_name == 'pull_request'
     uses: VeryGoodOpenSource/very_good_workflows/.github/workflows/semantic_pull_request.yml@v1
 
-  flutter-check:
-    name: Build Check
+  changes:
+    name: Changes
+    uses: ./.github/workflows/changes.yaml
+    with:
+      workflow: main.yaml
+    permissions:
+      actions: read
+      contents: read
+
+  analyze:
+    name: Analyze
+    # Analysis, formatting, dart fix data and the agent skills on the
+    # Flutter .fvmrc pins.
+    needs: changes
+    if: needs.changes.outputs.packages != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      pull-requests: write
-      contents: write
     steps:
-      - name: 📚 Checkout
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          lfs: true
-          fetch-depth: 0
-      
-      - name: 🐦 Setup Flutter
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
           cache: true
-      
-      - name: Ⓜ️ Set up Melos
+
+      - name: Set up Melos
         uses: bluefireteam/melos-action@v3
 
-      - name: 🧪 Run Analyze
+      - name: Analyze
+        env:
+          MELOS_PACKAGES: ${{ needs.changes.outputs.packages }}
         run: melos run analyze
 
-      - name: 📝 Run Tests without goldens
-        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'goldens')
-        run: melos run test-without-goldens
+      - name: Check formatting
+        env:
+          MELOS_PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: melos run format:check
 
-      - name: 📝 Run Tests without goldens, with the production defaults
-        run: melos run test:defaults
+      - name: Check dart fix data
+        if: needs.changes.outputs.fix_data == 'true'
+        env:
+          MELOS_PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: melos run fix-data
 
+      - name: Check the agent skills
+        run: melos run skills:check
 
-  skia_build:
-    name: Skia Build Check
-    # Web is a Skia-only target: its build fails if a pubspec shader cannot
-    # compile to SkSL, so this guards the Skia compile path for consumers.
-    # The liquid glass shaders are bundled by the build hook as .iplr instead.
+  analyze_oldest:
+    name: Analyze on Flutter 3.47
+    # The pubspecs take Flutter 3.47.0 and up: an API newer than that fails
+    # analysis here before a user on 3.47 meets it. Move it with the
+    # pubspecs' lower bound. The tests run on 3.47 in tier 3. Only errors
+    # and warnings fail it: its older linter reports infos the pinned one
+    # does not (it asks for docs on empty primary constructors, for one).
+    needs: changes
+    if: needs.changes.outputs.packages != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
-      - name: 📚 Checkout
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: 🐦 Setup Flutter
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.x
+          cache: true
+
+      - name: Set up Melos
+        uses: bluefireteam/melos-action@v3
+
+      - name: Analyze
+        env:
+          MELOS_PACKAGES: ${{ needs.changes.outputs.packages }}
+        run: melos run analyze
+
+  test:
+    name: Tests (${{ matrix.package }})
+    # One job per package, side by side: each runner builds its own shader
+    # bundle, which packages on one runner would race on.
+    needs: changes
+    if: needs.changes.outputs.tests != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.changes.outputs.tests) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
           cache: true
 
-      - name: Ⓜ️ Set up Melos
+      - name: Set up Melos
         uses: bluefireteam/melos-action@v3
 
-      - name: 🌐 Build example for web
-        working-directory: packages/liquid_glass_renderer/example
-        run: |
-          flutter create --platforms web .
-          flutter build web
+      - name: Run the tests without goldens
+        env:
+          MELOS_PACKAGES: ${{ matrix.package }}
+        run: melos run test-without-goldens:select --no-select
 
   check_generation:
     name: Check Code Generation
-    timeout-minutes: 10
-    runs-on: xcode-27
+    # The generated parts (the styles' `.style.g.dart`) are checked in and
+    # match their sources.
+    needs: changes
+    if: needs.changes.outputs.codegen == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - name: 📚 Checkout
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: 🐦 Setup Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
           cache: true
 
-      - name: Ⓜ️ Set up Melos
+      - name: Set up Melos
         uses: bluefireteam/melos-action@v3
 
-      - name: 🔨 Generate
+      - name: Generate
         run: melos run generate
 
-      - name: 🔎 Check there are no uncommitted changes
+      - name: Check there are no uncommitted changes
         run: |
           git add .
           git diff --cached --exit-code -- . \
             ':!**/GeneratedPluginRegistrant.swift'
 
-  golden_tests:
-    name: Run Golden Tests
-    # Only run on main or if PR is labeled with "goldens"
-    if: github.ref == 'refs/heads/main' || contains(github.event.pull_request.labels.*.name, 'goldens')
-    # The macOS goldens are rendered with `flutter test --update-goldens`,
-    # which must be run on a host matching this image's macOS version
-    # (macOS 27.0.1 / 26A434, `xcode-27`).
-    runs-on: xcode-27
+  web:
+    name: Web build (${{ matrix.example }})
+    # Web draws fake glass with Skia: the build fails if a pubspec shader
+    # cannot compile to SkSL, or if a dart:ffi or dart:io import is not
+    # behind a conditional import. Flutter's Widget Previewer runs previews
+    # on the web too, so an app's previews of our widgets depend on it. The
+    # liquid glass shaders are bundled by the build hook as .iplr instead.
+    needs: changes
+    if: needs.changes.outputs.web != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        example: ${{ fromJSON(needs.changes.outputs.web) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: 📚 Checkout
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          lfs: true
 
-      - name: 🐦 Setup Flutter
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           flutter-version-file: .fvmrc
           cache: true
 
-      - name: Ⓜ️ Set up Melos
+      - name: Set up Melos
         uses: bluefireteam/melos-action@v3
 
-      - name: 📝 Run Test
-        run: melos run coverage
-
-      - name: 📊 Generate Coverage
-        id: coverage-report
-        uses: whynotmake-it/dart-coverage-assistant@v1.1
-        with:
-          generate_badges: pr
+      - name: Build for web
+        working-directory: ${{ matrix.example }}
+        run: |
+          [ -d web ] || flutter create --platforms web .
+          # main.dart is the short program; the playground or the gallery
+          # reaches the rest of the public API.
+          target=lib/main.dart
+          for full in lib/playground_main.dart lib/gallery_main.dart; do
+            [ -f "$full" ] && target=$full
+          done
+          flutter build web -t "$target"
