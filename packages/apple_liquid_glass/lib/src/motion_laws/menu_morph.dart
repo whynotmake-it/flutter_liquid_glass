@@ -127,7 +127,7 @@ extension _MenuMorph on MenuMotion {
   }
 
   double _sourceScaleAt(double t) {
-    if (_phase != _Phase.closing) return _sourceScale;
+    if (_phase == _Phase.opening) return _sourceScale;
     final live = _press.scaleAt(t);
     final decay = math.exp(-(t - _closeStart) / _tuning.sourceRelax);
     return live + (_closeSource - _closeLive) * decay;

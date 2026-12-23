@@ -810,6 +810,25 @@ void main() {
       }
       expect(faded, isTrue);
     });
+
+    test('a source pressed at the open stays at its size once a menu closed '
+        'from a card rests', () {
+      final motion = _motion(_sub);
+      motion.open(0, sourceScale: 1.2);
+      motion.advance(1);
+      final more = motion.layout.targets.indexWhere(
+        (MenuTarget target) => target.kind == MenuTargetKind.submenu,
+      );
+      motion.select(1, more);
+      motion.advance(2);
+      motion.close(2);
+      for (var t = 2.0; t < 5; t += 1 / 120) {
+        motion.advance(t);
+        expect(motion.buttonBlob.scale, lessThan(1.02), reason: 'at $t s');
+      }
+      expect(motion.isPresented, isFalse);
+      expect(motion.buttonBlob.scale, closeTo(1, 0.001));
+    });
   });
   group('submenu card look (device film and stills)', () {
     final film = jsonDecode(
