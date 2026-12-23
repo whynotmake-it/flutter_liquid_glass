@@ -528,6 +528,9 @@ Widget build(BuildContext context) => Align(
 );
 ```
 
+A button of a navigation bar or a toolbar takes the source as its `zoomSource` and needs no
+`GlassZoomSource`.
+
 Anything else zooms as a card, crossfading from its own look into the sheet. Tell the
 `GlassZoomSource` the card's corners so the shape carries over:
 

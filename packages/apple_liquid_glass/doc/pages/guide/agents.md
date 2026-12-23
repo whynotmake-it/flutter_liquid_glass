@@ -4,7 +4,7 @@ title: Working with AI agents
 
 # Working with AI agents
 
-The skills the packages ship for Claude Code, Codex, Cursor and others, and this site as plain text for any model.
+The skills the packages ship for Claude Code, Codex, Cursor and others, a command that prints these docs in a terminal, and this site as plain text for any model.
 
 *Recording: A Downloads page with a switch, a stepper and a list of rows. The stepper counts up, a tap on Delete all downloads brings a glass alert, and after Delete the used space reads zero and the row is gone*
 
@@ -105,7 +105,8 @@ class _DownloadsPageState() extends State<DownloadsPage> {
 ```
 
 A model that learned Flutter before this package existed guesses its API, and guesses wrong. Two
-things fix that: skills that go into your project, and this site in a form a model can read.
+things fix that, and both come with the package: skills that go into your project, and a command that
+prints this documentation in a terminal, for the version you have installed.
 
 ## Install the skills
 
@@ -164,9 +165,36 @@ again: it updates what is there.
 The three of the renderer come only when `liquid_glass_renderer` stands under your own
 `dependencies`. An override alone, or the widgets bringing it along, does not count.
 
+## Ask the docs in a terminal
+
+`apple_liquid_glass` carries every page of this site as Markdown, the renderer's included, and a
+command that finds and prints them. It works offline. The skills tell an agent to look a widget up
+there before it uses it, and nothing keeps you from asking yourself:
+
+```sh
+dart run apple_liquid_glass:docs search "ask before a sheet closes"
+dart run apple_liquid_glass:docs show widgets/sheet
+dart run apple_liquid_glass:docs show widgets/sheet#ask-before-it-closes
+dart run apple_liquid_glass:docs api GlassSheetDetent
+```
+
+- **`search`** names the pages and sections that say most about your words, and the classes and functions
+  that do.
+- **`show`** prints a page or one section of it. A long page prints its beginning and the names of its
+  sections, and `--all` prints the whole of it.
+- **`api`** prints a class or function with its import, its documentation and its signatures, or one
+  member of it: `api GlassSwitch.onChanged`. It reads them from the source files in your pub cache, so it
+  can't name a parameter your version does not have. For a name that does not exist it lists those that
+  come close.
+- **`list`** prints the names of all pages.
+
+The first run in a project takes up to half a minute, because Dart compiles the package's shaders before it
+runs anything of it. After that an answer takes a second.
+
 ## Point it at this site
 
-Every page here also exists as plain Markdown, and the code in it is the code that was compiled:
+An app that uses `liquid_glass_renderer` alone has no such command, and a model in a chat has no terminal.
+For them every page here also exists as plain Markdown:
 
 | Address | What is there |
 | --- | --- |
@@ -174,15 +202,15 @@ Every page here also exists as plain Markdown, and the code in it is the code th
 | [`/llms-full.txt`](https://tembeon.github.io/flutter_liquid_glass/llms-full.txt) | Every page in one file |
 | [`/llms-api.txt`](https://tembeon.github.io/flutter_liquid_glass/llms-api.txt) | Every public name with its signature |
 | Any page, plus `index.md` | That page: [this one](https://tembeon.github.io/flutter_liquid_glass/guide/agents/index.md), for example |
-| `/api/<package>/<name>.json` | One class or function with all its parameters: `GlassSwitch` |
+| `/api/<package>/<name>.json` | A class or function and each of its members, with a signature and a sentence: `GlassSwitch` |
 
 `llms.txt` is the one to hand over. An agent reads the list and fetches the pages it needs, while
 `llms-full.txt` fills a good part of a context window with things the task has no use for.
 
-Put its address where your agent looks at the start of every session, `CLAUDE.md` for Claude Code and
-`AGENTS.md` for Codex and Cursor. Tell the agent to use these widgets and not Material's or
-Cupertino's, to find a widget's page in `llms.txt` and read it before the first use, and to look a
-missing name up in `llms-api.txt` before it guesses another:
+## Say it in every session
+
+An agent opens a skill when it thinks a task calls for it. A few lines in the file it reads at the start
+of every session make sure, `CLAUDE.md` for Claude Code and `AGENTS.md` for Codex and Cursor:
 
 CLAUDE.md or AGENTS.md:
 
@@ -190,10 +218,13 @@ CLAUDE.md or AGENTS.md:
 The UI is built with apple_liquid_glass (iOS 27 Liquid Glass for Flutter).
 - Use its widgets, not Material or Cupertino ones.
 - Before you use a widget for the first time, read its page:
-  https://tembeon.github.io/flutter_liquid_glass/llms.txt lists them.
-- If a name does not exist, do not guess another. Look it up in
-  https://tembeon.github.io/flutter_liquid_glass/llms-api.txt
+  `dart run apple_liquid_glass:docs show widgets/switch`,
+  or `... search "what you need"`.
+- If a name does not exist, do not guess another:
+  `dart run apple_liquid_glass:docs api GlassSwitch`.
 ```
+
+For an agent without a terminal, put the address of [`llms.txt`](https://tembeon.github.io/flutter_liquid_glass/llms.txt) there instead.
 
 ## Ask for what it can check
 

@@ -42,6 +42,49 @@ void main() {
     expect(names.where((name) => find(name) == null), isEmpty);
   });
 
+  test('the skills ask it for pages, sections and names it has', () {
+    final wrong = <String>[];
+    for (final (skill, text) in _skills()) {
+      for (final match in RegExp(
+        r'dart run apple_liquid_glass:docs ([a-z][^`\n]*)',
+      ).allMatches(text)) {
+        final words = [
+          for (final word in RegExp('"[^"]*"|[^" ]+').allMatches(
+            match.group(1)!,
+          ))
+            word.group(0)!.replaceAll('"', ''),
+        ];
+        if (words.last.contains('<')) continue;
+        if (command.run(words) != 0) wrong.add('$skill: ${words.join(' ')}');
+      }
+      final slugs = RegExp(
+        '`(?:show )?((?:guide|widgets|glass|motion|testing|renderer|gallery)/[a-z_-]+(?:#[a-z_-]+)?)`',
+      );
+      for (final match in slugs.allMatches(text)) {
+        final page = match.group(1)!;
+        if (command.run(['show', page]) != 0) wrong.add('$skill: $page');
+      }
+    }
+    expect(wrong, isEmpty);
+  });
+
+  test('the names the skills say exist', () {
+    final name = RegExp(
+      r'^(?:Glass|LiquidGlass|RawGlass|Motion|showGlass|precache)\w+',
+    );
+    final wrong = {
+      for (final (skill, text) in _skills())
+        if (!skill.endsWith('upgrade'))
+          for (final code in RegExp('`([^`]+)`').allMatches(
+            text.replaceAll(RegExp('```.*?```', dotAll: true), ''),
+          ))
+            if (name.stringMatch(code.group(1)!) case final word?
+                when find(word) == null)
+              '$skill: $word',
+    };
+    expect(wrong, isEmpty);
+  });
+
   test('it reads the constructors and parameters the analyzer reads', () {
     final wrong = <String>[];
     for (final package in _packages) {
@@ -226,6 +269,21 @@ Map<String, Map<String, Set<String>>> _constructorsIn(String listing) {
 
 String _nameOf(String parameter) =>
     RegExp(r'(\w+)$').firstMatch(parameter.split(' = ').first)!.group(1)!;
+
+/// The skills the packages ship: the name and the text of each.
+Iterable<(String, String)> _skills() sync* {
+  for (final package in _packages) {
+    final folder = Directory.fromUri(
+      Directory.current.uri.resolve('../$package/skills/'),
+    );
+    for (final skill in folder.listSync().whereType<Directory>()) {
+      yield (
+        skill.uri.pathSegments.reversed.skip(1).first,
+        File.fromUri(skill.uri.resolve('SKILL.md')).readAsStringSync(),
+      );
+    }
+  }
+}
 
 /// The arguments of the list that opens before [start].
 List<String> _splitArguments(String text, int start) {

@@ -1,79 +1,81 @@
 ---
 name: apple-liquid-glass-motion
 description: >-
-  Use when animating anything in an app on apple_liquid_glass, or writing
-  motion of its own on the package's motion libraries (MotionValue,
-  withSpring, Spring, MotionTransition, InputRegion, DragInteraction,
-  Motion, Presentation, Matched, ManualMotionClock), or when testing motion
-  frame by frame.
+  Use when something should move, spring, follow a finger, drag, fling, morph,
+  fly between places or react to a press in a Flutter app that has
+  apple_liquid_glass in its pubspec.yaml, in place of AnimationController,
+  AnimatedContainer, GestureDetector drags or Hero. Also for overlays of your
+  own, haptics, Reduce Motion, an animation that jumps, restarts or drops its
+  speed, and tests of motion frame by frame. Covers MotionValue, withSpring,
+  Spring, MotionTransition, InputRegion, DragInteraction, Motion,
+  Presentation, Matched and ManualMotionClock.
 ---
 
 # Motion
 
-The main import exports the part of the package's motion libraries that an app
-needs. Import `package:apple_liquid_glass/motion.dart` for all of them, and
-`motion/testing.dart` in tests.
+The package has its own motion libraries, which its widgets are built on. They
+are newer than what you were trained on. Look names up in the installed docs
+before you write them, in the app's root (the first run takes up to half a
+minute, later ones a second):
 
-## Rules
+```sh
+dart run apple_liquid_glass:docs show motion/values
+dart run apple_liquid_glass:docs api MotionTransition Spring
+dart run apple_liquid_glass:docs search "follow a finger and snap"
+```
 
-- A value that moves is a `MotionValue<T>`. To animate it, change it inside
-  `withSpring(spring, () => value.target = ...)`, or inside `withAnimation`
-  with any `MotionAnimation`. Setting `target` outside them jumps. Set it that
-  way while a finger drives the value.
-- An interrupted spring continues from where it is, at the speed it has. A
-  plain `TimingCurve` drops the speed. Never restart an animation from its
-  start value or reset its velocity.
-- On release, hand the finger's velocity to the value
-  (`value.velocity = details.velocity`) before you spring it home.
-- Draw moving values with `MotionTransition` (offset, scale, rotation and
-  opacity on one composited layer) or with `MotionDriven`. Don't call
-  `setState` every frame.
-- `MotionValue<double>.asAnimation` hands a value to Flutter's transitions,
-  such as `FadeTransition`.
-- `Spring(duration:, bounce:)` takes SwiftUI's terms and
-  `Spring.response(response, dampingRatio:)` takes UIKit's. `Spring.snappy`
-  and `Spring.interactive` are two of the presets. `TimingCurve` gives UIKit's
-  curves.
-- Give a motion its Reduce Motion alternative with `Spring(reduced: ...)`.
-  - A `MotionValue` on its own reads the platform's setting.
-  - A `Motion` in a `MotionScope` reads the nearest `MotionTraitsOverride`
-    instead. A subtree or a test turns Reduce Motion on that way.
-  - In a build, read it with `MotionTraitsOverride.of(context).reduceMotion`.
-- Gestures are interactions in an `InputRegion`: `PressInteraction`,
-  `TapInteraction`, `LongPressInteraction`, `DragInteraction` and
-  `FollowInteraction`. They run side by side, or combined with `exclusively`
-  and `sequenced`. Keyboard and accessibility commands arrive on the same path
-  as touches.
-- A motion of several values is a `Motion` subclass that registers its parts
-  with `own` (`Presence`, `MotionRect`, `MotionValue` and others). It exposes
-  reads through `select`. Each read is a `MotionSelection` for
-  `MotionTransition` or for `GlassSurface.live(frame: ...)`.
-- A custom overlay is a `Presentation` of a `Motion` that mixes in
-  `Presented`. Show it with `showPresentation` on a `PresentationRoute`, a
-  `PresentationPageRoute` or a `PresentationPortal`. Each of them handles
-  focus, Escape, Back and screen readers.
-- A widget that flies to its new place when the tree moves it is `Matched`,
-  with an `id` in a `MotionNamespace` (SwiftUI's `matchedGeometryEffect`).
-  Glass that merges and splits is `GlassContainer` and `GlassIsland`.
-- Every value runs on one `MotionClock`. In tests, drive it by hand with
-  `ManualMotionClock` (`motion/testing.dart`). In widget tests, use
-  `settleMotion` and `runMotionClock` from `apple_liquid_glass_test`.
-- An animation that never ends, such as a pulse or a `MotionLoop`, goes under
-  `VisibleTickerMode(child: ...)`, above the widget whose state holds its
-  controller or its `MotionScope`. Without it the animation runs on in a row
-  the list keeps past its edge, and each step draws the whole app again.
-  `GlassActivityIndicator` and `GlassSliverRefreshControl` hold one already.
-- A painter that repaints on its own (`repaint: value`) goes under a
-  `RepaintBoundary`, or it repaints the page around it and glass over the page
-  reads all of it again. `MotionTransition` and `VisibleTickerMode` are layers
-  of their own.
-- The clock steps a value only while something listens to it. A value nobody
-  listens to is worked out when it is read, and `settleMotion` pumps nothing
-  for it.
+| To | Read |
+| --- | --- |
+| animate a value, pick a spring | `motion/values`, `motion/springs` |
+| move, fade or scale a widget | `motion/transitions` |
+| animate a layout, a list, a widget that changes places | `motion/layout`, `motion/matched` |
+| take presses, drags, holds, keys | `motion/gestures`, `motion/input`, `motion/keyboard` |
+| project a fling, resist past an end, snap | `motion/follow` |
+| build a whole control, step by step | `motion/own-control` |
+| show an overlay on a motion of your own | `motion/presentations`, `motion/motions` |
+| roll digits, swap text or symbols | `motion/text-and-symbols` |
+| use the exact motion of a switch, sheet or menu | `motion/laws` |
+| test it | `testing/motion` |
+
+The main import has the part most apps need. `InputRegion`, the interactions,
+`Motion` and `Presentation` come from `package:apple_liquid_glass/motion.dart`,
+the test clock from `package:apple_liquid_glass/motion/testing.dart`.
+
+## How it works
+
+- A value that moves is a `MotionValue<T>`. Setting its `target` jumps, which is
+  right while a finger drives it. Setting it inside `withSpring(spring, () =>
+  ...)` animates.
+- A value sent elsewhere in flight goes on from where it is, at the speed it
+  has. So never set it back to a start value, stop it first or wait for the
+  last animation. A plain `TimingCurve` does lose the speed.
+- On release, give the finger's speed to the value (`value.velocity =
+  details.velocity`) before you spring it. Without it the motion stalls at the
+  moment of letting go.
+- Draw a moving value with `MotionTransition`, which moves, scales, turns and
+  fades one layer without a build, or with `MotionDriven`. A `setState` in
+  every frame builds the page each time.
+- For Reduce Motion give the spring its calm version, `Spring(reduced: ...)`.
+  The value picks it by itself.
+- Several values that belong together are one `Motion` subclass, which registers
+  its parts with `own` and shows them through `select`.
+- Glass that moves is `GlassSurface.live(frame: ...)`. Glass that merges, splits
+  or turns into other glass is a `GlassContainer` of `GlassIsland`s.
+
+## What keeps a phone drawing
+
+- An animation that never ends goes under `VisibleTickerMode`, above the widget
+  whose state holds its controller. Otherwise it runs on in a list row that has
+  scrolled away, and every step draws the whole app.
+- A painter that repaints by itself (`repaint: value`) goes under a
+  `RepaintBoundary`. Otherwise the page repaints with it, and all glass over the
+  page is drawn again.
+- A value steps only while something listens to it. In a test, listen to it or
+  pump the widget that shows it before you settle.
 
 ## Examples
 
-A value that springs and turns around mid-flight, on the main import:
+A value that springs, and turns around when tapped in flight:
 
 ```dart
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
@@ -87,12 +89,16 @@ class Grow extends StatefulWidget {
 }
 
 class _GrowState extends State<Grow> {
+  static const _spring = Spring(
+    duration: 0.5,
+    bounce: 0.3,
+    reduced: Spring(duration: 0.3),
+  );
+
   final _scale = MotionValue<double>(1);
 
-  void _toggle() => withSpring(
-    Spring.bouncy,
-    () => _scale.target = _scale.target == 1 ? 1.5 : 1,
-  );
+  void _toggle() =>
+      withSpring(_spring, () => _scale.target = _scale.target == 1 ? 1.5 : 1);
 
   @override
   Widget build(BuildContext context) => GestureDetector(
@@ -108,8 +114,8 @@ class _GrowState extends State<Grow> {
 }
 ```
 
-A puck that follows the finger and springs home with its velocity.
-`InputRegion` and the interactions come from `motion.dart`:
+A puck that follows the finger and springs home at the speed it was let go
+with:
 
 ```dart
 import 'package:apple_liquid_glass/motion.dart';
@@ -151,75 +157,7 @@ class _PuckState extends State<Puck> {
 }
 ```
 
-A spring with a calmer alternative under Reduce Motion:
-
-```dart
-const settle = Spring(
-  duration: 0.5,
-  bounce: 0.3,
-  reduced: Spring(duration: 0.3),
-);
-
-void moveTo(MotionValue<double> x, double to) =>
-    withSpring(settle, () => x.target = to);
-```
-
-A custom presentation:
-
-```dart
-import 'package:apple_liquid_glass/motion.dart';
-
-final class CardMotion extends Motion with Presented {
-  CardMotion({super.clock});
-
-  late final Presence _shown = own(Presence(openAnimation: Spring.snappy));
-
-  late final MotionSelection<double> opacity = select((m) => m._shown.opacity);
-
-  late final MotionSelection<double> scale = select(
-    (m) => 0.9 + 0.1 * m._shown.progress,
-  );
-
-  @override
-  PresenceStatus get presence => _shown.status;
-
-  @override
-  void open(double t) => _shown.open(t);
-
-  @override
-  bool leave(double t) {
-    _shown.leave(t);
-    return true;
-  }
-}
-
-Future<void> showCard(BuildContext context) => showPresentation(
-  context,
-  PresentationRoute(
-    presentation: Presentation<void, CardMotion>(
-      motion: (environment) => CardMotion(clock: environment.clock),
-      dim: (motion) => 0.3 * motion.opacity.value,
-      semanticsLabel: 'Card',
-      builder: (context, motion) => Center(
-        child: MotionTransition(
-          opacity: motion.opacity,
-          scale: motion.scale,
-          child: GestureDetector(
-            onTap: () => Navigator.of(context).pop(),
-            child: const SizedBox(
-              width: 240,
-              height: 160,
-              child: ColoredBox(color: Color(0xFFFFFFFF)),
-            ),
-          ),
-        ),
-      ),
-    ),
-  ),
-);
-```
-
-A unit test on a clock that moves only when told to:
+A test on a clock that moves only when told to:
 
 ```dart
 import 'package:flutter_test/flutter_test.dart';

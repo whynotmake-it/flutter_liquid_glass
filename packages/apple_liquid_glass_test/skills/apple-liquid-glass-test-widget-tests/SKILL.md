@@ -1,76 +1,35 @@
 ---
 name: apple-liquid-glass-test-widget-tests
 description: >-
-  Use when writing or fixing widget tests or goldens for an app built on
-  apple_liquid_glass with the apple_liquid_glass_test package (GlassTestApp,
-  GlassTester actions such as toggleGlassSwitch or pickGlassMenuItem,
-  settleMotion, expectFramesRest, expectGlassGolden, GlassTestWindows,
-  GlassAccessibilitySettings, MotionClockTester), or when an app draws frames
-  or builds widgets it has no need to.
+  Use for writing, running or fixing any widget test or golden of a Flutter app
+  that has apple_liquid_glass in its pubspec.yaml, also to check a screen you
+  just built, and when a tap in a test does nothing, pumpAndSettle hangs or
+  skips a motion, a test passes alone and fails among others, or an app draws
+  frames or builds widgets with no need to. Covers GlassTestApp, GlassTester
+  actions such as toggleGlassSwitch or pickGlassMenuItem, settleMotion,
+  expectFramesRest, watchFrameWork, expectGlassGolden, GlassTestWindows and
+  GlassAccessibilitySettings.
 ---
 
 # Widget tests for apps on apple_liquid_glass
 
 `apple_liquid_glass_test` goes in `dev_dependencies` beside `flutter_test`.
 
-## Rules
+Its actions and finders are extensions on `WidgetTester` and `find`. Don't guess
+their names. Print them once from the installed docs, in the app's root (the
+first run takes up to half a minute, later ones a second):
 
-- Reset the motion clock before each test with
-  `setUp(MotionClock.debugReset)`. The clock belongs to the process, so
-  without the reset a moving value or a toast's stay carries over from the
-  test before.
-- Pump a screen in `GlassTestApp(home: ...)`, which draws glass flat under a
-  `GlassTestScope`. Its `builder` wraps every page, presentations included.
-  Pump the app itself only to test its own routes, localizations or
-  `GlassScope`.
-- Act through `GlassTester`, an extension on `WidgetTester`, not with raw taps
-  and drags. It has an action for nearly every gesture, such as
-  `toggleGlassSwitch`, `enterGlassText`, `selectGlassTab`,
-  `pickGlassMenuItem`, `pickGlassAlertAction` and `dragGlassSheet`. Read the
-  extension before you write a raw gesture. Each action ends settled.
-- After a raw action, wait with `await tester.settleMotion()`, not
-  `pumpAndSettle`. `pumpAndSettle` steps by 100 ms, which a spring crosses in
-  large jumps. `pumpMotionFrames(n)` steps exactly n frames.
-- `settleMotion` waits only for a `MotionValue` that something listens to.
-  Test a value through the widget that shows it, or listen to it before you
-  settle.
-- Test that a screen stops drawing once nothing moves on it with
-  `await tester.expectFramesRest()`. A screen that keeps drawing looks right and
-  passes every other test. The failure names what built and painted. A screen
-  that moves on purpose passes its rate: `framesPerSecond: 20` for a
-  `GlassActivityIndicator`.
-- Hold what a drag builds with `tester.watchFrameWork(...)` and its
-  `mostRebuilt`. A control builds some tens of widgets a frame, and a page that
-  builds itself again builds hundreds.
-- Find what the glass widgets draw with `find.glassBarItem(key)`,
-  `find.glassTab(tab)`, `find.glassListRow(row)` and
-  `find.semantics.glassMenuItem(title)`. These finders tell the widget's text
-  apart from the same text drawn elsewhere.
-- Lay the view out as a device with a `GlassTestWindows` entry, such as
-  `GlassTestWindows.iPhone.apply(tester)`. Entries cover iPads and the iPhone
-  Duo's cover and inner screens. The size resets at the end of the test.
-- Run a screen under every Dynamic Type size and accessibility trait with
-  `GlassAccessibilitySettings.all`.
-- Take goldens with `await tester.expectGlassGolden(finder, 'goldens/x.png')`.
-  It waits for the glass to load and the motion to rest. `matchesGoldenFile`
-  captures a widget without what lies under it, so it shows glass over
-  nothing. Under `GlassTestApp` the glass is flat, so a golden draws the same
-  on every machine. A file that pumps liquid glass
-  awaits `precacheGlass()` in `setUpAll`.
-- Run a test of liquid glass (a `GlassScope` of its own, not `GlassTestApp`)
-  with `flutter test --enable-impeller --enable-flutter-gpu`. Without the
-  flags it draws fake glass, and nothing fails until a golden differs. Render
-  and compare its goldens on one OS version and GPU, such as one CI image.
-- Run a tree on its own `ManualMotionClock` under a `MotionClockScope` with
-  `runMotionClock(clock, duration)`. `expectOnMotionClock` fails when part of
-  the tree moves on another clock.
-- `probeGlassContainer()` reads the glass bodies a `GlassContainer` draws.
-- Pass a `GlassTestKeyboard` as the app's `keyboardReader` to test a keyboard.
-  Move it with `raiseGlassKeyboard` and `lowerGlassKeyboard`.
+```sh
+dart run apple_liquid_glass:docs api GlassTester GlassFinders
+dart run apple_liquid_glass:docs show testing/overview
+dart run apple_liquid_glass:docs search "test a sheet"
+```
 
-## Examples
+Most widget pages say how to test the widget: `show widgets/sheet#test-it`.
+Goldens are in `testing/goldens`, windows and text sizes in
+`testing/accessibility`, motion and cost in `testing/motion`.
 
-A flow through a screen. Every sample here imports these three:
+## The shape of a test
 
 ```dart
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
@@ -90,7 +49,35 @@ void main() {
 }
 ```
 
-What the screen costs at rest and under a finger:
+- **`MotionClock.debugReset` before each test.** The clock belongs to the
+  process. Without the reset, a spring or a toast's stay carries over from the
+  test before.
+- **`GlassTestApp`** draws glass flat, so a test is fast and a golden is the same
+  on every machine. Its `builder` wraps every page, presentations included. Pump
+  the app itself only to test its routes, localizations or `GlassScope`.
+- **Actions of `GlassTester`, not raw taps.** A tap through a finder can miss: a
+  bar draws its items away from where the widget is, and a menu opens on a
+  spring. The actions press what is drawn, and end when the motion rests.
+- **`settleMotion()` after a raw action, not `pumpAndSettle()`.** The latter
+  steps by 100 ms, and a spring crosses that in large jumps.
+  `pumpMotionFrames(n)` stops part of the way.
+- **Finders.** `find.glassBarItem(key)`, `find.glassTab(tab)`,
+  `find.glassListRow(row)` and `find.semantics.glassMenuItem(title)` find what is
+  drawn. The same text can stand on the page twice: a large title and the title
+  folded into the bar.
+
+## What is worth a test
+
+- **What the screen does**, through the actions, as above.
+- **It rests.** `await tester.expectFramesRest()` fails when a still screen goes
+  on drawing, and names what built and painted. Nothing else shows this: the
+  screen looks right and warms the phone. Where something moves on purpose, pass
+  its rate, `framesPerSecond: 20` for a `GlassActivityIndicator`.
+- **A drag builds little.** Hold `mostRebuilt` of `tester.watchFrameWork(...)`.
+  A control builds some tens of widgets a frame, a page that rebuilds itself
+  builds hundreds.
+- **It lays out for everyone.** Pump it under each of
+  `GlassAccessibilitySettings.all`, and in the windows of `GlassTestWindows`.
 
 ```dart
 void main() {
@@ -107,17 +94,10 @@ void main() {
     );
     expect(work.mostRebuilt, lessThan(100), reason: '$work');
   });
-}
-```
-
-The same screen under every accessibility setting:
-
-```dart
-void main() {
-  setUp(MotionClock.debugReset);
 
   for (final setting in GlassAccessibilitySettings.all) {
     testWidgets('alarms lay out at ${setting.name}', (tester) async {
+      GlassTestWindows.iPhone.apply(tester);
       await tester.pumpWidget(
         GlassTestApp(
           home: const AlarmPage(),
@@ -129,3 +109,14 @@ void main() {
   }
 }
 ```
+
+## Goldens and real glass
+
+- Take a golden with `await tester.expectGlassGolden(finder, 'goldens/x.png')`.
+  `matchesGoldenFile` captures a widget without the page under it, so it shows
+  glass over nothing.
+- A test of liquid glass has a `GlassScope` of its own, awaits `precacheGlass()`
+  in `setUpAll`, and runs with
+  `flutter test --enable-impeller --enable-flutter-gpu`. Without the flags it
+  draws fake glass, and nothing fails until a golden differs. Compare its goldens
+  on one OS version and GPU, such as one CI image.

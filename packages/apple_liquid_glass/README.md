@@ -82,9 +82,12 @@ change the glass as they do on iOS.
 3. Copy from [`example/lib/main.dart`](example/lib/main.dart), a whole app in
    one short file: tabs, a list, a switch, a sheet and a toast.
 
+The documentation is in the package too. `dart run apple_liquid_glass:docs`
+searches and prints it in a terminal, for the version you have.
+
 Working with an AI agent? The package brings [skills](skills) that teach it
-these widgets: run `dart run skills@ get --agent claude --all` in your app, or
-name your own agent.
+these widgets and to look them up there: run
+`dart run skills@ get --agent claude --all` in your app, or name your own agent.
 
 ## Status
 
