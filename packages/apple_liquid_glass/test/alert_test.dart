@@ -1044,4 +1044,78 @@ void main() {
     expect(second.value, {WidgetState.focused});
     expect(firstFocus.hasFocus, isFalse);
   });
+
+  group('the actions of an alert past the edge of its card', () {
+    Future<List<String>> open(WidgetTester tester) async {
+      GlassTestWindows.iPhone.apply(tester);
+      final navigator = GlobalKey<NavigatorState>();
+      final chosen = <String>[];
+      await tester.pumpWidget(alertApp(navigator));
+      unawaited(
+        showGlassAlert(
+          context: _context(navigator),
+          title: const Text('Terms'),
+          message: Text('A long message. ' * 120),
+          actions: [
+            for (final name in ['One', 'Two', 'Three'])
+              GlassAlertAction(
+                onPressed: () => chosen.add(name),
+                child: Text(name),
+              ),
+          ],
+        ),
+      );
+      await tester.settleMotion();
+      return chosen;
+    }
+
+    double scrolled(WidgetTester tester) =>
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels;
+
+    testWidgets('take the focus of the keys, which scrolls to them', (
+      tester,
+    ) async {
+      final chosen = await open(tester);
+      expect(scrolled(tester), 0);
+      final card = tester.getRect(find.byType(GlassAlert));
+      expect(tester.getRect(find.text('One')).top, greaterThan(card.bottom));
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(tester.getRect(find.text('One')).bottom, lessThan(card.bottom));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(tester.getRect(find.text('Three')).bottom, lessThan(card.bottom));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.settleMotion();
+      expect(chosen, ['Three']);
+    });
+
+    testWidgets('are read as hidden, and a screen reader that comes to one '
+        'scrolls to it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      final three = find.semantics.byLabel('Three');
+      expect(three, findsOne);
+      expect(three.evaluate().single.flagsCollection.isHidden, isTrue);
+      tester.semantics.performAction(
+        three,
+        SemanticsAction.showOnScreen,
+        checkForAction: false,
+      );
+      await tester.pump();
+      final card = tester.getRect(find.byType(GlassAlert));
+      expect(tester.getRect(find.text('Three')).bottom, lessThan(card.bottom));
+      expect(
+        find.semantics
+            .byLabel('Three')
+            .evaluate()
+            .single
+            .flagsCollection
+            .isHidden,
+        isFalse,
+      );
+      semantics.dispose();
+    });
+  });
 }

@@ -232,13 +232,6 @@ class _GlassTabSidebarState() extends State<GlassTabSidebar> {
   final _presses = <int, List<Interaction>>{};
   // The action row's states where the action brings no controller.
   WidgetStatesController? _ownActionStates;
-  int? _revealed;
-
-  @override
-  void initState() {
-    super.initState();
-    _zones.addListener(_reveal);
-  }
 
   // A row taken away keeps no key: its element is gone before its zone
   // last asks for its frame.
@@ -261,13 +254,10 @@ class _GlassTabSidebarState() extends State<GlassTabSidebar> {
 
   GlobalKey _rowKey(int index) => _rows.putIfAbsent(index, GlobalKey.new);
 
-  // The rows' zones lie over the scroll view, not in it, so the focus does
-  // not scroll a row into view by itself.
-  void _reveal() {
-    final zone = _zones.focusedZone;
-    if (zone == _revealed) return;
-    _revealed = zone;
-    final row = zone == null ? null : _rows[zone]?.currentContext;
+  // The rows' zones lie over the scroll view, not in it, so the focus and a
+  // screen reader do not scroll a row into view by themselves.
+  void _reveal(int index) {
+    final row = _rows[index]?.currentContext;
     if (row == null) return;
     for (final policy in const [
       ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
@@ -295,6 +285,7 @@ class _GlassTabSidebarState() extends State<GlassTabSidebar> {
         Offset.zero & row.size,
       ),
       borderRadius: BorderRadius.circular(row.size.height / 2),
+      clip: Offset.zero & host.size,
     );
   }
 
@@ -450,6 +441,7 @@ class _GlassTabSidebarState() extends State<GlassTabSidebar> {
       ],
       frameOf: _frameOf,
       frames: _frames,
+      onReveal: _reveal,
       controller: _zones,
       arrows: InputZoneArrows.vertical,
       stops: InputZoneStops.one,

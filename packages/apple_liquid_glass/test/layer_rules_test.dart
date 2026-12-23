@@ -937,6 +937,7 @@ const _motionBans = [
       'lib/src/motion/animation/scroll_physics.dart',
       'lib/src/motion/widgets/haptics.dart',
       'lib/src/motion/widgets/input_target.dart',
+      'lib/src/motion/widgets/input_zones_render.dart',
       'lib/src/motion/widgets/pointer_line.dart',
       'lib/src/motion/presentation/route.dart',
     },

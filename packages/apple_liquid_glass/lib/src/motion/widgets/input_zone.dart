@@ -34,24 +34,41 @@ final class const InputZoneFrame(
   /// The corners of the zone as painted: the shape a presentation that
   /// grows out of the zone starts from.
   final BorderRadius borderRadius = BorderRadius.zero,
+
+  /// What cuts the zone, such as the box its control scrolls it in, in the
+  /// host's coordinates, or null for nothing.
+  ///
+  /// A pointer finds only what lies in it. The keyboard and a screen reader
+  /// reach a zone past it too, and the control then brings it into view
+  /// (`InputZones.onReveal`).
+  final Rect? clip,
 }) {
-  /// Places a zone at [rect] with [borderRadius] corners, painted at [opacity],
-  /// taking input while [interactive] holds.
+  /// Places a zone at [rect] with [borderRadius] corners, painted at [opacity]
+  /// as far as [clip] lets it, taking input while [interactive] holds.
   this;
 
+  /// The part of [rect] in [clip]: empty for a zone past it.
+  Rect get visibleRect {
+    final clip = this.clip;
+    if (clip == null) return rect;
+    return clip.overlaps(rect) ? clip.intersect(rect) : Rect.zero;
+  }
+
+  bool get _painted => opacity >= PressReach.minimumOpacity && !rect.isEmpty;
+
   /// Whether the zone is painted enough to be seen: at
-  /// [PressReach.minimumOpacity] or more, with an area.
+  /// [PressReach.minimumOpacity] or more, with an area in [clip].
   ///
   /// A presentation may grow out of a shown zone that is no longer
   /// [interactive], such as an item being dismissed. A control that wants a
   /// zone to stop taking input before it fades below the threshold, such as
   /// an item that is leaving while its replacement fades in over it, says so
   /// with [interactive].
-  bool get shown => opacity >= PressReach.minimumOpacity && !rect.isEmpty;
+  bool get shown => _painted && !visibleRect.isEmpty;
 
   /// Whether the zone is there for input and accessibility in this frame:
-  /// it is [interactive] and [shown].
-  bool get live => interactive && shown;
+  /// it is [interactive] and [shown], or would be but for its [clip].
+  bool get live => interactive && _painted;
 
   @override
   bool operator ==(Object other) =>
@@ -59,15 +76,17 @@ final class const InputZoneFrame(
       other.rect == rect &&
       other.opacity == opacity &&
       other.interactive == interactive &&
-      other.borderRadius == borderRadius;
+      other.borderRadius == borderRadius &&
+      other.clip == clip;
 
   @override
-  int get hashCode => Object.hash(rect, opacity, interactive, borderRadius);
+  int get hashCode =>
+      Object.hash(rect, opacity, interactive, borderRadius, clip);
 
   @override
   String toString() =>
       'InputZoneFrame($rect, opacity: $opacity, interactive: $interactive, '
-      'borderRadius: $borderRadius)';
+      'borderRadius: $borderRadius, clip: $clip)';
 }
 
 /// One interactive part of a control that paints many parts in one render

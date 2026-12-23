@@ -367,6 +367,12 @@ final class _ZoneSource<T extends Object>(
 /// not [InputZoneFrame.live] is not hit, not focusable and not in the
 /// semantics tree.
 ///
+/// Scrolling: a control that scrolls its parts below the host says what cuts
+/// them ([InputZoneFrame.clip]). A zone past the cut takes no pointer, as it
+/// is not seen, but stays a focus target and a semantics node, hidden as a
+/// scroll view's own children past its edge are, and [onReveal] asks the
+/// control to scroll to it.
+///
 /// See also:
 ///
 ///  * `InputRegion`, for a box.
@@ -472,6 +478,11 @@ class const InputZones<T extends Object>({
   /// month), false to let Flutter's directional focus move on.
   final bool Function(T zone, TraversalDirection direction)? onEdge,
 
+  /// Called with a zone its [InputZoneFrame.clip] cuts, to scroll it into
+  /// view: as it takes the focus while the keyboard is in use, other than by
+  /// its [InputZone.autofocus], and as a screen reader comes to it.
+  final ValueChanged<T>? onReveal,
+
   /// Called with the focused zone, a printable `character` typed there and
   /// the key's time in seconds on the motion clock; true when the control
   /// handled it (a menu moving the focus to the row the letters start, as
@@ -573,6 +584,7 @@ class const InputZones<T extends Object>({
           onEdge,
         ),
       )
+      ..add(ObjectFlagProperty<ValueChanged<T>>.has('onReveal', onReveal))
       ..add(
         ObjectFlagProperty<bool Function(T, String, double)>.has(
           'onType',
@@ -769,6 +781,12 @@ class _InputZonesState<T extends Object>() extends State<InputZones<T>> {
     notify: notify,
   );
 
+  void _reveal(_ZoneState<T> zone) {
+    final frame = zone.frame;
+    if (frame == null || frame.visibleRect == frame.rect) return;
+    widget.onReveal?.call(zone.id);
+  }
+
   /// The zone at [position]: the control's answer ([InputZones.zoneAt]),
   /// else the last zone in [InputZones.zones] whose rect holds it, else
   /// the last whose hit extension does. Disabled zones count, so they keep
@@ -785,10 +803,12 @@ class _InputZonesState<T extends Object>() extends State<InputZones<T>> {
     for (final zone in widget.zones.reversed) {
       final state = _zones[zone.id];
       final frame = _frameOf(zone.id);
-      if (state == null || frame == null || !frame.live) continue;
-      if (frame.rect.contains(position)) return state;
-      if (extended == null &&
-          zone.reach.hitRect(frame.rect).contains(position)) {
+      if (state == null || frame == null || !frame.live || !frame.shown) {
+        continue;
+      }
+      final rect = frame.visibleRect;
+      if (rect.contains(position)) return state;
+      if (extended == null && zone.reach.hitRect(rect).contains(position)) {
         extended = state;
       }
     }

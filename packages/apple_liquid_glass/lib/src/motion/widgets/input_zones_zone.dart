@@ -95,10 +95,17 @@ class _ZoneState<T extends Object>() extends State<_Zone<T>> {
     _anchor?.cursorChanged();
   }
 
+  // Whether the next focus is the one the zone takes as it appears.
+  late bool _autofocuses = zone.autofocus;
+
   void _focusChanged(bool focused) {
     target.hasFocus = focused;
     _controller._focus(host, id, focused: focused);
-    if (focused) host._lastFocused = id;
+    if (focused) {
+      host._lastFocused = id;
+      if (!_autofocuses && KeyboardUse.inUse) host._reveal(this);
+    }
+    _autofocuses = false;
     _anchor?.markNeedsSemanticsUpdate();
   }
 

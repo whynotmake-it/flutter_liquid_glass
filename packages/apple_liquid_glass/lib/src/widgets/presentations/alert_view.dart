@@ -411,6 +411,7 @@ mixin _AlertActionsHost<T extends StatefulWidget> on State<T> {
     Widget child, {
     required InputZoneFrame? Function(int index) frameOf,
     required Listenable frames,
+    ValueChanged<int>? onReveal,
   }) {
     _mirror.update([
       for (final (i, action) in _shown.indexed)
@@ -435,6 +436,7 @@ mixin _AlertActionsHost<T extends StatefulWidget> on State<T> {
       ],
       frameOf: frameOf,
       frames: frames,
+      onReveal: onReveal,
       controller: _zones,
       arrows: _row ? InputZoneArrows.horizontal : InputZoneArrows.vertical,
       slides: true,
@@ -537,9 +539,26 @@ class _GlassAlertState()
           );
   }
 
+  // The zones span the card outside its scroll view, which the focus and a
+  // screen reader then do not scroll by themselves.
+  void _reveal(int index) {
+    final InputZoneFrame(:rect, clip: card) = _frameOf(index)!;
+    final inset = _metrics.buttonInset;
+    final by = rect.bottom > card!.bottom
+        ? rect.bottom + inset - card.bottom
+        : rect.top - inset - card.top;
+    final position = _scroll.position;
+    _scroll.jumpTo(
+      (position.pixels + by).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
+  }
+
   // Where action [index] lies in the card: its slot in the block of
-  // buttons, carried by the layout and the scroll to the card's box, and
-  // cut to what the card shows.
+  // buttons, carried by the layout and the scroll to the card's box, which
+  // cuts it.
   InputZoneFrame? _frameOf(int index) {
     final card = _card.currentContext?.findRenderObject();
     final block = _block.currentContext?.findRenderObject();
@@ -554,8 +573,9 @@ class _GlassAlertState()
     final slot = _slot(index, block.size.width);
     final rect = MatrixUtils.transformRect(block.getTransformTo(card), slot);
     return InputZoneFrame(
-      rect.intersect(Offset.zero & card.size),
+      rect,
       borderRadius: _buttonRadius,
+      clip: Offset.zero & card.size,
     );
   }
 
@@ -695,6 +715,7 @@ class _GlassAlertState()
               ),
         frameOf: _frameOf,
         frames: _frames,
+        onReveal: _reveal,
       ),
     );
   }

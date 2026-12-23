@@ -834,4 +834,53 @@ void main() {
     expect(focus.hasPrimaryFocus, isTrue);
     expect(states.value, {WidgetState.focused});
   });
+
+  testWidgets('a sidebar scrolls to the row a screen reader comes to', (
+    tester,
+  ) async {
+    const names = 24;
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      WidgetsApp(
+        color: const Color(0xFFFFFFFF),
+        builder: (context, _) => GlassTestScope(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 100),
+              child: SizedBox(
+                width: 280,
+                height: 400,
+                child: GlassTabSidebar(
+                  destinations: [
+                    for (var i = 0; i < names; i++)
+                      GlassTabDestination(
+                        icon: const SizedBox.square(dimension: 24),
+                        label: Text('Tab $i'),
+                      ),
+                  ],
+                  selectedIndex: 0,
+                  onDestinationSelected: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final last = find.semantics.byLabel('Tab ${names - 1}');
+    expect(last, findsOne);
+    tester.semantics.performAction(
+      last,
+      SemanticsAction.showOnScreen,
+      checkForAction: false,
+    );
+    await tester.pump();
+    expect(
+      tester.getRect(find.text('Tab ${names - 1}')).bottom,
+      lessThanOrEqualTo(500),
+    );
+    semantics.dispose();
+  });
 }

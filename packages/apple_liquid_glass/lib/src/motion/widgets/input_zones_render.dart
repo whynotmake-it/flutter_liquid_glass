@@ -138,6 +138,18 @@ class _RenderZones<T extends Object>(
     }
   }
 
+  // A zone past its cut stays in the semantics, hidden, as a viewport's
+  // children past its edge do.
+  @override
+  Rect? describeApproximatePaintClip(RenderObject child) =>
+      child is _RenderZoneAnchor<T> ? child.zone.frame?.clip : null;
+
+  @override
+  Rect? describeSemanticsClip(RenderObject? child) =>
+      child is _RenderZoneAnchor<T> && child.zone.frame?.clip != null
+      ? child.zone.bounds
+      : null;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     if (firstChild case final content?) context.paintChild(content, offset);
@@ -280,6 +292,22 @@ class _RenderZoneAnchor<T extends Object>(
 
   @override
   MouseCursor get currentCursor => zone.cursor;
+
+  @override
+  void showOnScreen({
+    RenderObject? descendant,
+    Rect? rect,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+  }) {
+    if (zone.mounted) zone.host._reveal(zone);
+    super.showOnScreen(
+      descendant: descendant,
+      rect: rect,
+      duration: duration,
+      curve: curve,
+    );
+  }
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
