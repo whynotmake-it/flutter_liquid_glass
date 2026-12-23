@@ -123,9 +123,10 @@ float sdfSquircle(
     // Along its side the curve is y = axis * (1 - u^n / n), u the share of
     // the semi-axis from the side's middle, and its slope is u^(n - 1).
     // While that slope is under 0.02 the distance is the gap to the curve
-    // straight across, shortened by the slope's cosine: within 0.004 px of
-    // the solve's answer 60 px to either side, which is the solve's own
-    // error. It covers most of the ring of a bar or a sheet.
+    // straight across, shortened by the slope's cosine: within 0.01 px of
+    // the solve's answer 60 px to either side on a semi-axis of up to 400 px,
+    // which is about the solve's own error. It covers most of the ring of a
+    // bar or a sheet.
     float side = octant.x / max(axis, 1e-4);
     float sideN = pow(side, degree);
     float slope = sideN / max(side, 1e-3);

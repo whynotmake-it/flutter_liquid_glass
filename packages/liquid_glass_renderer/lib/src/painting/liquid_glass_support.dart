@@ -13,6 +13,10 @@ enum LiquidGlassDeviceClass {
   gles,
 
   /// An Apple GPU before the A13.
+  ///
+  /// The iOS Simulator counts as one, so it shows fake glass under the default
+  /// `LiquidGlassFallback.whereWeak`; to see full glass in it, set
+  /// `LiquidGlassFallback.whereUnavailable`.
   appleBeforeA13,
 }
 

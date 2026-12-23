@@ -16,11 +16,11 @@ sealed class LiquidGlassColorModel {
 
   /// Applies the tint, [LiquidGlassDirectColorModel.saturation],
   /// [LiquidGlassDirectColorModel.transmissionGamma] and
-  /// [LiquidGlassDirectColorModel.vibrancy] directly, per channel, with no
-  /// response to the backdrop or to the size of the glass, and lights its rim
-  /// by the four strengths.
+  /// [LiquidGlassDirectColorModel.vibrancy] directly to each pixel of what the
+  /// glass shows, the same at every size of the glass, and lights its rim by
+  /// the four strengths.
   ///
-  /// The rim is a fit to iOS 27 captures, not the rim iOS 27 draws: a 1.2 pt
+  /// The rim is fitted to iOS 27's, not the rim iOS 27 draws: a 1.2 pt
   /// glint on both walls along the light axis, a 0.75 pt dark contour outside
   /// the silhouette that concentrates where the glint fades, and a faint inner
   /// shadow cast by the rim. A strength left null is regular glass's in the
@@ -71,13 +71,21 @@ final class LiquidGlassDirectColorModel extends LiquidGlassColorModel {
     this.bevelShadowStrength,
   }) : super._();
 
-  /// The saturation of what the glass shows: `1` keeps it, `0` greys it.
+  /// The saturation of what the glass shows: `1` keeps a muted color, `0`
+  /// greys it.
+  ///
+  /// Full glass adds up to 0.4 to it for vivid colors: `1` makes them more
+  /// vivid, and `0` leaves them some color. Fake glass applies it as given.
   final double saturation;
 
   /// The gamma each channel of what the glass shows is raised to.
   final double transmissionGamma;
 
-  /// How far the glass lifts the chroma of what it shows by the backdrop's.
+  /// How far full glass brightens the colorful parts of what it shows: every
+  /// channel rises by this times the difference between the pixel's highest
+  /// and lowest channel, so greys stay as they are.
+  ///
+  /// Fake glass ignores it.
   final double vibrancy;
 
   /// The strength of the glint, or null for regular glass's.

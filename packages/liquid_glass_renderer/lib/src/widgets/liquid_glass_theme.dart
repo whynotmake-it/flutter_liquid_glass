@@ -48,6 +48,14 @@ class LiquidGlassTheme extends InheritedTheme {
 
   /// Lays the values given over the theme above for [child]; a value left
   /// null keeps the one above.
+  ///
+  /// Each is the [LiquidGlassThemeData] field of its name: [brightness] is
+  /// light or dark glass, [highContrast] glass under Increase Contrast,
+  /// [sliderPosition] the Liquid Glass slider from 0 (Clear) to 1 (Tinted),
+  /// [reduceTransparency] and [reduceMotion] glass under those settings,
+  /// [prefersReducedResourceUsage] whether the system asks for less work,
+  /// which draws fake glass everywhere, and [fallback] where glass draws fake
+  /// glass otherwise.
   static Widget merge({
     required Widget child,
     Brightness? brightness,
