@@ -305,7 +305,7 @@ FormNode _nodeOf(Layer layer) {
     case OpacitySeedLayer():
       return OwnNode(layer);
     case BackdropFilterLayer():
-      return VolatileNode(layer, VolatileKind.backdropFilter);
+      return BackdropFilterNode(layer);
     case LiquidGlassBackdropFilterLayer():
       return SiteNode(layer, FilterPlanSite.of(layer), layer.site);
     case TransformTrackingLayer(:final tracked?):

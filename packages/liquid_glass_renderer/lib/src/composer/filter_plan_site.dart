@@ -303,6 +303,7 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
         _showImage(read, copy);
       case BackdropPixels():
         _showNothing();
+        _layer.placeShaderRect();
         _backdropWork = switch (_layer.resolved) {
           final filter? => backdropFilterWork(
             _layer.clip.size * _layer.devicePixelRatio,
@@ -476,6 +477,15 @@ final class FilterPlanSite implements PlanSite, SceneStandIn {
     }
     return false;
   });
+
+  // What the plan decided counts from the moment it did: glass the filter
+  // holds places its own read by it before this site is shown its pixels.
+  @override
+  bool get draws => switch (_fate) {
+    LeadFate(:final read) ||
+    FollowFate(:final read) => read.source is! BackdropRead,
+    HiddenFate() => false,
+  };
 
   @override
   bool get drawsChildren => !_drawsGroup;

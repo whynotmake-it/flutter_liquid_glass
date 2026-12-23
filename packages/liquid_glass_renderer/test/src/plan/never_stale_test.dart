@@ -23,6 +23,7 @@ import '../shared.dart';
 import 'generated_layers.dart';
 
 const _dpr = 2.625;
+final Rect _screen = Offset.zero & (GeneratedLayers.screen / _dpr);
 
 /// One thing a read could see: a leaf, what it draws, where and under what.
 typedef _Seen = (Layer, ui.Picture?, Rect, List<Object?>);
@@ -55,6 +56,11 @@ List<_Seen> _signature(GlassForm form, Layer lead, Rect band) {
         }
       case OutputNode():
         break;
+      case BackdropFilterNode(:final screen):
+        if (!screen.isEmpty && screen.overlaps(band)) {
+          seen.add((node.layer, null, screen, state));
+        }
+        open.add(node);
       case OpenNode():
         open.add(node);
     }
@@ -387,9 +393,9 @@ void main() {
     root
       ..append(gone)
       ..append(lead);
-    final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+    final form = GlassForm()..lower(root, _dpr, _screen);
     gone.remove();
-    form.lower(root, _dpr, GeneratedLayers.screen);
+    form.lower(root, _dpr, _screen);
     expect(form.dirty.meets(_orderOf(form, lead)!, rect), isTrue);
   });
 
@@ -397,7 +403,7 @@ void main() {
     for (var seed = 0; seed < 300; seed++) {
       final scene = GeneratedLayers(seed);
       final random = Random(seed);
-      final form = GlassForm()..lower(scene.root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(scene.root, _dpr, _screen);
       if (form.length == 0) continue;
 
       Layer pickLead() {
@@ -417,7 +423,7 @@ void main() {
       var held = _signature(form, lead, band);
       for (var step = 0; step < 40; step++) {
         scene.mutate();
-        form.lower(scene.root, _dpr, GeneratedLayers.screen);
+        form.lower(scene.root, _dpr, _screen);
         final order = _orderOf(form, lead);
         if (order == null) {
           lead = pickLead();
@@ -447,7 +453,7 @@ void main() {
     for (var seed = 0; seed < 600; seed++) {
       final scene = GeneratedLayers(seed);
       final random = Random(seed);
-      final form = GlassForm()..lower(scene.root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(scene.root, _dpr, _screen);
       if (form.length == 0) continue;
       for (var pick = 0; pick < 4; pick++) {
         final order = random.nextInt(form.length);
@@ -478,7 +484,7 @@ void main() {
           );
         }
         if (roll > 0) scene.mutate(draws: roll < 3);
-        form.lower(scene.root, _dpr, GeneratedLayers.screen);
+        form.lower(scene.root, _dpr, _screen);
         final orderNow = _orderOf(form, lead);
         if (orderNow == null) continue;
         final by = (_originOf(page) - origin) / _dpr;

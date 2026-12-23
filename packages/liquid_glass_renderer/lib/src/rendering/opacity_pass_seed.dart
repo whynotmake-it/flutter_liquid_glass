@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/rendering/backdrop_rig.dart';
+import 'package:liquid_glass_renderer/src/rendering/filter_pass_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_blur.dart';
 import 'package:liquid_glass_renderer/src/rendering/held_clips.dart';
@@ -25,10 +26,20 @@ import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.d
 class OpacityPassSeed {
   final _layer = LayerHandle<OpacitySeedLayer>();
 
-  /// Whether the owner paints inside a fractional opacity pass that a
-  /// backdrop read needs seeded, also while [suppressed] leaves it unseeded.
-  bool get insideOpacityPass => _insideOpacityPass;
+  // Whether the owner paints inside a fractional opacity pass that a backdrop
+  // read needs seeded, also while [suppressed] leaves it unseeded.
   bool _insideOpacityPass = false;
+
+  /// Where on the screen, in logical pixels, the pass begins that the
+  /// owner's backdrop reads run in: the one the seed opens, also while
+  /// [suppressed] leaves it unseeded, or the one around the owner. What
+  /// paints above the owner's repaint boundary counts once the layers of the
+  /// frame are together, after paint.
+  Offset passOriginAt(double devicePixelRatio) => switch (_layer.layer) {
+    null => Offset.zero,
+    final seed when _insideOpacityPass => passOriginIn(seed, devicePixelRatio),
+    final seed => passOriginAround(seed, devicePixelRatio),
+  };
 
   /// Leaves the pass unseeded while the owner reads no backdrop.
   bool get suppressed => _suppressed;
@@ -60,8 +71,8 @@ class OpacityPassSeed {
   /// Runs from paint and while the frame is planned, before the update pass.
   ///
   /// Seeds iff an ancestor between [owner] and the nearest enclosing
-  /// [LiquidGlassRenderObject] has fractional native opacity and none is
-  /// fully transparent.
+  /// [LiquidGlassRenderObject] or backdrop filter of the app's has fractional
+  /// native opacity and none is fully transparent.
   void syncOpacityPass(RenderObject owner) {
     final layer = _layer.layer;
     if (layer == null) return;
@@ -72,9 +83,13 @@ class OpacityPassSeed {
     List<RenderObject>? opaque;
     for (
       var ancestor = owner.parent;
-      ancestor != null && ancestor is! LiquidGlassRenderObject;
+      ancestor != null;
       ancestor = ancestor.parent
     ) {
+      if (ancestor is LiquidGlassRenderObject ||
+          ancestor is RenderBackdropFilter && ancestor.enabled) {
+        break;
+      }
       final opacity = switch (ancestor) {
         RenderOpacity() => ancestor.opacity,
         RenderAnimatedOpacity() => ancestor.opacity.value,

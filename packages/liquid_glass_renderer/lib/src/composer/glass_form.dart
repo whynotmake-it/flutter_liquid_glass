@@ -131,8 +131,9 @@ final class GlassForm implements PlanScenery {
   int _next = 0;
   OpenNode? _owner;
 
-  /// Compares [root]'s tree with the last frame's.
-  void lower(ContainerLayer root, double devicePixelRatio, Size physicalSize) {
+  /// Compares [root]'s tree with the last frame's, on a [screen] in logical
+  /// pixels.
+  void lower(ContainerLayer root, double devicePixelRatio, Rect screen) {
     frame++;
     dirty.clear();
     _sitesChanged = false;
@@ -149,7 +150,7 @@ final class GlassForm implements PlanScenery {
     _sites = recycled;
     _sites.length = 0;
     _siteNodes.length = 0;
-    _screen = Offset.zero & (physicalSize / devicePixelRatio);
+    _screen = screen;
     if (!identical(root, _root) || devicePixelRatio != _dpr) {
       _root = root;
       _dpr = devicePixelRatio;
@@ -196,10 +197,8 @@ final class GlassForm implements PlanScenery {
       if (_readsBackdrop(node.site)) return true;
     }
     for (var i = 0; i < _volatileCount; i++) {
-      if (_volatile[i] case final VolatileNode node
-          when node.kind == VolatileKind.backdropFilter &&
-              node.order > mask.order &&
-              node.order < mask.end) {
+      if (_volatile[i] case BackdropFilterNode(:final order)
+          when order > mask.order && order < mask.end) {
         return true;
       }
     }
@@ -421,11 +420,9 @@ final class GlassForm implements PlanScenery {
     for (var i = 0; i < _volatileCount; i++) {
       final node = _volatile[i];
       if (node.order >= site.order) continue;
-      if (ground != null && node.order < ground.order) {
-        if (node is! ForeignNode || node.end <= ground.order) continue;
-      }
-      // A copy leaves out what a foreign layer holds, glass included.
-      final holds = node is ForeignNode && site.order < node.end;
+      if (ground != null && node.end <= ground.order) continue;
+      // A copy leaves out what such a container holds, glass included.
+      final holds = site.order < node.end;
       if (!holds && !node.reaches(this, site.ask.reads)) continue;
       if (node.kind.limit == ReadLimit.backdropOnly) return node;
       limiting ??= node;

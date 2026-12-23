@@ -53,14 +53,14 @@ final class GlassComposer implements GlassPlanner {
   }) {
     final view = root.owner;
     if (view is! RenderView) return;
-    final flutterView = view.flutterView;
     final dpr = view.configuration.devicePixelRatio;
+    final screen = _screenOf(view);
     final listening = glassFrameReportsWanted;
     final clock = Stopwatch();
     if (listening) clock.start();
     final pixels = ViewPixels(dpr);
     final form = _form
-      ..lower(root, dpr, flutterView.physicalSize)
+      ..lower(root, dpr, screen)
       ..askSites(pixels);
     _clock.begin(
       form.frame,
@@ -101,7 +101,7 @@ final class GlassComposer implements GlassPlanner {
     }
     if (listening) {
       reportGlassFrame(
-        viewId: flutterView.viewId,
+        viewId: view.flutterView.viewId,
         frame: form.frame,
         plan: _last!,
         planned: !stands,
@@ -110,18 +110,27 @@ final class GlassComposer implements GlassPlanner {
         compiled: compiled,
         done: clock.elapsed,
         sites: form.siteNodes,
-        view:
-            Offset.zero &
-            flutterView.physicalSize / flutterView.devicePixelRatio,
-        viewPixels:
-            flutterView.physicalSize.width.ceil() *
-            flutterView.physicalSize.height.ceil(),
+        view: screen,
+        viewPixels: pixels.countIn(screen),
       );
     }
   }
 
   @override
   void dispose() => _emit.dispose();
+}
+
+// Where the page of [view] lies on what it draws into, in logical pixels: its
+// configuration need not be the window's own.
+Rect _screenOf(RenderView view) {
+  final ViewConfiguration(:devicePixelRatio, :toMatrix) = view.configuration;
+  final toDevice = toMatrix().storage;
+  return Rect.fromLTWH(
+    toDevice[12] / devicePixelRatio,
+    toDevice[13] / devicePixelRatio,
+    view.size.width * (toDevice[0] / devicePixelRatio),
+    view.size.height * (toDevice[5] / devicePixelRatio),
+  );
 }
 
 /// Whether glass reads copies of what lies under it in place of its

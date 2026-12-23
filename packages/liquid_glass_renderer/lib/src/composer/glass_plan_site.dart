@@ -190,8 +190,7 @@ final class GlassPlanSite extends TrackedPlanSite {
     final dpr = view.devicePixelRatio;
     final screen = filterPassTransform(
       glass,
-      insideOpacityPass: false,
-      devicePixelRatio: dpr,
+      passOrigin: Offset.zero,
       translation: glass.compositorTranslation,
     );
     // A scale along the axes scales the filter's blur and reach on the

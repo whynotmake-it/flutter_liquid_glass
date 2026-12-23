@@ -155,7 +155,7 @@ final class GlassFrames extends PipelineOwner {
   @internal
   static void debugInstallDirect() {
     assert(
-      debugAllUnder(RendererBinding.instance.rootPipelineOwner).isEmpty,
+      _under(RendererBinding.instance.rootPipelineOwner).isEmpty,
       'Glass is attached; put the direct planning back before any attaches.',
     );
     _planning = GlassPlanning.direct;
@@ -273,7 +273,9 @@ final class GlassFrames extends PipelineOwner {
   /// The glass of the views under [root] and its descendant owners, for
   /// benches and tests.
   @visibleForTesting
-  static List<GlassFrames> debugAllUnder(PipelineOwner root) {
+  static List<GlassFrames> debugAllUnder(PipelineOwner root) => _under(root);
+
+  static List<GlassFrames> _under(PipelineOwner root) {
     final all = <GlassFrames>[];
     void visit(PipelineOwner owner) {
       if (owner is GlassFrames) all.add(owner);
@@ -470,6 +472,46 @@ final class GlassFrames extends PipelineOwner {
   @visibleForTesting
   static int debugPlannedAlone = 0;
 
+  // An image of layers in no view, as a [SnapshotWidget] takes of its child
+  // while it paints: no plan covers it, so [layer] reads its own backdrop in
+  // it, where it lies in the image. What it reads stands until its view's
+  // next plan.
+  static void _readAlone(Layer layer) {
+    for (final frames in _under(RendererBinding.instance.rootPipelineOwner)) {
+      final site = frames._siteOf(layer);
+      final view = frames._view.rootNode;
+      if (site == null || view is! RenderView) continue;
+      final inPlan = frames._inPlan;
+      frames
+        .._painted = true
+        .._inPlan = true;
+      try {
+        site
+          ..prepare(ViewPixels(view.configuration.devicePixelRatio))
+          ..readOwnBackdrop();
+      } finally {
+        frames._inPlan = inPlan;
+        FlutterGpuGeometryRenderer.flush();
+      }
+      scheduleMicrotask(site.endFrame);
+      return;
+    }
+  }
+
+  // The site of [layer], where an object of this view holds it.
+  FrameSite? _siteOf(Layer layer) {
+    if (layer case TransformTrackingLayer(:final tracked?)) {
+      return _tracked.contains(tracked) ? layer : null;
+    }
+    for (final host in _hosts) {
+      if (host.backdropFilterLayer case final held?
+          when identical(held, layer)) {
+        return held.site;
+      }
+    }
+    return null;
+  }
+
   // A scene the view's glass did not plan: an image of a subtree taken
   // outside a frame, which plans once from nothing held. What it draws stands
   // until the next plan.
@@ -530,12 +572,17 @@ final class GlassFrames extends PipelineOwner {
 ///
 /// A layer whose decisions for a frame are the frame's plan's calls it as
 /// the scene is built. A scene the view's [GlassFrames] did not plan, an
-/// image of a subtree taken outside a frame, plans here. In a frame the
+/// image of a subtree taken outside a frame, plans here; in one of layers in
+/// no view [layer] reads its own backdrop. In a frame the
 /// view's glass plans ahead for the render object that holds the layer,
 /// tracked ([GlassFrames.track]) or a [LiquidGlassBackdropFilterHost].
 @internal
 void planUnlessPlanned(Layer layer) {
-  if (!GlassFrames._plannedAhead(layer)) GlassFrames._planAlone(layer);
+  if (!isInView(layer)) {
+    GlassFrames._readAlone(layer);
+  } else if (!GlassFrames._plannedAhead(layer)) {
+    GlassFrames._planAlone(layer);
+  }
 }
 
 /// Whether the view's glass planned the scene [layer] is being built in.

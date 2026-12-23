@@ -290,15 +290,18 @@ void _showAgain(GlassRead read, {required bool changed}) {
       return null;
     }
   }
+  if (!_seesSameBackdropGlass(last, scene, basis)) return null;
   final edits = PlanLedgerEdits();
   final kept = Map<GlassRead, (Offset?, PlanGround?)>.identity();
   Offset? movedOf(GlassRead inner) => kept[inner]!.$1;
   var dueAt = _never;
-  for (final read in last.reads) {
+  for (var at = 0; at < last.reads.length; at++) {
+    final read = last.reads[at];
     if (read.source is BackdropRead) continue;
     final memo = ledger.reads[read.lead.id];
     final ground = _groundOf(scene, basis, read);
     if (memo == null ||
+        _hiddenBelow(last.reads, at, ground) != read.hiddenBelow ||
         _edgeOf(basis, read, ground, memo) != read.edge ||
         scene.passesUnder(
               read.stop,
@@ -568,6 +571,7 @@ void _resolveLayouts(
     final read = reads[i];
     if (read.source is BackdropRead) continue;
     final ground = read.ground = _groundOf(scene, basis, read);
+    read.hiddenBelow = _hiddenBelow(reads, i, ground);
     read.edge = _edgeOf(basis, read, ground, ledger.reads[read.lead.id]);
     for (var j = 0; j < i; j++) {
       final below = reads[j];
@@ -1301,6 +1305,7 @@ bool _seesBackdropGlass(
   final seen = reads.where(
     (read) =>
         read.source is BackdropRead &&
+        read.lead.order < site.order &&
         read.members.any(
           (member) => meets(member.ask.drawn, site.ask.reads),
         ),
@@ -1310,9 +1315,51 @@ bool _seesBackdropGlass(
   return ground == null || seen.any((read) => !_hidden(read, ground));
 }
 
+// Whether each site of [last] keeps to the backdrop over glass that does as
+// it did: a ground may hide such glass now, or hide it no more.
+bool _seesSameBackdropGlass(
+  GlassPlan last,
+  PlanScenery scene,
+  PlanBasis basis,
+) {
+  if (!basis.copies) return true;
+  final reads = [
+    for (final read in last.reads)
+      if (read.source is BackdropRead) read,
+  ];
+  if (reads.isEmpty) return true;
+  for (final (at, fate) in last.fates.indexed) {
+    final site = scene.sites[at];
+    if (fate is! ShownFate || site.ask.backdropOnly != null) continue;
+    final saw = switch (fate) {
+      LeadFate(
+        read: GlassRead(
+          source: BackdropRead(
+            cause: LiquidGlassBackdropCause.overBackdropGlass,
+          ),
+        ),
+      ) =>
+        true,
+      _ => false,
+    };
+    if (_seesBackdropGlass(scene, basis, site, reads) != saw) return false;
+  }
+  return true;
+}
+
 // Whether all the glass of [read] lies below [ground].
 bool _hidden(GlassRead read, PlanGround ground) =>
     read.members.last.order < ground.order;
+
+// How many of [reads] before the one at [at] lie below [ground].
+int _hiddenBelow(List<GlassRead> reads, int at, PlanGround? ground) {
+  if (ground == null) return 0;
+  var hidden = 0;
+  for (var i = 0; i < at; i++) {
+    if (_hidden(reads[i], ground)) hidden++;
+  }
+  return hidden;
+}
 
 // Whether [below]'s glass lies under [read]'s rather than beside it: glass
 // beside it stays out of what it reads, NEAR: it does not show a neighbour in

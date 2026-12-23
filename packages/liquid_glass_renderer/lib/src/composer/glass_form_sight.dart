@@ -65,7 +65,7 @@ final class _SightWalk {
   }
 
   void _effectsOf(OpenNode node, FormWorld outside) {
-    if (node is ForeignNode) _marks.add(Object());
+    if (node is VolatileZone) _marks.add(Object());
     if (identical(node.world.state, outside.state)) return;
     // What clips the ground cuts nothing a copy over it shows.
     if (node is ClipNode && (node.order < start || node.holds(seen))) return;

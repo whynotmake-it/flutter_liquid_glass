@@ -108,6 +108,12 @@ extension type const ViewPixels(double devicePixelRatio) {
     );
   }
 
+  /// How many device pixels hold some of [rect] (logical pixels).
+  int countIn(Rect rect) {
+    final (width, height) = cover(rect).pixelsOn(1);
+    return width * height;
+  }
+
   /// [by] (logical pixels) in device pixels where it is a whole number of
   /// them along each side, or null.
   Offset? wholePixels(Offset by) {

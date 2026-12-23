@@ -259,6 +259,9 @@ mixin VolatileZone {
   /// Its place in paint order this frame.
   int get order;
 
+  /// One past the last thing it holds in paint order.
+  int get end;
+
   /// The frame it last changed.
   abstract int changedAt;
 
@@ -297,8 +300,8 @@ mixin VolatileZone {
 Rect _clipOrEverywhere(FormWorld world) =>
     world.spread == 0 ? world.clip ?? _everywhere : _everywhere;
 
-/// Content the layer tree can't vouch for between frames, holding no layer
-/// the form reads.
+/// Content the layer tree can't vouch for between frames, a layer that holds
+/// no other.
 @internal
 final class VolatileNode extends FormNode with VolatileZone {
   /// Creates the node.
@@ -306,6 +309,9 @@ final class VolatileNode extends FormNode with VolatileZone {
 
   @override
   final VolatileKind kind;
+
+  @override
+  int get end => order + 1;
 
   @override
   Rect get extent => screen;
@@ -318,6 +324,50 @@ final class VolatileNode extends FormNode with VolatileZone {
       PlatformViewLayer(:final rect) => world.reaching(rect),
       _ => _clipOrEverywhere(world),
     });
+  }
+}
+
+/// A backdrop filter of the app's, which draws what it holds over what lies
+/// under it filtered. No copy draws it: glass painted after it reads the
+/// backdrop, and so does the glass inside it.
+@internal
+final class BackdropFilterNode extends OpenNode with VolatileZone {
+  /// Creates the node.
+  BackdropFilterNode(super.layer);
+
+  @override
+  VolatileKind get kind => VolatileKind.backdropFilter;
+
+  late StateChain _chain;
+  StateChain? _chainParent;
+
+  // A backdrop of its own: glass in it shares none with glass outside.
+  @override
+  bool updateWorld(FormWorld outside) {
+    if (!identical(_chainParent, outside.state)) {
+      _chain = StateChain(outside.state, layer);
+      _chainParent = outside.state;
+    }
+    return world.set(
+      outside.base,
+      outside.dx,
+      outside.dy,
+      outside.clip,
+      _chain,
+      spread: outside.spread,
+    );
+  }
+
+  // It filters all the clip above it shows, past what it holds.
+  @override
+  Rect get extra => screen;
+
+  @override
+  bool refreshIn(GlassForm form, FormWorld outside) {
+    final moved = super.refreshIn(form, outside);
+    final zoned = _noteZone(form, _clipOrEverywhere(outside));
+    if (zoned) _recomputeBounds();
+    return moved || zoned;
   }
 }
 

@@ -153,6 +153,10 @@ final class GlassRead {
   /// copy starts there. Null where it lies on none, or on none it can tell.
   PlanGround? ground;
 
+  /// How many reads of the frame before it [ground] hides, whose glass its
+  /// copy leaves out: the lowest ones, so the count tells which.
+  int hiddenBelow = 0;
+
   /// Where what an image of it may hold ends, in logical pixels: at the
   /// screen's edge, or, for glass that moves onto the screen or off it, at
   /// its [ground]'s, past which the glass shows something else.

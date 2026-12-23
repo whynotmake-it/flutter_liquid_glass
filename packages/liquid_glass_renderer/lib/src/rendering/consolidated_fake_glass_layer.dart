@@ -410,6 +410,9 @@ class RenderConsolidatedFakeGlassLayer extends LiquidGlassRenderObject
   }
 
   @override
+  void onReadingAlone() => _sharedRig.fillSlot(_sharedRig.clip);
+
+  @override
   void onCompositorTranslationMissed() => _refreshRetainedFrame();
 
   // Paint is over for this frame: draws the retained slot again in place.

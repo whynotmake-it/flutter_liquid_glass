@@ -12,6 +12,7 @@ import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
 import 'package:liquid_glass_renderer/src/plan/ledger.dart';
@@ -73,11 +74,33 @@ final class _Scene implements PlanScenery {
     Rect footprint, {
     required int glass,
     required Rect drawn,
-  }) => null;
+  }) => switch (ground) {
+    final ground? when ground.order < order && encloses(ground.shown, copied) =>
+      ground,
+    _ => null,
+  };
+
+  _Ground? ground;
 
   @override
   ReadSight sightOver(PlanGround ground, int order, Rect seen) =>
-      throw UnsupportedError('Nothing lies on a ground here.');
+      ReadSight([changedAt], const [], const []);
+}
+
+final class _Ground implements PlanGround {
+  const _Ground(this.order, this.shown);
+
+  @override
+  final int order;
+
+  @override
+  final Rect shown;
+
+  @override
+  bool get isPage => false;
+
+  @override
+  Rect? get clip => null;
 }
 
 FilterLook _look(int look, {bool frost = true}) => FilterLook(
@@ -1172,6 +1195,16 @@ void main() {
             copies: copies ?? basis.copies,
             explain: explain ?? basis.explain,
           );
+          if (random.nextInt(12) == 0) {
+            scene.ground = scene.ground == null
+                ? _Ground(
+                    random.nextInt(90),
+                    random.nextBool()
+                        ? _screen
+                        : Rect.fromLTWH(0, random.nextDouble() * 600, 411, 400),
+                  )
+                : null;
+          }
           switch (random.nextInt(20)) {
             case 0:
               basis = changed(
@@ -1231,6 +1264,44 @@ void main() {
       }
       expect(kept, greaterThan(planned));
     });
+
+    test(
+      'plans anew once a ground hides glass that reads the backdrop, '
+      'or hides it no more',
+      () {
+        final below = _site(0, const Rect.fromLTWH(20, 20, 200, 100));
+        below.takeAsk(
+          below._with(backdropOnly: LiquidGlassBackdropCause.turned),
+        );
+        final above = _site(4, const Rect.fromLTWH(40, 40, 100, 40));
+        final scene = _Scene([below, above]);
+        final ledger = PlanLedger();
+        for (final (frame, ground) in [
+          (100, null),
+          (110, const _Ground(2, _screen)),
+          (120, null),
+        ]) {
+          scene.ground = ground;
+          final plan = _plan(scene, ledger: ledger, frame: frame);
+          expect(
+            plan.reads.last.source is BackdropRead,
+            ground == null,
+            reason: '$frame',
+          );
+          expect(
+            keepPlan(plan, scene, ledger, _basis(), frame + 1),
+            isNotNull,
+            reason: '$frame',
+          );
+          scene.ground = ground == null ? const _Ground(2, _screen) : null;
+          expect(
+            keepPlan(plan, scene, ledger, _basis(), frame + 2),
+            isNull,
+            reason: '$frame',
+          );
+        }
+      },
+    );
 
     test('draws each read from the geometry of the glass it draws', () {
       const censuses = [

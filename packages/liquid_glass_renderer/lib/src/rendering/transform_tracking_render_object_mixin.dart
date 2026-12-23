@@ -119,6 +119,10 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   /// Repaints from here go through [GlassFrames.repaint].
   void onPreparing() {}
 
+  /// Has the glass read its own backdrop, for a scene no plan covers
+  /// ([FrameSite.readOwnBackdrop]).
+  void onReadingAlone() {}
+
   /// Whether this frame may run [onResting] in place of [onPreparing] when
   /// nothing changed around the object.
   bool get mayRest => true;
@@ -163,9 +167,14 @@ class TransformTrackingLayer extends OffsetLayer implements FrameSite {
       _composited = last;
       tracked.onResting();
     } else {
-      final fromForm = walk?.screenTransform(_paintOffset);
+      final inView = isInView(this);
+      final fromForm = inView
+          ? walk?.screenTransform(_paintOffset)
+          : (layerToScreenNow(this, view.devicePixelRatio)
+              ..translateByDouble(_paintOffset.dx, _paintOffset.dy, 0, 1));
       assert(
         fromForm == null ||
+            !inView ||
             transformToNowOrLast(tracked).last ||
             _near(transformToNow(tracked), fromForm),
         'The form says the tracked object lies elsewhere than its render '
@@ -209,6 +218,9 @@ class TransformTrackingLayer extends OffsetLayer implements FrameSite {
     _composited = null;
     _pollReportedMove = true;
   }
+
+  @override
+  void readOwnBackdrop() => _tracked?.onReadingAlone();
 
   @override
   void endFrame() => _composited = null;

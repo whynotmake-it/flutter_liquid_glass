@@ -174,7 +174,7 @@ final class _Replay {
           :final screen,
         ):
           if (meets(screen, rect)) out.texture(texture);
-        case VolatileNode() || ForeignNode():
+        case VolatileZone():
           break;
         case final SiteNode site:
           if (!site.holdsComposed &&
