@@ -121,9 +121,16 @@ void _applyTransformNow(ContainerLayer layer, Layer? child, Matrix4 transform) {
   }
 }
 
+/// Whether [layer] is in the scene of a view, whose root layer scales to its
+/// device pixels, and not in an image of layers of their own.
+@internal
+bool isInView(Layer layer) => layer.owner is RenderView;
+
 /// The transform from [layer]'s coordinates to the screen's logical pixels,
 /// through every layer above it as each adds itself this frame, a
-/// [FollowerLayer] where its leader is now.
+/// [FollowerLayer] where its leader is now. Layers in no view, as those of an
+/// image a `SnapshotWidget` takes, draw in logical pixels: there it is the
+/// transform to the image's.
 @internal
 Matrix4 layerToScreenNow(Layer layer, double devicePixelRatio) {
   final chain = <Layer>[];
@@ -132,7 +139,9 @@ Matrix4 layerToScreenNow(Layer layer, double devicePixelRatio) {
   }
   return _chain(
     chain,
-    Matrix4.diagonal3Values(1 / devicePixelRatio, 1 / devicePixelRatio, 1),
+    isInView(layer)
+        ? Matrix4.diagonal3Values(1 / devicePixelRatio, 1 / devicePixelRatio, 1)
+        : null,
   );
 }
 

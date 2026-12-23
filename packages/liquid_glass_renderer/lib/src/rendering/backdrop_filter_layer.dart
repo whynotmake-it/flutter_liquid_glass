@@ -7,6 +7,7 @@ import 'package:liquid_glass_renderer/src/painting/frost_dissolve.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_effect.dart';
 import 'package:liquid_glass_renderer/src/painting/rect_scaling.dart';
 import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
+import 'package:liquid_glass_renderer/src/rendering/filter_pass_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/full_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
@@ -17,9 +18,10 @@ import 'package:liquid_glass_renderer/src/rendering/shader_filter.dart';
 /// [BackdropFilterLayer] does.
 ///
 /// A shader of the app's ([LiquidGlassFilterEffect.shader]) is given the
-/// clip on the screen as its rect, the backdrop's fragments taken as the
-/// screen's device pixels; the layer is added again whenever that rect
-/// moves.
+/// clip on the screen as its rect wherever it reads the backdrop, the
+/// backdrop's fragments taken as the device pixels of the screen, or of the
+/// pass the layer draws in ([passOriginAround]); the layer is added again
+/// whenever that rect moves.
 ///
 /// The render object that holds the layer mixes in
 /// [LiquidGlassBackdropFilterHost].
@@ -159,6 +161,11 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   bool get _leavesBackdrop =>
       _blendMode == BlendMode.srcOver && backdropEffectLeavesBackdrop(_effect);
 
+  // Whether the layer has a filter to draw where no stand-in draws it.
+  bool get _filters =>
+      !_leavesBackdrop &&
+      (_effect is! LiquidGlassShaderFilterEffect || FullGlass.shaderFilters);
+
   LiquidGlassFrostBand? get _band => switch (_effect) {
     final LiquidGlassFrostBand band => band,
     _ => null,
@@ -188,7 +195,18 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
   // which the backdrop read adds again around itself (see [HeldClip]).
   List<HeldClip> _heldClips = const [];
 
+  // Whether the layer is in a scene no plan covers, so that it reads its own
+  // backdrop whatever a plan last had it draw.
+  bool _readsAlone = false;
+
+  void _setReadsAlone(bool value) {
+    if (value == _readsAlone) return;
+    _readsAlone = value;
+    if (_standIn != null) markNeedsAddToScene();
+  }
+
   void _prepare(ViewPixels view, SiteWalk? walk) {
+    _setReadsAlone(false);
     final dpr = view.devicePixelRatio;
     if (dpr != _devicePixelRatio) {
       _devicePixelRatio = dpr;
@@ -201,11 +219,18 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
       _heldClips = held;
       markNeedsAddToScene();
     }
+    _placeShaderRect(walk);
+  }
+
+  void _placeShaderRect([SiteWalk? walk]) {
     if (_effect is! LiquidGlassShaderFilterEffect) {
       _shaderRect = null;
       return;
     }
-    final rect = _screenRectOf(siteToScreen(this, dpr, walk: walk));
+    final dpr = _devicePixelRatio;
+    final rect = _screenRectOf(
+      siteToScreen(this, dpr, walk: walk),
+    ).shift(-passOriginAround(this, dpr) * dpr);
     if (rect == _shaderRect) return;
     _shaderRect = rect;
     markNeedsAddToScene();
@@ -242,18 +267,18 @@ class LiquidGlassBackdropFilterLayer extends ContainerLayer {
 
   @override
   void addToScene(ui.SceneBuilder builder) {
-    if (_standIn case final standIn? when standIn.addTo(builder)) {
+    final standIn = _readsAlone ? null : _standIn;
+    if (standIn != null && standIn.addTo(builder)) {
       if (standIn.drawsChildren) addChildrenToScene(builder);
       return;
     }
-    if (_leavesBackdrop ||
-        _effect is LiquidGlassShaderFilterEffect && !FullGlass.shaderFilters) {
+    if (!_filters) {
       addChildrenToScene(builder);
       return;
     }
     final (:pushed, outermost: _) = pushHeldClips(builder, _heldClips);
     builder.pushClipRect(_clip, clipBehavior: Clip.hardEdge);
-    final planned = _standIn == null ? _backdropKey : _plannedKey;
+    final planned = standIn == null ? _backdropKey : _plannedKey;
     final reads = _bandReadsNow;
     final key = reads.isEmpty
         ? planned
@@ -459,6 +484,11 @@ extension ComposedBackdropFilterLayer on LiquidGlassBackdropFilterLayer {
   /// children are all it adds.
   bool get leavesBackdrop => _leavesBackdrop;
 
+  /// Whether the layer reads its own backdrop, which draws what it holds in
+  /// the pass of that read.
+  bool get drawsInOwnPass =>
+      _filters && (_readsAlone || !(_standIn?.draws ?? false));
+
   /// The band the filter draws, if it is one.
   LiquidGlassFrostBand? get band => _band;
 
@@ -468,6 +498,10 @@ extension ComposedBackdropFilterLayer on LiquidGlassBackdropFilterLayer {
 
   /// The pixel ratio of the view the layer was last prepared in.
   double get devicePixelRatio => _devicePixelRatio;
+
+  /// Works out [shaderRect] again where the plan may have moved the pass the
+  /// layer draws in.
+  void placeShaderRect() => _placeShaderRect();
 
   /// The clip on the screen, in device pixels, that an app's shader over the
   /// backdrop was last given as its rect, or null for any other effect.
@@ -525,6 +559,9 @@ final class _FilterSite implements FrameSite {
   @override
   void prepare(ViewPixels view, {SiteWalk? walk}) =>
       _layer._prepare(view, walk);
+
+  @override
+  void readOwnBackdrop() => _layer._setReadsAlone(true);
 
   @override
   void endFrame() {}

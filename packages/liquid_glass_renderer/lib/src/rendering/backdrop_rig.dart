@@ -63,6 +63,30 @@ class BackdropRig {
     backdrop(context, offset);
   }
 
+  /// Has the slot, if the last paint left one, show [child] over [under], or
+  /// nothing without [child].
+  void fillSlot(Layer? child, {Layer? under}) {
+    final slot = this.slot;
+    if (slot == null) return;
+    if (child == null) {
+      slot.removeAllChildren();
+      return;
+    }
+    final first = under ?? child;
+    if (identical(slot.firstChild, first) &&
+        identical(first.nextSibling, under == null ? null : child) &&
+        child.nextSibling == null) {
+      return;
+    }
+    slot.removeAllChildren();
+    if (under != null) {
+      under.remove();
+      slot.append(under);
+    }
+    child.remove();
+    slot.append(child);
+  }
+
   /// Leaves no slot until the next [paintBackdropRead], which pushes the
   /// slot layer the last one pushed again rather than a new one.
   void releaseSlot() {

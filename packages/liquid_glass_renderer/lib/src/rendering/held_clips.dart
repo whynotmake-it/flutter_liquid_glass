@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/src/rendering/ancestor_clip.dart';
+import 'package:liquid_glass_renderer/src/rendering/backdrop_filter_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/clip_shape.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
@@ -36,11 +37,8 @@ typedef HeldClip = ({
 List<HeldClip> heldClipsAround(Layer layer, ContainerLayer? from) {
   List<HeldClip>? held;
   for (var above = from; above != null; above = above.parent) {
+    if (opensPass(above)) break;
     final (clip, behavior) = clipOfLayer(above);
-    if (behavior == Clip.antiAliasWithSaveLayer ||
-        _drawsInPassOfItsOwn(above)) {
-      break;
-    }
     if (behavior == Clip.none) continue;
     final shape = shapeOfLayerClip(clip);
     if (shape == null || shape is RectClip) continue;
@@ -78,7 +76,9 @@ List<HeldClip> heldClipsAround(Layer layer, ContainerLayer? from) {
   return (pushed: pushed, outermost: outermost);
 }
 
-bool _drawsInPassOfItsOwn(ContainerLayer layer) => switch (layer) {
+/// Whether [layer] draws its children in a pass of their own.
+@internal
+bool opensPass(ContainerLayer layer) => switch (layer) {
   OpacityLayer(:final alpha) => alpha != 255,
   final OpacitySeedLayer seed => seed.seeded,
   LiquidGlassSeededMaskLayer(:final fades) => fades.isNotEmpty,
@@ -86,5 +86,6 @@ bool _drawsInPassOfItsOwn(ContainerLayer layer) => switch (layer) {
   ColorFilterLayer _ ||
   ShaderMaskLayer _ ||
   BackdropFilterLayer _ => true,
-  _ => false,
+  LiquidGlassBackdropFilterLayer(:final drawsInOwnPass) => drawsInOwnPass,
+  _ => clipOfLayer(layer).$2 == Clip.antiAliasWithSaveLayer,
 };

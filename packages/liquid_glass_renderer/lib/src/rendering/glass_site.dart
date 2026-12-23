@@ -37,6 +37,10 @@ abstract interface class FrameSite {
   /// them.
   void prepare(ViewPixels view, {SiteWalk? walk});
 
+  /// Has the site read its own backdrop, in place of what a plan last had it
+  /// draw: it is in a scene no plan covers. Called once [prepare] placed it.
+  void readOwnBackdrop();
+
   /// The frame's plan is drawn: what held for the frame lets go.
   void endFrame();
 }
@@ -56,6 +60,9 @@ abstract interface class SceneStandIn implements PlannerAttachment {
   /// Adds what the layer shows to [builder]; false where the layer adds
   /// itself as it would with no planner.
   bool addTo(ui.SceneBuilder builder);
+
+  /// Whether the plan has [addTo] add what the layer shows.
+  bool get draws;
 
   /// Whether the layer's children are added after what [addTo] added: false
   /// while something else draws them.
