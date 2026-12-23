@@ -63,6 +63,21 @@ Safe areas are Flutter's. Read `MediaQuery.paddingOf` as in any app, or let a `L
 a [page scaffold](/widgets/page-scaffold/) that padding also holds the bars, so a list starts below
 the navigation bar and ends above the toolbar, and scrolls under both.
 
+A list with a `padding` of its own no longer takes that room, and its last row ends up under the bar. Add
+the two, and read the room below the scaffold, because the page's own `context` stands above it and knows
+nothing of the bars:
+
+```dart
+GlassContentScroll(
+  child: Builder(
+    builder: (context) => ListView(
+      padding: MediaQuery.paddingOf(context).add(const EdgeInsets.all(16)),
+      children: const [Text('Fern'), Text('Cactus')],
+    ),
+  ),
+)
+```
+
 Two helpers go further:
 
 - `GlassInsets.paddingAboveKeyboardOf` is the safe area with its bottom raised to the keyboard while

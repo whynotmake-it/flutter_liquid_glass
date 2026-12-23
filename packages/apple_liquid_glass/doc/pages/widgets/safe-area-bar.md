@@ -119,7 +119,9 @@ anywhere else your bar gets a soft one.
 
 - **The content starts below the bar.** Its media query padding grows by the bar's height, in the
   same frame that height changes, so a bar with text in it can grow with the text size. A `ListView`
-  takes the padding by itself. In a `CustomScrollView`, wrap the slivers in a `SliverSafeArea`.
+  takes the padding by itself, unless you give it a `padding` of its own: then
+  [add the two](guide/environment#safe-areas). In a `CustomScrollView`, wrap the slivers in a
+  `SliverSafeArea`.
 - **A large title takes the bar along.** The bar stands at the far edge of the navigation bar and
   rides up with it as the title folds away.
 - **Section headers pin under the bar**, not behind it. The hard film covers a pinned header as it

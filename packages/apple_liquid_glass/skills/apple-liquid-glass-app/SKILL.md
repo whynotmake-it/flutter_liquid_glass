@@ -104,6 +104,9 @@ The iOS Simulator and the web draw fake glass with every step done.
   resolved.
 - **Scrolling.** A page's scroll view goes inside a `GlassContentScroll`. The
   bars then follow it, the large title folds, and content starts below the bar.
+  A `ListView` with a `padding` of its own no longer keeps clear of the bars or
+  the keyboard. Give it `MediaQuery.paddingOf(context)` plus yours, with the
+  `context` of a `Builder` right around the list.
 - **A value under a finger.** A slider reports every frame of a drag. Keep the
   value in a `ValueNotifier` and put a `ValueListenableBuilder` around the
   slider and one around what shows the value. A `setState` in the page builds
@@ -129,7 +132,8 @@ The iOS Simulator and the web draw fake glass with every step done.
   `widgets/tab-bar` show it.
 - **Glass of your own** is a `GlassSurface`, not the renderer's
   `LiquidGlassLayer`, which ignores the renderer the app picked and the system's
-  settings.
+  settings. To show that it is disabled, dim what stands on it. An `Opacity`
+  that stays over glass costs a new image in every frame that moves below.
 - **Glass in list rows** is drawn again in every frame of a scroll. In content,
   use the flat kinds, such as `GlassButton.gray` and `.plain`
   (`guide/performance`).
@@ -140,9 +144,9 @@ into colored blobs, and under Reduce Transparency glass keeps a wide blur.
 ## Before you say it is done
 
 - `flutter analyze` finds every name that doesn't exist.
-- `grep -rl EnableFlutterGPU ios macos android` names one
-  file for each of these folders the app has. Nothing else tells you that one is
-  missing: the app runs, with fake glass there.
+- `grep -rl EnableFlutterGPU ios macos android` names one file for each of these
+  folders the app has. Nothing else tells you that one is missing: the app runs,
+  with fake glass there.
 - A widget test finds what compiles and doesn't work, such as an unresolved
   color or a page that overflows at a large text size. Use the
   `apple-liquid-glass-test-widget-tests` skill, from `apple_liquid_glass_test`.
