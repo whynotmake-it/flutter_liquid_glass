@@ -1,4 +1,5 @@
 import 'package:apple_liquid_glass/motion/widgets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 export 'package:apple_liquid_glass/motion/widgets.dart' show MotionSource;
@@ -44,6 +45,44 @@ sealed class const GlassAnchor._() {
   /// Read it after layout, as a render object's resolve phase does
   /// (`MotionResolveHost`), or later in the frame.
   Rect? locate();
+}
+
+/// What a presentation keeps of its anchor from the call that opens it.
+@internal
+extension GlassAnchorInternal on GlassAnchor {
+  /// The anchor with where it is now, for a presentation that opens at it in
+  /// the frame its widget leaves; null when nothing laid out shows it.
+  GlassAnchor? get opening {
+    final at = locate();
+    return at == null ? null : _OpeningAnchor(this, at: at);
+  }
+
+  /// Where the anchor was as the presentation was asked for, if it is
+  /// [opening].
+  Rect? get openedAt => switch (this) {
+    _OpeningAnchor(:final at) => at,
+    _ => null,
+  };
+}
+
+final class const _OpeningAnchor(
+  final GlassAnchor anchor, {
+  required final Rect at,
+}) extends GlassAnchor {
+  this : super._();
+
+  @override
+  Rect? locate() => anchor.locate();
+
+  @override
+  bool operator ==(Object other) =>
+      other is _OpeningAnchor && other.anchor == anchor && other.at == at;
+
+  @override
+  int get hashCode => Object.hash(anchor, at);
+
+  @override
+  String toString() => '$anchor';
 }
 
 final class const _ContextAnchor(

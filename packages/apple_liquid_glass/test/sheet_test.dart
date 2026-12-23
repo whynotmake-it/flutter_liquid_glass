@@ -2737,4 +2737,51 @@ void main() {
     await tester.settleMotion();
     expect(top(), rest);
   });
+
+  testWidgets('a second finger on the header takes the sheet over once the '
+      'first lets go', (tester) async {
+    await _present(
+      tester,
+      (context) => Column(
+        children: [
+          const SizedBox(height: 80, child: Center(child: Text('Header'))),
+          Expanded(child: _list(context)),
+        ],
+      ),
+    );
+    double top() => tester.getTopLeft(find.text('Header')).dy;
+    Future<void> move(TestGesture finger, double dy, {int times = 1}) async {
+      for (var i = 0; i < times; i++) {
+        await finger.moveBy(Offset(0, dy));
+        await tester.pump(glassPumpStep);
+      }
+    }
+
+    final rest = top();
+    final first = await tester.startGesture(
+      tester.getCenter(find.text('row 2')),
+      pointer: 5,
+    );
+    await move(first, 5, times: 14);
+    await _hold(tester);
+    final held = top();
+    expect(held, greaterThan(rest + 30));
+    final second = await tester.startGesture(
+      tester.getCenter(find.text('Header')),
+      pointer: 6,
+    );
+    await move(second, 5, times: 8);
+    expect(top(), moreOrLessEquals(held, epsilon: 1));
+    await first.up();
+    await tester.pump(glassPumpStep);
+    await move(second, 0.5, times: 20);
+    final taken = top();
+    await _hold(tester);
+    expect(top(), moreOrLessEquals(taken, epsilon: 1));
+    await move(second, 5, times: 6);
+    expect(top(), greaterThan(taken + 15));
+    await second.up();
+    await tester.settleMotion();
+    expect(top(), rest);
+  });
 }

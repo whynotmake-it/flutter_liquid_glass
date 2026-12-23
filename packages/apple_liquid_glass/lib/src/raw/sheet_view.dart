@@ -860,15 +860,24 @@ class _SheetViewState()
     motion.dragUpdate(t, y);
   }
 
+  // Whether the finger that drags the sheet waits for another one's pull to
+  // end.
+  bool _dragWaits = false;
+
   void _dragStart(DragInteractionDetails details) {
     _touchDragged = true;
-    final motion = _motion;
-    if (motion == null || _dismissing || motion.isDragging) return;
-    motion.dismissible = _dismissAllowed;
-    _pull = _SheetPull.sheet;
+    _dragWaits = _motion?.isDragging ?? false;
     // The translation has the slop taken out, so the sheet catches up to
     // the finger less the slop at once, as UIKit's pan does when it begins.
-    motion.dragStart(details.time, 0, at: _grip(motion));
+    if (!_dragWaits) _pullSheet(details, from: 0);
+  }
+
+  void _pullSheet(DragInteractionDetails details, {required double from}) {
+    final motion = _motion;
+    if (motion == null || _dismissing) return;
+    motion.dismissible = _dismissAllowed;
+    _pull = _SheetPull.sheet;
+    motion.dragStart(details.time, from, at: _grip(motion));
     motion.dragUpdate(details.time, details.translation.dy);
   }
 
@@ -880,6 +889,11 @@ class _SheetViewState()
       _pull == pull && (_motion?.isDragging ?? false);
 
   void _dragUpdate(DragInteractionDetails details) {
+    if (_dragWaits && !(_motion?.isDragging ?? false)) {
+      _dragWaits = false;
+      _pullSheet(details, from: details.translation.dy);
+      return;
+    }
     if (!_pulledBy(_SheetPull.sheet)) return;
     _motion?.dragUpdate(details.time, details.translation.dy);
   }

@@ -761,4 +761,54 @@ void main() {
       expect(shape.rect!.size, const Size(300, 213));
     });
   });
+
+  testWidgets('a popover whose source goes in the frame it opens stands where '
+      'the source was', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final shown = ValueNotifier(true);
+    addTearDown(shown.dispose);
+    await tester.pumpWidget(
+      GlassTestApp(
+        home: ValueListenableBuilder(
+          valueListenable: shown,
+          builder: (context, isShown, _) => Center(
+            child: !isShown
+                ? null
+                : Builder(
+                    builder: (context) => GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        shown.value = false;
+                        unawaited(
+                          showGlassPopover<void>(
+                            context: context,
+                            anchor: GlassAnchor.context(context),
+                            adaptation: GlassPopoverAdaptation.none,
+                            builder: (context) => const SizedBox(
+                              key: ValueKey('content'),
+                              width: 200,
+                              height: 80,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const SizedBox.square(
+                        key: ValueKey('source'),
+                        dimension: 40,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    );
+    final source = tester.getRect(find.byKey(const ValueKey('source')));
+    await tester.tap(find.byKey(const ValueKey('source')));
+    await tester.settleMotion();
+    expect(find.byKey(const ValueKey('source')), findsNothing);
+    final content = tester.getRect(find.byKey(const ValueKey('content')));
+    expect(content.size, const Size(200, 80));
+    expect(content.center.dx, closeTo(source.center.dx, 1));
+    expect(content.overlaps(source), isFalse);
+  });
 }

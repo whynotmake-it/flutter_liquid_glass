@@ -520,12 +520,18 @@ class _RenderPopover({
         : _placement!.content.topLeft,
   );
 
+  // Where the anchor is now; where it was as the popover was asked for, if
+  // it left before the popover first found it; null once it left later, so
+  // the popover stays.
+  Rect? get _whereabouts =>
+      _anchor.locate() ?? (_located == null ? _anchor.openedAt : null);
+
   // The anchor can move without laying the popover out: a scroll under it,
   // a nested navigator's page sliding, a sheet dragged. Each round reads
   // where it stands, and a frame in which it stays runs no round for it.
   @override
   bool get resolvesEveryFrame {
-    final at = _anchor.locate();
+    final at = _whereabouts;
     return at != null && at.shift(-localToGlobal(Offset.zero)) != _located;
   }
 
@@ -533,7 +539,7 @@ class _RenderPopover({
   // the popover lays out again in the same frame, before it paints.
   @override
   void resolve() {
-    final at = _anchor.locate();
+    final at = _whereabouts;
     if (at == null) return;
     final local = at.shift(-localToGlobal(Offset.zero));
     if (local == _located) return;

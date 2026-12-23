@@ -5,6 +5,7 @@ import 'package:apple_liquid_glass/raw.dart';
 import 'package:apple_liquid_glass/src/foundation/ambient.dart';
 import 'package:apple_liquid_glass/src/motion_laws/popover_motion.dart'
     show PopoverTuning;
+import 'package:apple_liquid_glass/src/raw/anchor.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar.dart';
 import 'package:apple_liquid_glass/src/widgets/navigation/bar_room.dart';
 import 'package:apple_liquid_glass/src/widgets/presentations/sheet.dart';
@@ -247,7 +248,7 @@ PresentationRoute<T> glassPopoverRoute<T>({
       routeSettings: routeSettings,
     );
   }
-  checkAnchorLaidOut(anchor, caller: 'showGlassPopover');
+  final opening = anchorLaidOut(anchor, caller: 'showGlassPopover');
   return PresentationRoute(
     settings: routeSettings,
     presentation: Presentation<T, PopoverMotion>(
@@ -256,7 +257,7 @@ PresentationRoute<T> glassPopoverRoute<T>({
         level: GlassInterfaceLevel.elevated,
         child: _PopoverView(
           motion: motion,
-          anchor: anchor,
+          anchor: opening,
           permitted: permittedArrowDirections,
           canOverlapSource: canOverlapAnchor,
           style: style,
@@ -280,17 +281,15 @@ PresentationRoute<T> glassPopoverRoute<T>({
   );
 }
 
-/// Throws where [anchor] is not laid out when [caller] shows what points at
-/// it: its widget is gone or has no size yet.
+/// [anchor] with where it is as [caller] shows what points at it; throws
+/// where it is not laid out: its widget is gone or has no size yet.
 @internal
-void checkAnchorLaidOut(GlassAnchor anchor, {required String caller}) {
-  if (anchor.locate() == null) {
-    throw FlutterError(
+GlassAnchor anchorLaidOut(GlassAnchor anchor, {required String caller}) =>
+    anchor.opening ??
+    (throw FlutterError(
       'The anchor of $caller is not laid out: $anchor is gone or has no '
       'size yet.',
-    );
-  }
-}
+    ));
 
 /// What a popover presents as where its presenter's window is compact.
 ///

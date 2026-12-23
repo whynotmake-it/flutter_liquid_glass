@@ -597,9 +597,9 @@ PresentationRoute<GlassAlertAction> glassActionSheetRoute({
   VoidCallback? onDismissed,
   RouteSettings? routeSettings,
 }) {
-  if (anchor != null) {
-    checkAnchorLaidOut(anchor, caller: 'showGlassActionSheet');
-  }
+  final opening = anchor == null
+      ? null
+      : anchorLaidOut(anchor, caller: 'showGlassActionSheet');
   return PresentationRoute(
     settings: routeSettings,
     presentation: _alert(
@@ -614,7 +614,7 @@ PresentationRoute<GlassAlertAction> glassActionSheetRoute({
       dimming: GlassColors.dimmingOpacityOf(
         GlassTraits.of(context).brightness,
       ),
-      anchor: anchor,
+      anchor: opening,
       anchorPoint: anchorPoint,
       permitted: permittedArrowDirections,
       onDismissed: onDismissed,
