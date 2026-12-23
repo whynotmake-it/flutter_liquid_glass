@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/composer.dart';
 import 'package:liquid_glass_renderer/src/composer/liquid_glass_underlay.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_shape_frame.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_shape.dart';
 import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
 import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
@@ -292,6 +293,37 @@ void main() {
           const RepaintBoundary(
             child: Stack(clipBehavior: Clip.none, children: [hung]),
           ),
+        ),
+        isNull,
+      );
+    });
+
+    testWidgets('not where glass is laid out larger than it is drawn', (
+      tester,
+    ) async {
+      const drawn = Rect.fromLTWH(60, 10, 30, 30);
+      final frame = ValueNotifier(
+        const LiquidGlassShapeFrame(
+          rect: drawn,
+          shape: LiquidRoundedSuperellipse(radius: 10),
+        ),
+      );
+      addTearDown(frame.dispose);
+      await past(
+        tester,
+        RawGlassLayer(
+          settings: const GlassOptics.ios27Regular(),
+          child: RawGlass.live(frame: frame, child: const SizedBox.expand()),
+        ),
+      );
+      final layer = find.descendant(
+        of: find.byType(RawGlassLayer),
+        matching: find.byType(RepaintBoundary),
+      );
+      expect(
+        paintedPast(
+          tester.renderObject<RenderRepaintBoundary>(layer.first),
+          ownPaintOf,
         ),
         isNull,
       );

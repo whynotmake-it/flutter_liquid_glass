@@ -1,4 +1,6 @@
 import 'package:flutter/rendering.dart';
+import 'package:liquid_glass_renderer/src/rendering/live_paint_size.dart';
+import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
 import 'package:meta/meta.dart';
 
@@ -71,7 +73,7 @@ final class PaintedInkWalk {
     for (var above = at.parent; above != null; above = at.parent) {
       _steps.add(_placeOf(at, above));
       if (!_began) {
-        if (_ownPaintOf(above.runtimeType) == OwnPaint.any) return null;
+        if (_ownPaint(above, _ownPaintOf) == OwnPaint.any) return null;
         final siblings = _childrenOf(above);
         final before = siblings.indexOf(at);
         _collectLast(above, siblings.take(before), Matrix4.identity());
@@ -143,7 +145,7 @@ final class PaintedInkWalk {
       return;
     }
     // Glass lies in layers of its own.
-    if (_ownPaintOf(object.runtimeType) != OwnPaint.none &&
+    if (_ownPaint(object, _ownPaintOf) != OwnPaint.none &&
         object is! TransformTrackingRenderObjectMixin) {
       if (_mayPaintAnywhere(object)) {
         _unsure = true;
@@ -196,7 +198,7 @@ Rect? paintedPast(
   var read = 0;
   void visit(RenderObject object, Matrix4 place, Rect? clip) {
     if (++read > _mostInBoundary || !_isLaidOut(object)) return;
-    if (ownPaintOf(object.runtimeType) != OwnPaint.none) {
+    if (_ownPaint(object, ownPaintOf) != OwnPaint.none) {
       final own = MatrixUtils.transformRect(place, _boundsOf(object));
       final shown = clip == null ? own : own.intersect(clip);
       if (!shown.isEmpty) painted = painted.expandToInclude(shown);
@@ -220,6 +222,16 @@ Rect? paintedPast(
   visit(boundary, Matrix4.identity(), null);
   return read > _mostInBoundary || painted == canvas ? null : painted;
 }
+
+// What [object] paints of its own: a shape of glass and what follows a live
+// frame of it hold a box and paint nothing but their children.
+OwnPaint _ownPaint(
+  RenderObject object,
+  OwnPaint Function(Type type) ownPaintOf,
+) => switch (object) {
+  RenderLiquidGlassGeometry() || LivePaintSize() => OwnPaint.none,
+  _ => ownPaintOf(object.runtimeType),
+};
 
 // A child a parent leaves out of its layout, as an overlay does what an
 // opaque entry covers, has no bounds.
