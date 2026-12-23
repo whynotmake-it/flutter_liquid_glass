@@ -36,6 +36,9 @@ final class _Scene implements PlanScenery {
   int lastChangedUnder(int order, Rect footprint, {PlanGround? ground}) => 0;
 
   @override
+  Iterable<Rect> leftOutOf(GlassRead read) => const [];
+
+  @override
   int passesUnder(
     int order,
     Rect footprint, {

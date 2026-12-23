@@ -87,41 +87,22 @@ class RigFill {
     assert(under == null || served != null, 'Only a copy covers [under].');
     final finishes = served != null && identical(served, finished.layer);
     if (!finishes && !identical(served, _imageLayer.layer)) _dropImage();
-    final slot = rig.slot;
     final child = served ?? rig.clip;
     _standing = switch (served) {
-      _ when slot == null || child == null => const {},
+      _ when !rig.hasSlot || child == null => const {},
       null => _backdropWork,
       final ReadLayer read => read.standingWork,
       _ when finishes => finished.work,
       _ => _imageWork,
     };
-    if (slot == null) return;
-    if (child == null) {
-      slot.removeAllChildren();
-      return;
-    }
-    final first = under ?? child;
-    if (identical(slot.firstChild, first) &&
-        identical(first.nextSibling, under == null ? null : child) &&
-        child.nextSibling == null) {
-      return;
-    }
-    slot.removeAllChildren();
-    if (under != null) {
-      under.remove();
-      slot.append(under);
-    }
-    child.remove();
-    slot.append(child);
+    rig.fillSlot(child, under: under);
   }
 
   /// Leaves the slot empty: another layer draws this glass.
   void hide() {
     _standing = const {};
     _dropImage();
-    final slot = rig.slot;
-    if (slot?.firstChild != null) slot!.removeAllChildren();
+    rig.fillSlot(null);
   }
 
   /// Releases every layer.

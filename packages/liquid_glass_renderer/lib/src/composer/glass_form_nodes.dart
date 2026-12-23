@@ -61,6 +61,26 @@ final class PictureNode extends FormNode {
 
   int _seen = 0;
 
+  // What its repaint boundary paints where that is more than [local], in the
+  // coordinates of the layer it lies in.
+  Rect? _past;
+  bool _pastRead = true;
+
+  // Whether its canvas bounds may be less than what it draws: a repaint
+  // boundary's picture has the bounds of the boundary, one of what glass paints
+  // its own.
+  bool get _mayPaintPast => owner == null;
+
+  Rect? _readPast(GlassForm form, FormWorld world) {
+    final boundary = form._boundary;
+    final past = boundary?.pastIn(form.frame);
+    if (past == null || identical(boundary!.world, world)) return past;
+    final toLocal = world.toLocal();
+    return toLocal == null
+        ? null
+        : MatrixUtils.transformRect(toLocal, boundary.world.placing(past));
+  }
+
   @override
   Rect get extent => screen;
 
@@ -72,23 +92,97 @@ final class PictureNode extends FormNode {
     final bounds = layer.canvasBounds;
     if (identical(drawn, picture) &&
         (identical(bounds, local) || bounds == local) &&
-        _seen == world.stamp) {
+        _seen == world.stamp &&
+        (_pastRead || _holdsScreen(form, world))) {
       return false;
     }
     final before = screen;
-    if (!identical(drawn, picture)) contentAt = form.frame;
+    final painted = !identical(drawn, picture);
     picture = drawn;
     local = bounds;
     _seen = world.stamp;
+    if (painted) {
+      contentAt = form.frame;
+      _past = null;
+      _pastRead = !_mayPaintPast || drawn == null;
+    }
+    // A page whose bounds hold the screen shows nothing past them until it
+    // moves or the screen grows.
+    if (!_pastRead && !_holdsScreen(form, world)) {
+      _pastRead = true;
+      _past = _readPast(form, world);
+    }
     screen = drawn == null ? Rect.zero : _placeIn(world);
     changedAt = form.frame;
     form._log(order, _union(before, screen));
     return true;
   }
 
+  ui.Picture? _inkRead;
+  List<Rect>? _ink;
+
+  /// Where on the screen what it drew lies: [screen], or the parts of it the
+  /// render objects say that painted it, where glass ends the picture.
+  Iterable<Rect> get inkOnScreen {
+    if (!identical(_inkRead, picture)) {
+      _inkRead = picture;
+      _ink = _readInk();
+    }
+    return _ink?.map(parent!.world.reaching) ?? [screen];
+  }
+
+  // The parts in the coordinates of the layer it lies in, which moves without
+  // a repaint: read as the layers and the render objects stand in this frame.
+  List<Rect>? _readInk() {
+    final cut = layer.nextSibling;
+    final ink = cut == null ? null : _glassIn(cut)?.inkBefore(cut, ownPaintOf);
+    if (ink == null) return null;
+    final held = parent!;
+    var node = held;
+    while (!identical(node.layer, ink.boundary)) {
+      final above = node.parent;
+      if (above == null) return null;
+      node = above;
+    }
+    if (identical(node, held)) return ink.rects;
+    final toLocal = held.world.toLocal();
+    return toLocal == null
+        ? null
+        : [
+            for (final rect in ink.rects)
+              MatrixUtils.transformRect(toLocal, node.world.placing(rect)),
+          ];
+  }
+
+  static TransformTrackingRenderObjectMixin? _glassIn(Layer cut) {
+    Layer? at = cut;
+    while (at != null) {
+      switch (at) {
+        case TransformTrackingLayer(:final tracked):
+          return tracked;
+        case PictureLayer():
+          at = at.nextSibling;
+        case ContainerLayer():
+          at = at.firstChild;
+        default:
+          return null;
+      }
+    }
+    return null;
+  }
+
   // Where it lies on the screen under [world].
-  Rect _placeIn(FormWorld world) =>
+  Rect _canvasIn(FormWorld world) =>
       world.reaching(local.shift(world.canvasShift));
+
+  bool _holdsScreen(GlassForm form, FormWorld world) =>
+      encloses(_canvasIn(world), form.screen);
+
+  Rect _placeIn(FormWorld world) {
+    final canvas = _canvasIn(world);
+    final past = _past;
+    return past == null ? canvas : _union(canvas, world.reaching(past));
+  }
 }
 
 /// An opaque ground.
@@ -99,6 +193,9 @@ final class GroundNode extends PictureNode implements PlanGround {
 
   /// The color it fills with.
   Color get color => (layer as LiquidGlassGroundLayer).color;
+
+  @override
+  bool get _mayPaintPast => false;
 
   Rect _hides = Rect.zero;
   bool _opaque = false;
@@ -259,6 +356,9 @@ mixin VolatileZone {
   /// Its place in paint order this frame.
   int get order;
 
+  /// One past the last thing it holds in paint order.
+  int get end;
+
   /// The frame it last changed.
   abstract int changedAt;
 
@@ -297,8 +397,8 @@ mixin VolatileZone {
 Rect _clipOrEverywhere(FormWorld world) =>
     world.spread == 0 ? world.clip ?? _everywhere : _everywhere;
 
-/// Content the layer tree can't vouch for between frames, holding no layer
-/// the form reads.
+/// Content the layer tree can't vouch for between frames, a layer that holds
+/// no other.
 @internal
 final class VolatileNode extends FormNode with VolatileZone {
   /// Creates the node.
@@ -306,6 +406,9 @@ final class VolatileNode extends FormNode with VolatileZone {
 
   @override
   final VolatileKind kind;
+
+  @override
+  int get end => order + 1;
 
   @override
   Rect get extent => screen;
@@ -318,6 +421,50 @@ final class VolatileNode extends FormNode with VolatileZone {
       PlatformViewLayer(:final rect) => world.reaching(rect),
       _ => _clipOrEverywhere(world),
     });
+  }
+}
+
+/// A backdrop filter of the app's, which draws what it holds over what lies
+/// under it filtered. No copy draws it: glass painted after it reads the
+/// backdrop, and so does the glass inside it.
+@internal
+final class BackdropFilterNode extends OpenNode with VolatileZone {
+  /// Creates the node.
+  BackdropFilterNode(super.layer);
+
+  @override
+  VolatileKind get kind => VolatileKind.backdropFilter;
+
+  late StateChain _chain;
+  StateChain? _chainParent;
+
+  // A backdrop of its own: glass in it shares none with glass outside.
+  @override
+  bool updateWorld(FormWorld outside) {
+    if (!identical(_chainParent, outside.state)) {
+      _chain = StateChain(outside.state, layer);
+      _chainParent = outside.state;
+    }
+    return world.set(
+      outside.base,
+      outside.dx,
+      outside.dy,
+      outside.clip,
+      _chain,
+      spread: outside.spread,
+    );
+  }
+
+  // It filters all the clip above it shows, past what it holds.
+  @override
+  Rect get extra => screen;
+
+  @override
+  bool refreshIn(GlassForm form, FormWorld outside) {
+    final moved = super.refreshIn(form, outside);
+    final zoned = _noteZone(form, _clipOrEverywhere(outside));
+    if (zoned) _recomputeBounds();
+    return moved || zoned;
   }
 }
 

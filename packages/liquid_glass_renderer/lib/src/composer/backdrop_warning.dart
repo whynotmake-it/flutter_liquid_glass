@@ -15,6 +15,9 @@ import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_ob
 /// the glass that a copy cannot draw. An animation that turns glass for a
 /// moment passes unnamed, and so does a read the composer keeps to the
 /// backdrop because that is the cheaper way.
+///
+/// It also names glass that an opacity held part way over what changes, which
+/// draws an image of what lies under it anew in every frame.
 bool debugWarnLiquidGlassBackdropReads = true;
 
 /// The frames in a row a site reads the backdrop for one cause before it is
@@ -25,27 +28,55 @@ const backdropWarningFrames = 60;
 final _streaks = Expando<_Streak>('backdrop streak');
 
 /// Counts a frame of [plan] on [form] for every site whose read takes the
-/// backdrop for a cause the app controls, and prints the warning of each
-/// whose frames in a row for that cause reach [backdropWarningFrames].
+/// backdrop, or an image drawn anew, for a cause the app controls, and prints
+/// the warning of each whose frames in a row for that cause reach
+/// [backdropWarningFrames].
 @internal
 void debugWarnBackdropReads(GlassPlan plan, GlassForm form) {
   for (final read in plan.reads) {
-    if (read.source case BackdropRead(:final cause)) {
-      final advice = _advice(cause, () => form.whyLimited(read.lead));
-      if (advice == null) continue;
-      final node = form.siteNodes[read.lead.index];
-      final streak = _streaks[node.site] ??= _Streak();
-      if (!streak.count(cause, form.frame)) continue;
-      final (because, instead) = advice;
-      debugPrint(
-        'liquid_glass_renderer: ${_ownerOf(node)} has read the screen behind '
-        'it for $backdropWarningFrames frames in a row, because $because. On '
-        'Impeller each such read takes the frame offscreen, a pass over the '
-        'whole screen; $instead. Set debugWarnLiquidGlassBackdropReads to '
-        'false to silence this.',
-      );
+    switch (read.source) {
+      case BackdropRead(:final cause):
+        final advice = _advice(cause, () => form.whyLimited(read.lead));
+        if (advice == null) continue;
+        final (because, instead) = advice;
+        _count(
+          form,
+          read,
+          cause,
+          'has read the screen behind it for $backdropWarningFrames frames in '
+          'a row, because $because. On Impeller each such read takes the '
+          'frame offscreen, a pass over the whole screen; $instead.',
+        );
+      case ImageRead(held: false)
+          when read.lead.state.fades && read.lead.ask.look.glass != null:
+        _count(
+          form,
+          read,
+          LiquidGlassBackdropCause.fades,
+          'has drawn a new image of what lies under it for '
+          '$backdropWarningFrames frames in a row, because an opacity over it '
+          'stands part way while that changes. LiquidGlassVisibility fades '
+          'glass and what it holds in place of an Opacity, and draws none.',
+        );
+      case _:
+        break;
     }
   }
+}
+
+void _count(
+  GlassForm form,
+  GlassRead read,
+  LiquidGlassBackdropCause cause,
+  String says,
+) {
+  final node = form.siteNodes[read.lead.index];
+  final streak = _streaks[node.site] ??= _Streak();
+  if (!streak.count(cause, form.frame)) return;
+  debugPrint(
+    'liquid_glass_renderer: ${_ownerOf(node)} $says Set '
+    'debugWarnLiquidGlassBackdropReads to false to silence this.',
+  );
 }
 
 // The frames in a row a site has read the backdrop for one cause, and the
@@ -99,6 +130,7 @@ final class _Streak {
   ),
   LiquidGlassBackdropCause.overBackdropGlass ||
   LiquidGlassBackdropCause.fades ||
+  LiquidGlassBackdropCause.offScreen ||
   LiquidGlassBackdropCause.copiesOff => null,
 };
 

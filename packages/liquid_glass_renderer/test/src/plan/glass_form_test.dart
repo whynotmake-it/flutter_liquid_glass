@@ -16,6 +16,7 @@ import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.d
 import 'generated_layers.dart';
 
 const _dpr = 2.625;
+final Rect _screen = Offset.zero & (GeneratedLayers.screen / _dpr);
 
 class _Blurred extends OffsetLayer {
   _Blurred(this.sigma);
@@ -38,7 +39,7 @@ Map<Layer, _Seen> _leaves(GlassForm form) {
     switch (node) {
       case PictureNode(:final picture, :final screen):
         seen[node.layer] = (picture: picture, screen: screen, order: i);
-      case VolatileNode(:final screen):
+      case VolatileNode(:final screen) || BackdropFilterNode(:final screen):
         seen[node.layer] = (picture: null, screen: screen, order: i);
       case OpenNode() || OutputNode():
         break;
@@ -48,7 +49,7 @@ Map<Layer, _Seen> _leaves(GlassForm form) {
 }
 
 void _expectSameAsFresh(GlassForm form, ContainerLayer root, String why) {
-  final fresh = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+  final fresh = GlassForm()..lower(root, _dpr, _screen);
   expect(form.length, fresh.length, reason: why);
   for (var i = 0; i < form.length; i++) {
     final a = form.nodeAt(i);
@@ -108,15 +109,14 @@ void main() {
     test('an unchanged tree logs nothing but its volatile content', () {
       for (var seed = 0; seed < 200; seed++) {
         final scene = GeneratedLayers(seed);
-        final form = GlassForm()
-          ..lower(scene.root, _dpr, GeneratedLayers.screen);
+        final form = GlassForm()..lower(scene.root, _dpr, _screen);
         final stamps = [
           for (var i = 0; i < form.length; i++) form.nodeAt(i).changedAt,
         ];
-        form.lower(scene.root, _dpr, GeneratedLayers.screen);
+        form.lower(scene.root, _dpr, _screen);
         final volatile = [
           for (var i = 0; i < form.length; i++)
-            if (form.nodeAt(i) case VolatileNode(:final screen)
+            if (form.nodeAt(i) case VolatileZone(:final screen)
                 when !screen.isEmpty)
               (i, screen),
         ];
@@ -134,7 +134,7 @@ void main() {
           );
         }
         for (var i = 0; i < form.length; i++) {
-          if (form.nodeAt(i) is VolatileNode) continue;
+          if (form.nodeAt(i) is VolatileZone) continue;
           expect(form.nodeAt(i).changedAt, stamps[i], reason: 'seed $seed');
         }
       }
@@ -143,11 +143,10 @@ void main() {
     test('equals a fresh form after every change', () {
       for (var seed = 0; seed < 300; seed++) {
         final scene = GeneratedLayers(seed);
-        final form = GlassForm()
-          ..lower(scene.root, _dpr, GeneratedLayers.screen);
+        final form = GlassForm()..lower(scene.root, _dpr, _screen);
         for (var step = 0; step < 30; step++) {
           scene.mutate();
-          form.lower(scene.root, _dpr, GeneratedLayers.screen);
+          form.lower(scene.root, _dpr, _screen);
           _expectSameAsFresh(form, scene.root, 'seed $seed step $step');
         }
       }
@@ -156,12 +155,11 @@ void main() {
     test('logs every leaf that changed, left or arrived', () {
       for (var seed = 0; seed < 300; seed++) {
         final scene = GeneratedLayers(seed);
-        final form = GlassForm()
-          ..lower(scene.root, _dpr, GeneratedLayers.screen);
+        final form = GlassForm()..lower(scene.root, _dpr, _screen);
         for (var step = 0; step < 30; step++) {
           final before = _leaves(form);
           scene.mutate();
-          form.lower(scene.root, _dpr, GeneratedLayers.screen);
+          form.lower(scene.root, _dpr, _screen);
           final after = _leaves(form);
           void expectLogged(Rect rect, String what) {
             if (rect.isEmpty) return;
@@ -201,9 +199,9 @@ void main() {
         list.append(cell);
       }
       final root = ContainerLayer()..append(list);
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       list.offset = const Offset(0, -10);
-      form.lower(root, _dpr, GeneratedLayers.screen);
+      form.lower(root, _dpr, _screen);
       expect(form.dirty.length, 2);
     });
 
@@ -216,13 +214,13 @@ void main() {
       fade.append(picture);
       final root = ContainerLayer()..append(fade);
       final form = GlassForm()
-        ..lower(root, _dpr, GeneratedLayers.screen)
-        ..lower(root, _dpr, GeneratedLayers.screen);
+        ..lower(root, _dpr, _screen)
+        ..lower(root, _dpr, _screen);
       final drawn = _leaves(form)[picture]!.order;
       const rect = Rect.fromLTWH(0, 0, 10, 10);
       bool fadeAt(int alpha) {
         fade.alpha = alpha;
-        form.lower(root, _dpr, GeneratedLayers.screen);
+        form.lower(root, _dpr, _screen);
         return form.dirty.meets(drawn, rect);
       }
 
@@ -241,11 +239,11 @@ void main() {
       fade.append(picture);
       final root = ContainerLayer()..append(fade);
       final form = GlassForm()
-        ..lower(root, _dpr, GeneratedLayers.screen)
-        ..lower(root, _dpr, GeneratedLayers.screen);
+        ..lower(root, _dpr, _screen)
+        ..lower(root, _dpr, _screen);
       expect(form.dirty.isEmpty, isTrue);
       fade.alpha = 100;
-      form.lower(root, _dpr, GeneratedLayers.screen);
+      form.lower(root, _dpr, _screen);
       expect(form.dirty.isEmpty, isFalse);
       expect(
         form.lastChangedUnder(100, const Rect.fromLTWH(0, 0, 10, 10)),
@@ -294,7 +292,7 @@ void main() {
             imageFilter: ui.ImageFilter.blur(sigmaX: 5.25, sigmaY: 5.25),
           )..append(unknown),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       final leaves = _leaves(form);
       expect(
         leaves[known]!.screen,
@@ -326,11 +324,11 @@ void main() {
               ..append(text),
           ),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       const onScreen = Rect.fromLTWH(8, 200, 100, 40);
       expect(_leaves(form)[text]!.screen, onScreen);
       text.picture = drawn();
-      form.lower(root, _dpr, GeneratedLayers.screen);
+      form.lower(root, _dpr, _screen);
       expect(form.lastChangedUnder(form.length, onScreen), form.frame);
     });
 
@@ -349,7 +347,7 @@ void main() {
               ..append(TransformLayer(transform: twice)..append(scaled)),
           ),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       expect(
         _leaves(form)[scaled]!.screen,
         const Rect.fromLTWH(8, 200, 100, 40),
@@ -375,7 +373,7 @@ void main() {
                 ..append(boundary),
             ),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       final leaves = _leaves(form);
       expect(leaves[inPlace]!.screen, const Rect.fromLTWH(0, 100, 400, 800));
       expect(leaves[boundary]!.screen, const Rect.fromLTWH(8, 300, 40, 16));
@@ -397,7 +395,7 @@ void main() {
                 ..append(moved),
             ),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       expect(
         _leaves(form)[moved]!.screen,
         const Rect.fromLTWH(8, 100, 400, 800),
@@ -422,7 +420,7 @@ void main() {
             clip: rect,
           ),
         );
-      final form = GlassForm()..lower(root, _dpr, GeneratedLayers.screen);
+      final form = GlassForm()..lower(root, _dpr, _screen);
       final site = form.sites.single;
       form.noteAsk(
         site,
@@ -463,7 +461,7 @@ void main() {
         );
       final form = GlassForm();
       bool fades() {
-        form.lower(root, _dpr, GeneratedLayers.screen);
+        form.lower(root, _dpr, _screen);
         return form.sites.single.state.fades;
       }
 
@@ -489,7 +487,7 @@ void main() {
         reads: rect.inflate(8),
       );
       bool changes({Rect? clip, StateChain? state}) {
-        form.lower(root, _dpr, GeneratedLayers.screen);
+        form.lower(root, _dpr, _screen);
         site.placeInWalk(
           order: 0,
           index: 0,
@@ -522,30 +520,30 @@ void main() {
         paints: paints,
       );
       form
-        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, _screen)
         ..noteAsk(site, ask());
       final first = site.ask;
 
       form
-        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, _screen)
         ..noteAsk(site, ask());
       expect(identical(site.ask, first), isTrue);
       expect(form.sitesChanged, isFalse);
       expect(form.dirty.isEmpty, isTrue);
 
       form
-        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, _screen)
         ..noteAsk(site, ask(noJoin: NoJoin.field));
       expect(form.sitesChanged, isTrue);
       expect(form.dirty.isEmpty, isTrue, reason: 'it draws the same');
 
       form
-        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, _screen)
         ..noteAsk(site, ask(noJoin: NoJoin.field, paints: 1));
       expect(form.dirty.meets(1, rect), isTrue);
 
       form
-        ..lower(root, _dpr, GeneratedLayers.screen)
+        ..lower(root, _dpr, _screen)
         ..noteAsk(site, SiteAsk.none);
       expect(form.dirty.meets(1, rect), isTrue, reason: 'what it drew left');
     });

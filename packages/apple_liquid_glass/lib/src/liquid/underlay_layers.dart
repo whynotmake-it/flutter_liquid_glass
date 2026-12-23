@@ -1,4 +1,5 @@
 import 'package:apple_liquid_glass/motion/widgets.dart';
+import 'package:apple_liquid_glass/src/surfaces/highlight.dart';
 import 'package:apple_liquid_glass/src/surfaces/scroll_edge.dart';
 import 'package:flutter/rendering.dart';
 import 'package:liquid_glass_renderer/composer.dart';
@@ -11,7 +12,9 @@ bool _taught = false;
 /// from copies of what lies under it, and teaches the copies how the motion
 /// layers draw: pages and controls move on them, and what lies under a
 /// copy's glass or scroll edge is drawn again only from layers the renderer
-/// knows. Content under a scroll view's bands is faded in the renderer's
+/// knows. It also says which render objects around a control's glass paint
+/// nothing under it, so the glass of a list's rows shares one read. Content
+/// under a scroll view's bands is faded in the renderer's
 /// seeded mask, so a fill in it that reads its backdrop keeps its fill.
 @internal
 void useLiquidComposer() {
@@ -27,6 +30,10 @@ void useLiquidComposer() {
       blurSigma: layer.blur,
     ),
   );
+  LiquidGlassUnderlay.registerRenderObjects({
+    InputRegion.renderObjectType,
+    RenderGlassHighlight,
+  });
 }
 
 ContainerLayer _seededMask(

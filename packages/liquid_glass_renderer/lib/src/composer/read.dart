@@ -145,9 +145,6 @@ final class _Replay {
   // False once the replay reached the lead.
   bool children(OpenNode node) {
     final read = copy.read;
-    final parts = read.members.length > 1 && read.source is SceneRead
-        ? read.members
-        : null;
     for (var child = node.first; child != null; child = child.next) {
       if (child.order >= stop) return false;
       if (child.order < start && (child is! OpenNode || child.end <= start)) {
@@ -159,9 +156,7 @@ final class _Replay {
           // Glass moved its shadows into its slot this frame.
           if (!identical(layer.parent, node.layer)) continue;
           if (layer.picture == null || !meets(screen, rect)) continue;
-          if (parts != null && !parts.any((m) => meets(screen, m.ask.reads))) {
-            continue;
-          }
+          if (read.leavesOut(screen)) continue;
           if (!kReleaseMode) GlassWork.replayed++;
           out.picture(layer.picture!);
         case OutputNode(:final site?):
@@ -173,8 +168,10 @@ final class _Replay {
           layer: final TextureLayer texture,
           :final screen,
         ):
-          if (meets(screen, rect)) out.texture(texture);
-        case VolatileNode() || ForeignNode():
+          if (meets(screen, rect) && !read.leavesOut(screen)) {
+            out.texture(texture);
+          }
+        case VolatileZone():
           break;
         case final SiteNode site:
           if (!site.holdsComposed &&
@@ -198,7 +195,7 @@ final class _Replay {
               !meets(open.bounds, rect)) {
             continue;
           }
-          if (_addRetainedLayer(open, parts)) continue;
+          if (_addRetainedLayer(open)) continue;
           out.mark();
           // What clips the ground cuts nothing a copy over it shows.
           if (open is! ClipNode || open.order >= start) open.enter(out, rect);
@@ -212,18 +209,17 @@ final class _Replay {
 
   // Adds [open] as one layer the reader keeps between scenes, while it holds
   // no glass and nothing in it changed: a scroll moves rows, not what lies in
-  // them. False where it has to be walked.
-  bool _addRetainedLayer(OpenNode open, List<SiteFacts>? parts) {
+  // them. False where it has to be walked, as it is where the copy leaves some
+  // of it out.
+  bool _addRetainedLayer(OpenNode open) {
     final layers = out.retained;
     if (open.holdsComposed ||
         open.flatDrawsOtherwise ||
         open.contentAt == copy._form.frame ||
         layers.retains(open) ||
-        open.end - open.order < _retainedLayers) {
+        open.end - open.order < _retainedLayers ||
+        copy.read.hasGaps && _holdsLeftOut(open)) {
       return false;
-    }
-    if (parts != null && !parts.any((m) => meets(open.bounds, m.ask.reads))) {
-      return true;
     }
     final moves = open is ShiftNode;
     out.mark();
@@ -242,6 +238,21 @@ final class _Replay {
     }
     out.leave();
     return true;
+  }
+
+  bool _holdsLeftOut(OpenNode node) {
+    final read = copy.read;
+    if (!meets(node.bounds, read.footprint)) return false;
+    for (var child = node.first; child != null; child = child.next) {
+      if (switch (child) {
+        PictureNode(picture: _?, :final screen) => read.leavesOut(screen),
+        final OpenNode open => _holdsLeftOut(open),
+        _ => false,
+      }) {
+        return true;
+      }
+    }
+    return false;
   }
 
   // All that [node] holds, wherever it lies now: the next frames' reads keep it
@@ -616,6 +627,9 @@ final class GlassEmit {
   /// Whether the frame [clock] stands at shows glass otherwise under a plan
   /// that stands.
   bool isDue(FrameClock clock) => _finisher.isDue(clock);
+
+  /// Whether a few more frames that change nothing would show glass finished.
+  bool settles(FrameClock clock) => _finisher.settles(clock);
 
   final _backdropKeys = <BackdropKey>[];
 

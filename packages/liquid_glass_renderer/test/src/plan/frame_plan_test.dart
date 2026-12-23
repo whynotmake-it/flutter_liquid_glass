@@ -153,6 +153,18 @@ void main() {
     }, skip: skipProperGlassTests);
   });
 
+  testWidgets('sees glass where the view goes on past the window', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final watch = PlanWatch();
+    await tester.pumpWidget(
+      _page([glassButton(10, 10), glassButton(10, 1800)]),
+    );
+    expect(watch.last!.fates, everyElement(isA<ShownFate>()));
+  }, skip: skipProperGlassTests);
+
   testWidgets('sees no sites once the glass is gone', (tester) async {
     await tester.pumpWidget(
       Directionality(

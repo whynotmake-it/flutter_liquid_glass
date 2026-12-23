@@ -46,6 +46,12 @@ final class GlassFinisher {
     (glass) => clock.frame >= glass.pays && _isStill(glass.stillSince, clock),
   );
 
+  /// Whether glass shown in the frame [clock] stands at is finished within
+  /// [PlanPolicy.stepFrames] that change nothing.
+  bool settles(FrameClock clock) => _waiting.any(
+    (glass) => glass.pays - clock.frame <= PlanPolicy.stepFrames,
+  );
+
   bool _isStill(int since, FrameClock clock) =>
       clock.since(since) >= _policy.finishAfter;
 

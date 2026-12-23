@@ -140,9 +140,24 @@ abstract class OpenNode extends FormNode {
     return world.placeCanvas(own ?? ownCanvas, freshShift(outside));
   }
 
+  _Boundary? _boundary;
+  bool _boundarySought = false;
+
   @override
   bool refreshIn(GlassForm form, FormWorld outside) {
     form._enter(this);
+    final within = form._boundary;
+    if (!_boundarySought) {
+      _boundarySought = true;
+      _boundary = within?.under(layer, world, form);
+    }
+    form._boundary = _boundary ?? within;
+    final changed = _refresh(form, outside);
+    form._boundary = within;
+    return changed;
+  }
+
+  bool _refresh(GlassForm form, FormWorld outside) {
     final moved = updateWorld(outside) | _placeCanvas(outside);
     final before = bounds;
     final gone = form._goneAt.length;
@@ -305,7 +320,7 @@ FormNode _nodeOf(Layer layer) {
     case OpacitySeedLayer():
       return OwnNode(layer);
     case BackdropFilterLayer():
-      return VolatileNode(layer, VolatileKind.backdropFilter);
+      return BackdropFilterNode(layer);
     case LiquidGlassBackdropFilterLayer():
       return SiteNode(layer, FilterPlanSite.of(layer), layer.site);
     case TransformTrackingLayer(:final tracked?):
@@ -346,6 +361,42 @@ FormNode _nodeOf(Layer layer) {
       return ForeignNode(layer);
     case _:
       return VolatileNode(layer, VolatileKind.unknownLayer);
+  }
+}
+
+// A repaint boundary the walk stands in.
+final class _Boundary {
+  _Boundary(this._object, this.world);
+
+  final RenderObject _object;
+
+  // What its layer gives its children.
+  final FormWorld world;
+
+  int _pastAt = -1;
+  Rect? _past;
+
+  // The boundary [layer], new right under this one, is of, giving its children
+  // [world]; null where it is of none. The boundaries come up as this one
+  // paints, so one look for them a frame costs less than that paint did.
+  _Boundary? under(Layer layer, FormWorld world, GlassForm form) {
+    if (layer is! OffsetLayer) return null;
+    final under = form._boundariesUnder[this] ??= boundariesUnder(
+      _object,
+      TransformTrackingRenderObjectMixin.layerOf,
+    );
+    final object = under[layer];
+    return object == null ? null : _Boundary(object, world);
+  }
+
+  // What it paints past its bounds ([paintedPast]), read once in a [frame]
+  // that painted it.
+  Rect? pastIn(int frame) {
+    if (_pastAt != frame) {
+      _pastAt = frame;
+      _past = paintedPast(_object, ownPaintOf);
+    }
+    return _past;
   }
 }
 
@@ -507,6 +558,35 @@ final class WritableSiteFacts extends SiteFacts {
   int get askedAt => _askedAt;
   int _askedAt = 0;
 
+  /// The frame its own glass last stood in the dirty log.
+  int loggedAt = 0;
+
+  @override
+  int get changedAt => _changedAt;
+  int _changedAt = 0;
+
+  @override
+  int get changingSince => _changingSince;
+  int _changingSince = 0;
+
+  @override
+  bool get keepsChanging => _keepsChanging;
+  bool _keepsChanging = false;
+
+  /// Notes that it changed in [frame]; true where that may have it share a
+  /// read with other glass than before: it had stood for
+  /// [PlanPolicy.stepFrames], or [keepsChanging] says something else now in a
+  /// frame that [showsTexture].
+  bool noteChange(int frame, {required bool showsTexture}) {
+    final stood = frame - _changedAt >= PlanPolicy.stepFrames;
+    final goesOn = _changedAt > 0 && frame - _changedAt == 1;
+    final other = stood || showsTexture && goesOn != _keepsChanging;
+    if (stood) _changingSince = frame;
+    _changedAt = frame;
+    _keepsChanging = goesOn;
+    return other;
+  }
+
   @override
   Offset? get movedBy => _movedBy;
   Offset? _movedBy;
@@ -516,6 +596,9 @@ final class WritableSiteFacts extends SiteFacts {
   void askOnFrom(WritableSiteFacts was) {
     _ask = was._ask;
     _askedAt = was._askedAt;
+    _changedAt = was._changedAt;
+    _changingSince = was._changingSince;
+    _keepsChanging = was._keepsChanging;
   }
 
   /// Takes what its site asks in [frame]; true when it asks the plan for

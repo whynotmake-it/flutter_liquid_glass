@@ -50,17 +50,18 @@ final class GlassComposer implements GlassPlanner {
     ContainerLayer root, {
     required bool Function() painted,
     required Iterable<FrameSite> sites,
+    bool inImage = false,
   }) {
     final view = root.owner;
     if (view is! RenderView) return;
-    final flutterView = view.flutterView;
     final dpr = view.configuration.devicePixelRatio;
+    final screen = _screenOf(view);
     final listening = glassFrameReportsWanted;
     final clock = Stopwatch();
     if (listening) clock.start();
     final pixels = ViewPixels(dpr);
     final form = _form
-      ..lower(root, dpr, flutterView.physicalSize)
+      ..lower(root, dpr, screen)
       ..askSites(pixels);
     _clock.begin(
       form.frame,
@@ -72,6 +73,7 @@ final class GlassComposer implements GlassPlanner {
       devicePixelRatio: dpr,
       policy: glassPolicy,
       copies: readsCopies,
+      inImage: inImage,
       explain: listening || debugOnPlan != null,
     );
     final last = _last;
@@ -91,17 +93,18 @@ final class GlassComposer implements GlassPlanner {
       _last = plan;
     }
     final compiled = clock.elapsed;
-    if (kDebugMode && debugWarnLiquidGlassBackdropReads) {
+    if (kDebugMode && debugWarnLiquidGlassBackdropReads && !inImage) {
       debugWarnBackdropReads(_last!, form);
     }
     if (shows) _emit.emit(_last!, form, _ledger, _clock);
+    if (!inImage) _settle(form, _last!);
     form.seedMasks();
     for (final node in form.siteNodes) {
       node.frameSite.endFrame();
     }
     if (listening) {
       reportGlassFrame(
-        viewId: flutterView.viewId,
+        viewId: view.flutterView.viewId,
         frame: form.frame,
         plan: _last!,
         planned: !stands,
@@ -110,18 +113,52 @@ final class GlassComposer implements GlassPlanner {
         compiled: compiled,
         done: clock.elapsed,
         sites: form.siteNodes,
-        view:
-            Offset.zero &
-            flutterView.physicalSize / flutterView.devicePixelRatio,
-        viewPixels:
-            flutterView.physicalSize.width.ceil() *
-            flutterView.physicalSize.height.ceil(),
+        view: screen,
+        viewPixels: pixels.countIn(screen),
       );
     }
   }
 
+  // How many frames [_settle] asked for since [_askedFrom].
+  int _asked = 0;
+  Duration _askedFrom = Duration.zero;
+
+  // Asks for the frames the glass of [plan] settles in while a texture shows.
+  // The engine draws the last scene again for each frame of a video or a
+  // camera, and tells the app of none: glass that waits for its image as the
+  // app comes to rest would be read and shaded in all of them. Each rest after
+  // the app's own motion may take [PlanPolicy.settleFrames], and so may each
+  // [PlanPolicy.settleWindow] of changes one by one.
+  void _settle(GlassForm form, GlassPlan plan) {
+    final scheduler = SchedulerBinding.instance;
+    if (scheduler.hasScheduledFrame) {
+      _asked = 0;
+      return;
+    }
+    if (!(plan.settles || _emit.settles(_clock)) || !form.showsTexture) return;
+    final now = scheduler.currentSystemFrameTimeStamp;
+    if (now - _askedFrom >= PlanPolicy.settleWindow) _asked = 0;
+    if (_asked == PlanPolicy.settleFrames) return;
+    if (_asked == 0) _askedFrom = now;
+    _asked++;
+    scheduler.scheduleFrame();
+  }
+
   @override
   void dispose() => _emit.dispose();
+}
+
+// Where the page of [view] lies on what it draws into, in logical pixels: its
+// configuration need not be the window's own.
+Rect _screenOf(RenderView view) {
+  final ViewConfiguration(:devicePixelRatio, :toMatrix) = view.configuration;
+  final toDevice = toMatrix().storage;
+  return Rect.fromLTWH(
+    toDevice[12] / devicePixelRatio,
+    toDevice[13] / devicePixelRatio,
+    view.size.width * (toDevice[0] / devicePixelRatio),
+    view.size.height * (toDevice[5] / devicePixelRatio),
+  );
 }
 
 /// Whether glass reads copies of what lies under it in place of its

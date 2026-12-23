@@ -316,10 +316,11 @@ abstract class LiquidGlassRenderObject extends RenderProxyBox {
     _opacityPassSeed.syncOpacityPass(this);
   }
 
-  /// Whether this layer paints inside a fractional-opacity pass that a
-  /// backdrop read needs seeded.
+  /// Where on the screen the pass begins that the filters of this glass run
+  /// in ([OpacityPassSeed.passOriginAt]).
   @protected
-  bool get insideOpacityPass => _opacityPassSeed.insideOpacityPass;
+  Offset get filterPassOrigin =>
+      _opacityPassSeed.passOriginAt(_devicePixelRatio);
 
   /// What the view's planner has the glass read this frame, or null until a
   /// planner that reads copies tells it.

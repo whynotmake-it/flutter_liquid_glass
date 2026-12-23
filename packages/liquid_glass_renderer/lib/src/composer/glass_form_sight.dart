@@ -3,11 +3,14 @@ part of 'glass_form.dart';
 // Walks what a copy replays (`_Replay`) from a ground to a stop, and takes
 // each thing it draws with what is done to it on the way.
 final class _SightWalk {
-  _SightWalk(this.start, this.stop, this.seen);
+  _SightWalk(this.start, this.stop, this.seen, this.glass);
 
   final int start;
   final int stop;
   final Rect seen;
+
+  // The facts of the glass a slot shows.
+  final Map<PlanSite, SiteFacts> glass;
 
   final _marks = <Object?>[];
   final _places = <Offset>[];
@@ -35,13 +38,21 @@ final class _SightWalk {
           !meets(child.bounds, seen)) {
         continue;
       }
+      final (marks, places) = (_marks.length, _places.length);
       _effectsOf(child, node.world);
+      final (outer, asks) = (_marks.length, _asks.length);
       if (child case SiteNode(facts: SiteFacts(:final id, :final ask))
           when ask.paintsIn(seen)) {
         _marks.add(id);
         _asks.add(ask);
       }
-      if (!_children(child)) return false;
+      final goesOn = _children(child);
+      if (child is! VolatileZone && _marks.length == outer) {
+        assert(_asks.length == asks, 'Glass a sight holds has its mark.');
+        _marks.length = marks;
+        _places.length = places;
+      }
+      if (!goesOn) return false;
     }
     return true;
   }
@@ -56,7 +67,7 @@ final class _SightWalk {
         _marks.add(picture);
         _placeOf(world);
       case OutputNode(:final site):
-        _marks.add(site);
+        if (glass[site]?.ask.paintsIn(seen) ?? true) _marks.add(site);
       case VolatileNode(:final screen):
         if (meets(screen, seen)) _marks.add(Object());
       case PictureNode() || OpenNode():
@@ -65,7 +76,7 @@ final class _SightWalk {
   }
 
   void _effectsOf(OpenNode node, FormWorld outside) {
-    if (node is ForeignNode) _marks.add(Object());
+    if (node is VolatileZone) _marks.add(Object());
     if (identical(node.world.state, outside.state)) return;
     // What clips the ground cuts nothing a copy over it shows.
     if (node is ClipNode && (node.order < start || node.holds(seen))) return;

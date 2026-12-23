@@ -710,8 +710,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   /// in.
   Matrix4 get shaderCoordinateTransform => filterPassTransform(
     this,
-    insideOpacityPass: insideOpacityPass,
-    devicePixelRatio: devicePixelRatio,
+    passOrigin: filterPassOrigin,
     translation: compositorTranslation,
   );
 
@@ -741,6 +740,10 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
     for (final ancestorClip in ancestorClips) {
       if (ancestorClip != null) captured = captured.intersect(ancestorClip);
     }
+    // Glass they leave nothing of shows only in an image of a layer below
+    // them, as a page longer than the screen is saved, and they cut nothing
+    // there.
+    if (captured.isEmpty) return clip;
     return captured.shift(-translation);
   }
 
@@ -830,6 +833,8 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
       _dropFilterCache();
     } else {
       _remap();
+      // The layers around the pass it draws in are together after paint.
+      _mappingMoved = true;
       if (_bindsBackdropFilter) _bindFilter();
     }
     return filterBounds;
@@ -937,6 +942,16 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
   @override
   void onResting() {}
 
+  // Glass with no slot bound its filter as it painted.
+  @override
+  void onReadingAlone() {
+    if (!_rig.hasSlot) return;
+    planned = SiteReads.backdrop;
+    _placeShadows(under: false);
+    if (_bindsBackdropFilter) _bindFilter();
+    _rig.fillSlot(_rig.clip);
+  }
+
   // A pass that changes size counts the frames it holds still in the poll. A
   // shape under the glass's own repaint boundary changes nothing around it.
   // Hidden glass paints nothing that clears either mark, and has nothing a
@@ -979,7 +994,7 @@ class RenderLiquidGlassLayer extends LiquidGlassRenderObject
             translation,
             _filterMaterialBounds,
             _filterPaintOffset,
-            insideOpacityPass,
+            filterPassOrigin,
             _blurSigmaForCurrentShapes(),
             devicePixelRatio,
             retainedClipBounds,
@@ -1351,6 +1366,10 @@ extension ComposedGlassLayer on RenderLiquidGlassLayer {
   /// Whether the glass binds a backdrop filter.
   bool get bindsBackdropFilter => _bindsBackdropFilter;
 
-  /// Hands the glass's filter to its backdrop filter layer.
-  void bindFilter() => _bindFilter();
+  /// Hands the glass's filter to its backdrop filter layer, mapped to the
+  /// pass the plan has it draw in.
+  void bindFilter() {
+    _remap();
+    _bindFilter();
+  }
 }

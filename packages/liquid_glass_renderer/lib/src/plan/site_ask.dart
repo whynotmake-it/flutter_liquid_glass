@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
 import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/band_look.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 
@@ -114,6 +115,7 @@ final class SiteAsk {
   const SiteAsk({
     required this.drawn,
     required this.reads,
+    this.seenPast,
     this.look = FilterLook.none,
     this.role,
     this.noJoin,
@@ -129,6 +131,7 @@ final class SiteAsk {
   const SiteAsk._none()
     : drawn = Rect.zero,
       reads = Rect.zero,
+      seenPast = null,
       look = FilterLook.none,
       role = null,
       noJoin = null,
@@ -157,6 +160,14 @@ final class SiteAsk {
       meets(drawn, rect) &&
       (parts.isEmpty || parts.any((part) => meets(part, rect)));
 
+  /// Whether what lies in [ink], painted under it, shows in it.
+  bool shows(Rect ink) {
+    final past = seenPast;
+    if (past == null) return meets(reads, ink);
+    return meets(drawn.inflate(past), ink) &&
+        (parts.isEmpty || parts.any((part) => meets(part.inflate(past), ink)));
+  }
+
   /// Whether it paints where [other] does, inside [clip] if given.
   bool paintsWhere(SiteAsk other, {Rect? clip}) {
     if (!other.paintsIn(drawn)) return false;
@@ -169,6 +180,28 @@ final class SiteAsk {
 
   /// What it reads.
   final Rect reads;
+
+  /// What it [reads], part by part: as far round each of its [parts] as it
+  /// reads round all it paints.
+  Iterable<Rect> get partReads => parts.isEmpty
+      ? [reads]
+      : parts.map(
+          (part) => Rect.fromLTRB(
+            part.left - (drawn.left - reads.left),
+            part.top - (drawn.top - reads.top),
+            part.right + (reads.right - drawn.right),
+            part.bottom + (reads.bottom - drawn.bottom),
+          ),
+        );
+
+  /// Whether one of its [partReads] meets [rect].
+  bool readsIn(Rect rect) =>
+      meets(reads, rect) &&
+      (parts.isEmpty || partReads.any((part) => meets(part, rect)));
+
+  /// How far past what it draws, in logical pixels, what lies under it still
+  /// shows in it, or null for as far as it [reads].
+  final double? seenPast;
 
   /// What its filter must share.
   final FilterLook look;
@@ -218,6 +251,7 @@ final class SiteAsk {
   bool plansAs(SiteAsk other) =>
       other.drawn == drawn &&
       other.reads == reads &&
+      other.seenPast == seenPast &&
       other.look == look &&
       other.role == role &&
       other.noJoin == noJoin &&
@@ -237,6 +271,7 @@ final class SiteAsk {
     final same =
         isMoveOf(drawn, other.drawn, by) &&
         isMoveOf(reads, other.reads, by) &&
+        other.seenPast == seenPast &&
         other.look == look &&
         other.noJoin == noJoin &&
         other.groupsBackdrop == groupsBackdrop &&
@@ -269,6 +304,7 @@ final class SiteAsk {
   int get hashCode => Object.hash(
     drawn,
     reads,
+    seenPast,
     look,
     role,
     noJoin,
@@ -377,6 +413,30 @@ abstract base class SiteFacts {
   /// The frame its site last asked for something else, what it paints and
   /// where it lies included.
   int get askedAt;
+
+  /// The frame it or what lies under it last changed: what it paints, where
+  /// it lies, or what it reads.
+  int get changedAt;
+
+  /// The frame it began to change as it last did, standing for less than
+  /// [PlanPolicy.stepFrames] at a time since.
+  int get changingSince;
+
+  /// Whether it changed in the frame before [changedAt] too, as what moves
+  /// does and what a clock or a subtitle changed does not.
+  bool get keepsChanging;
+
+  /// Whether one of [a] and [b] changed for [PlanPolicy.stepFrames] while the
+  /// other stood, and the other did not change since.
+  ///
+  /// Glass that a scroll or a page moves changes together, and stays in step
+  /// at rest; so does glass beside one that changed once.
+  static bool outOfStep(SiteFacts a, SiteFacts b) {
+    final (stood, changed) = a.changedAt < b.changedAt ? (a, b) : (b, a);
+    return changed.changedAt -
+            math.max(stood.changedAt, changed.changingSince) >=
+        PlanPolicy.stepFrames;
+  }
 
   /// How far on the screen its site moved since the last frame, in logical
   /// pixels, where it asks for the same but for that move

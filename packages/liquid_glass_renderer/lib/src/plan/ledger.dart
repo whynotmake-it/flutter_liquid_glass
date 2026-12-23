@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:liquid_glass_renderer/src/plan/compile.dart';
+import 'package:liquid_glass_renderer/src/plan/plan_result.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
 import 'package:liquid_glass_renderer/src/plan/scenery.dart';
 
@@ -13,7 +14,7 @@ final class PlanLedger {
 
 /// What a read's lead remembers.
 final class ReadMemo {
-  /// The frame its footprint last changed.
+  /// The frame what its glass reads last changed.
   int changedAt = 0;
 
   /// The frame the glass drawn from it last asked for anything but to move
@@ -49,6 +50,15 @@ final class ReadMemo {
   /// image nothing changed around.
   Rect? fresh;
 
+  /// Where its image lacks what lies there now, between the glass that shares
+  /// it: what it left out ([GlassRead.leavesOut]) and what changed since.
+  /// Glass that comes to read there needs it drawn again.
+  List<Rect> stale = const [];
+
+  /// What its glass read as its image was drawn ([GlassRead.partReads]): once
+  /// that moved in it, the image may hold what now lies between the glass.
+  List<Rect> drawnFor = const [];
+
   /// Whether its image holds what of its ground lies past the screen's edge
   /// (`GlassRead.edge`).
   bool pastScreen = false;
@@ -64,20 +74,32 @@ final class ReadMemo {
   /// Where its footprint was a frame ago, to see how fast it moves.
   Rect? lastFootprint;
 
-  /// This memo seen again at [frame], which kept its plan, its footprint
+  // Its lead leads no read this frame, so its image is gone. How long it waits
+  // for the next stays known.
+  void _letGo() => this
+    ..layout = null
+    ..boughtAt = null
+    ..fresh = null
+    ..stale = const []
+    ..drawnFor = const [];
+
+  /// This memo seen again at [frame], which kept its plan, what it reads
   /// last changed at [changedAt] and its glass at [askedAt], its image
-  /// [fresh] and what it shows its [sight].
+  /// [fresh], what it holds [stale] and what it shows its [sight].
   ReadMemo seen(
     int frame, {
     required int changedAt,
     required int askedAt,
     required Rect? fresh,
+    required List<Rect> stale,
     required ReadSight? sight,
   }) => ReadMemo()
     ..changedAt = changedAt
     ..askedAt = askedAt
     ..sight = sight
     ..fresh = fresh
+    ..stale = stale
+    ..drawnFor = drawnFor
     ..misses = misses
     ..boughtAt = boughtAt
     ..boughtEarly = boughtEarly
@@ -99,8 +121,9 @@ final class PlanLedgerEdits {
   void applyTo(PlanLedger ledger, int frame) {
     ledger.reads.addAll(writes);
     if (ledger.reads.length <= writes.length) return;
-    ledger.reads.removeWhere(
-      (_, memo) => frame - memo.seenAt > _forgetAfterFrames,
-    );
+    ledger.reads.removeWhere((lead, memo) {
+      if (!writes.containsKey(lead)) memo._letGo();
+      return frame - memo.seenAt > _forgetAfterFrames;
+    });
   }
 }

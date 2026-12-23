@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:liquid_glass_renderer/src/painting/geometry_kind.dart';
 import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/painting/liquid_glass_backdrop_cause.dart';
+import 'package:liquid_glass_renderer/src/painting/rects.dart';
 import 'package:liquid_glass_renderer/src/plan/copy_place.dart';
 import 'package:liquid_glass_renderer/src/plan/plan_policy.dart';
 import 'package:liquid_glass_renderer/src/plan/read_layout.dart';
@@ -84,6 +85,24 @@ final class GlassRead {
   SiteFacts? get bandPainter =>
       lead.isBand && members.length > 1 ? members[1] : null;
 
+  /// What it is read for, part by part ([SiteAsk.partReads]).
+  List<Rect> get partReads => [
+    for (final site in members) ...site.ask.partReads,
+  ];
+
+  /// Whether anything drawn from it reads in [rect].
+  bool readsIn(Rect rect) => members.any((site) => site.ask.readsIn(rect));
+
+  /// Whether its [footprint] may hold what nothing drawn from it reads:
+  /// between two of its [partReads].
+  bool get hasGaps => members.length > 1 || lead.ask.parts.length > 1;
+
+  /// Whether its copy leaves out what lies in [rect]: it lies in the
+  /// [footprint] and in none of its [partReads]. Drawn, it would show in no
+  /// glass but tint all of it, whose fill averages the whole copy.
+  bool leavesOut(Rect rect) =>
+      hasGaps && meets(footprint, rect) && !readsIn(rect);
+
   /// Where on the screen its glass reads the fill of its copy: what its
   /// glass members read, refracted reads included.
   Rect get fillReads => _readsOf(glassMembers);
@@ -120,9 +139,20 @@ final class GlassRead {
   /// Where the backdrop comes from.
   ReadSource source = const SceneRead();
 
-  /// What its read is left: by the layers under its lead, its place on the
-  /// screen, whether glass reads copies and the backdrop glass it sees.
+  /// What its read is left: the least any glass drawn from it is
+  /// ([ShownFate.limit]).
   ReadLimit limit = ReadLimit.none;
+
+  /// The members over a texture, whose [ShownFate.limit] is
+  /// [ReadLimit.sceneOnly].
+  final List<SiteFacts> overTexture = [];
+
+  /// Whether some of its glass lies over a texture and some does not: what
+  /// does not parts from it once it stands.
+  bool get partsFromTexture =>
+      !lead.isBand &&
+      overTexture.isNotEmpty &&
+      overTexture.length < members.length;
 
   /// Earlier reads whose glass lies in [footprint]: each is drawn again inside
   /// this read, so nesting doubles a read's passes.
@@ -152,6 +182,10 @@ final class GlassRead {
   /// The ground its glass lies on, which hides all that lies below it: its
   /// copy starts there. Null where it lies on none, or on none it can tell.
   PlanGround? ground;
+
+  /// How many reads of the frame before it [ground] hides, whose glass its
+  /// copy leaves out: the lowest ones, so the count tells which.
+  int hiddenBelow = 0;
 
   /// Where what an image of it may hold ends, in logical pixels: at the
   /// screen's edge, or, for glass that moves onto the screen or off it, at
@@ -278,25 +312,29 @@ final class HiddenFate extends SiteFate {
 
 /// A site that draws: in a read it leads or follows.
 sealed class ShownFate extends SiteFate {
-  const ShownFate(this.read, {required this.under});
+  const ShownFate(this.read, {required this.under, required this.limit});
 
   /// The read it draws in.
   final GlassRead read;
 
   /// What the layers under the site left its read.
   final ReadLimit under;
+
+  /// What is left of [under] on the site's place on the screen, whether
+  /// glass reads copies, and the glass it sees.
+  final ReadLimit limit;
 }
 
 /// Draws [read]'s filter at its own place.
 final class LeadFate extends ShownFate {
   /// Creates the fate.
-  const LeadFate(super.read, {required super.under});
+  const LeadFate(super.read, {required super.under, required super.limit});
 }
 
 /// Another site's filter draws this glass.
 final class FollowFate extends ShownFate {
   /// Creates the fate.
-  const FollowFate(super.read, {required super.under});
+  const FollowFate(super.read, {required super.under, required super.limit});
 }
 
 /// One frame's plan. Every route the frame takes is a value in here.
@@ -329,4 +367,15 @@ final class GlassPlan {
 
   /// Why the frame is what it is; empty unless asked for.
   final List<String> notes;
+
+  /// Whether frames that change nothing would draw its glass from less:
+  /// within [PlanPolicy.stepFrames] of them a read holds still long enough
+  /// for its image, or glass that stands parts from glass over a texture.
+  bool get settles => reads.any(
+    (read) => switch (read.source) {
+      _ when read.partsFromTexture => true,
+      SceneRead(:final wait?) => wait <= PlanPolicy.stepFrames,
+      _ => false,
+    },
+  );
 }

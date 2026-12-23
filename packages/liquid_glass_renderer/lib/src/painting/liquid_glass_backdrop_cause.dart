@@ -28,6 +28,11 @@ enum LiquidGlassBackdropCause {
   /// frame that changes, where the backdrop gives the same pixels.
   fades,
 
+  /// Nothing of it is on the screen, and the scene is an image of a page that
+  /// may show it all the same (`OffsetLayer.toImage`): a copy would hold
+  /// nothing there.
+  offScreen,
+
   /// The composer reads no copies in this build or test.
   copiesOff,
 }

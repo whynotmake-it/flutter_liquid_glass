@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
+import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
 
 @internal
 mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
@@ -90,6 +91,17 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
     super.paint(context, offset);
   }
 
+  /// What lies in the picture that ends where [cut] begins, the layer of
+  /// this object or of the repaint boundary around it, or null where that is
+  /// not to be told ([PaintedInkWalk]).
+  PaintedInk? inkBefore(
+    Layer cut,
+    OwnPaint Function(RenderObject object) ownPaintOf,
+  ) => PaintedInkWalk(this, cut, layerOf, ownPaintOf).find();
+
+  /// The layer [object] paints in, which only render objects may ask.
+  static Layer? layerOf(RenderObject object) => object.layer;
+
   /// The transform to the screen changed. Runs before paint when the view's
   /// glass polls, where a repaint lands in the same frame, and otherwise
   /// while the layer composites (see [GlassFrames.repaint]).
@@ -118,6 +130,10 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   /// tracked transform is unchanged: where the glass polls its retained motion.
   /// Repaints from here go through [GlassFrames.repaint].
   void onPreparing() {}
+
+  /// Has the glass read its own backdrop, for a scene no plan covers
+  /// ([FrameSite.readOwnBackdrop]).
+  void onReadingAlone() {}
 
   /// Whether this frame may run [onResting] in place of [onPreparing] when
   /// nothing changed around the object.
@@ -163,9 +179,14 @@ class TransformTrackingLayer extends OffsetLayer implements FrameSite {
       _composited = last;
       tracked.onResting();
     } else {
-      final fromForm = walk?.screenTransform(_paintOffset);
+      final inView = isInView(this);
+      final fromForm = inView
+          ? walk?.screenTransform(_paintOffset)
+          : (layerToScreenNow(this, view.devicePixelRatio)
+              ..translateByDouble(_paintOffset.dx, _paintOffset.dy, 0, 1));
       assert(
         fromForm == null ||
+            !inView ||
             transformToNowOrLast(tracked).last ||
             _near(transformToNow(tracked), fromForm),
         'The form says the tracked object lies elsewhere than its render '
@@ -209,6 +230,9 @@ class TransformTrackingLayer extends OffsetLayer implements FrameSite {
     _composited = null;
     _pollReportedMove = true;
   }
+
+  @override
+  void readOwnBackdrop() => _tracked?.onReadingAlone();
 
   @override
   void endFrame() => _composited = null;

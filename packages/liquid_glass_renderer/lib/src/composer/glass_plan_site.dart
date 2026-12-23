@@ -190,8 +190,7 @@ final class GlassPlanSite extends TrackedPlanSite {
     final dpr = view.devicePixelRatio;
     final screen = filterPassTransform(
       glass,
-      insideOpacityPass: false,
-      devicePixelRatio: dpr,
+      passOrigin: Offset.zero,
       translation: glass.compositorTranslation,
     );
     // A scale along the axes scales the filter's blur and reach on the
@@ -253,6 +252,11 @@ final class GlassPlanSite extends TrackedPlanSite {
       reads: shifted.inflate(
         levelled == null ? backdropBlurReach(sigma) : need.reachAt(dpr),
       ),
+      seenPast: sigma > 0 || settings.lens.dispersion != 0
+          ? null
+          : levels != null && levels.blurs
+          ? _blurSeenPast(min(blur.sigmas[2] / dpr, levels.most))
+          : need.share / dpr,
       clip: switch (glass.retainedClipBounds) {
         final clip? => MatrixUtils.transformRect(
           screen,
@@ -972,6 +976,16 @@ extension PlannedGlassLayer on RenderLiquidGlassLayer {
   /// an image copy.
   Rect? get debugImageRect => _site?._debugImageRect;
 }
+
+// How far past glass that blurs by [sigma] at its edge what lies under it
+// shows in it: the edge bends inward, so only its blur brings in what lies
+// outside.
+//
+// NEAR: what lies farther shows by 7 levels of 255 at most, black beside glass
+// over near white, in the outermost pixel of the glass and fading over the
+// next few. At 40 points on its short side the glass blurs nothing and shows
+// none of it. The floor is for blurs narrower than the cells of a copy.
+double _blurSeenPast(double sigma) => 2.25 * max(sigma, 1.5);
 
 // How far the refraction of glass drawn by [settings] reaches past
 // [material].

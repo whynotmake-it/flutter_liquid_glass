@@ -1,5 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart'
+    show
+        RenderAbstractLayoutBuilderMixin,
+        RenderTapRegion,
+        RenderTapRegionSurface;
+import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
+import 'package:meta/meta.dart';
 
 /// What a layer adds to the scene around its children, outermost first: a
 /// [transform], a rounded [clip], an opacity of [alpha] and a Gaussian blur
@@ -50,8 +57,8 @@ final class LiquidGlassUnderlayEffects {
       'alpha: $alpha, blurSigma: $blurSigma)';
 }
 
-/// Teaches the frame's composer about layer types of other packages, once it
-/// is installed (`installLiquidGlassComposer`).
+/// Teaches the frame's composer about layer and render object types of other
+/// packages, once it is installed (`installLiquidGlassComposer`).
 ///
 /// The composer draws glass and every `LiquidGlassBackdropFilterLayer` from
 /// copies of what lies under them instead of reading their backdrop, which
@@ -91,9 +98,100 @@ abstract final class LiquidGlassUnderlay {
   static void unregisterLayer<T extends ContainerLayer>() {
     _effects.remove(T);
   }
+
+  static final _seenThrough = <Type>{};
+
+  /// Says that the render objects of [types] paint nothing of their own
+  /// before their children, which they paint in the order they visit them:
+  /// those that lay out, listen or annotate, or paint over their children.
+  ///
+  /// Glass shares one read of what lies under it with glass painted earlier
+  /// where nothing painted between the two lies under it. A picture does not
+  /// say where in its repaint boundary it draws, so the composer asks the
+  /// render objects round the glass: one of a type it does not know may have
+  /// painted under all it holds, which keeps glass in it apart, as each row
+  /// of a list whose rows are laid out by one. Flutter's own boxes that lay
+  /// out, listen or annotate are known, but for a table; its slivers are not.
+  ///
+  /// It holds for a type exactly: a subtype can paint.
+  static void registerRenderObjects(Set<Type> types) =>
+      _seenThrough.addAll(types);
+
+  /// Forgets that the render objects of [types] paint nothing before their
+  /// children.
+  static void unregisterRenderObjects(Set<Type> types) =>
+      _seenThrough.removeAll(types);
 }
 
 /// What [layer] adds around its children, as its type registered with
 /// [LiquidGlassUnderlay.registerLayer], or null for a type nobody registered.
 LiquidGlassUnderlayEffects? underlayEffectsOf(Layer layer) =>
     LiquidGlassUnderlay._effects[layer.runtimeType]?.call(layer);
+
+/// What [object] paints of its own: nothing where it is one of Flutter's that
+/// lay out, clip, fade, listen or annotate, and nothing before its children
+/// where its type is registered with
+/// [LiquidGlassUnderlay.registerRenderObjects].
+@internal
+OwnPaint ownPaintOf(RenderObject object) {
+  final type = object.runtimeType;
+  // The render objects of a LayoutBuilder have no type to name.
+  if (_paintsNothing.contains(type) ||
+      object is RenderAbstractLayoutBuilderMixin) {
+    return OwnPaint.none;
+  }
+  return LiquidGlassUnderlay._seenThrough.contains(type)
+      ? OwnPaint.over
+      : OwnPaint.any;
+}
+
+const _paintsNothing = <Type>{
+  RenderAbsorbPointer,
+  RenderAnimatedOpacity,
+  RenderAnimatedSize,
+  RenderAspectRatio,
+  RenderBaseline,
+  RenderBlockSemantics,
+  RenderClipOval,
+  RenderClipPath,
+  RenderClipRRect,
+  RenderClipRSuperellipse,
+  RenderClipRect,
+  RenderConstrainedBox,
+  RenderConstrainedOverflowBox,
+  RenderConstraintsTransformBox,
+  RenderCustomMultiChildLayoutBox,
+  RenderCustomSingleChildLayoutBox,
+  RenderExcludeSemantics,
+  RenderFittedBox,
+  RenderFlex,
+  RenderFractionalTranslation,
+  RenderFractionallySizedOverflowBox,
+  RenderIgnoreBaseline,
+  RenderIgnorePointer,
+  RenderIndexedSemantics,
+  RenderIndexedStack,
+  RenderIntrinsicHeight,
+  RenderIntrinsicWidth,
+  RenderLimitedBox,
+  RenderListBody,
+  RenderMergeSemantics,
+  RenderMetaData,
+  RenderMouseRegion,
+  RenderOffstage,
+  RenderOpacity,
+  RenderPadding,
+  RenderPointerListener,
+  RenderPositionedBox,
+  RenderProxyBox,
+  RenderRepaintBoundary,
+  RenderRotatedBox,
+  RenderSemanticsAnnotations,
+  RenderSemanticsGestureHandler,
+  RenderSizedOverflowBox,
+  RenderStack,
+  RenderTapRegion,
+  RenderTapRegionSurface,
+  RenderTransform,
+  RenderWrap,
+};

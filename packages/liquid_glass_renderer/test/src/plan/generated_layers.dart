@@ -7,8 +7,8 @@ import 'package:liquid_glass_renderer/rendering.dart';
 /// A random layer tree and random changes to it; [seed] reproduces both.
 ///
 /// Holds what a frame can do to layers without paint or with it: move, fade,
-/// clip, repaint, add and remove children, and put a texture, a platform view
-/// or the opaque ground of a page under what follows.
+/// clip, repaint, add and remove children, and put a texture, a platform view,
+/// a backdrop filter or the opaque ground of a page under what follows.
 final class GeneratedLayers {
   GeneratedLayers(this.seed) : _random = Random(seed) {
     root = ContainerLayer();
@@ -49,7 +49,7 @@ final class GeneratedLayers {
   );
 
   Layer _node(int depth) {
-    final roll = _random.nextInt(depth > 4 ? 2 : 14);
+    final roll = _random.nextInt(depth > 4 ? 2 : 15);
     switch (roll) {
       case 0 || 1:
         return _leaf();
@@ -103,6 +103,12 @@ final class GeneratedLayers {
           ..append(_ground());
         _fill(page, depth + 1);
         return page;
+      case 13:
+        final layer = BackdropFilterLayer(
+          filter: ui.ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+        );
+        _fill(layer, depth + 1);
+        return layer;
       default:
         return PlatformViewLayer(
           rect: const Rect.fromLTWH(0, 0, 200, 200),

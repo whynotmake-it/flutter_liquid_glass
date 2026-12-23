@@ -232,6 +232,13 @@ class const InputRegion({
   static bool actsAt(HitTestTarget target) =>
       target is MouseTarget && (target.mouseTarget?.acts ?? false);
 
+  /// The type of a region's render object, which paints nothing of its own.
+  ///
+  /// For a renderer that asks the render objects what a picture holds, as
+  /// the composer of `liquid_glass_renderer` does
+  /// (`LiquidGlassUnderlay.registerRenderObjects`).
+  static const Type renderObjectType = _RenderRegion;
+
   @override
   State<InputRegion> createState() => _InputRegionState();
 

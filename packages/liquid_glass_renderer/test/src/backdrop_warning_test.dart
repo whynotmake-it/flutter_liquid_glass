@@ -75,7 +75,7 @@ void main() {
     }
     return [
       for (final line in printed)
-        if (line.contains('has read the screen behind it')) line,
+        if (line.contains('debugWarnLiquidGlassBackdropReads')) line,
     ];
   }
 
@@ -118,6 +118,58 @@ void main() {
     );
     expect(glass, hasLength(1));
     expect(glass.single, contains('LiquidGlassLayer'));
+  }, skip: skipProperGlassTests);
+
+  testWidgets('glass an opacity holds part way is named, and not where its '
+      'visibility fades it', (tester) async {
+    const glass = SizedBox(
+      width: 120,
+      height: 50,
+      child: LiquidGlassLayer(
+        child: LiquidGlass(
+          shape: LiquidRoundedSuperellipse(radius: 25),
+          child: SizedBox.expand(),
+        ),
+      ),
+    );
+    final warnings = await warningsOver(
+      tester,
+      const Opacity(opacity: 0.5, child: glass),
+    );
+    expect(warnings, hasLength(1));
+    expect(warnings.single, contains('LiquidGlassVisibility'));
+
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await warningsOver(
+        tester,
+        const LiquidGlassVisibility(visibility: 0.5, child: glass),
+      ),
+      isEmpty,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await warningsOver(
+        tester,
+        Opacity(opacity: 0.5, child: filtered(frost)),
+      ),
+      isEmpty,
+      reason: 'a filter has no visibility of its own to fade by',
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    expect(
+      await warningsOver(
+        tester,
+        null,
+        overAt: (frame) => Opacity(
+          opacity: (frame / 30).clamp(0.01, 1),
+          child: glass,
+        ),
+      ),
+      isEmpty,
+    );
   }, skip: skipProperGlassTests);
 
   testWidgets('a filter that reads the backdrop now and then, as a stretch '

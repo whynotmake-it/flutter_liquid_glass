@@ -166,6 +166,22 @@ final class PlanPolicy {
   /// ([clipDeadRatio]), for its antialiased edge.
   static const double clipApron = 2;
 
+  /// How many frames one glass changes while another stands before the two
+  /// share no read (`SiteFacts.outOfStep`): beside glass over a video, one
+  /// that stands would be drawn again with it in every frame, and on its own
+  /// keeps an image, which that many frames pay for ([imageRent]).
+  static const int stepFrames = 30;
+
+  /// How many frames that change nothing the composer asks for within
+  /// [settleWindow] over a texture, for its glass to settle in: enough for
+  /// glass to part from the glass over it ([stepFrames]), buy its image and be
+  /// finished.
+  static const int settleFrames = 60;
+
+  /// How long [settleFrames] last where the app itself does not move: under a
+  /// clock that ticks every second, settling costs what it spares.
+  static const Duration settleWindow = Duration(seconds: 10);
+
   /// The most times a wait doubles after holds that ended before what they
   /// bought paid ([imageRent], [finishRent]): at most 64 times its rent.
   static const int maxWaitDoublings = 6;
@@ -294,6 +310,7 @@ final class PlanBasis {
     required this.devicePixelRatio,
     this.policy = const PlanPolicy(),
     this.copies = true,
+    this.inImage = false,
     this.explain = false,
   });
 
@@ -310,6 +327,11 @@ final class PlanBasis {
   /// the backdrop's.
   final bool copies;
 
+  /// Whether the scene is an image of some layer of the view, which may reach
+  /// past the screen and past the clips above that layer. Glass they hide is
+  /// drawn there from its backdrop: a copy ends where they do.
+  final bool inImage;
+
   /// Whether the plan says why it is what it is (`GlassPlan.notes`).
   final bool explain;
 
@@ -320,11 +342,12 @@ final class PlanBasis {
       other.devicePixelRatio == devicePixelRatio &&
       other.policy == policy &&
       other.copies == copies &&
+      other.inImage == inImage &&
       other.explain == explain;
 
   @override
   int get hashCode =>
-      Object.hash(screen, devicePixelRatio, policy, copies, explain);
+      Object.hash(screen, devicePixelRatio, policy, copies, inImage, explain);
 }
 
 /// The decisions glass keeps to outside release builds ([glassPolicy]), so a
