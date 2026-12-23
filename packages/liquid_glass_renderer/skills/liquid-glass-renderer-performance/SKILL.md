@@ -1,12 +1,15 @@
 ---
 name: liquid-glass-renderer-performance
 description: >-
-  Use when a screen with liquid_glass_renderer glass or
-  LiquidGlassBackdropFilter drops frames, costs too much GPU time or heats
-  the device.
+  Use when a screen with glass or a backdrop filter of liquid_glass_renderer
+  stutters, drops frames, warms the phone, drains the battery or keeps drawing
+  while nothing moves.
 ---
 
 # The cost of liquid_glass_renderer glass
+
+The full page is
+`https://tembeon.github.io/flutter_liquid_glass/renderer/performance/index.md`.
 
 ## What costs
 
