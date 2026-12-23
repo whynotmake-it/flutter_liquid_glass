@@ -56,7 +56,9 @@ abstract final class LiquidGlassUnderlay
   static void registerLayer<T extends ContainerLayer>(
     LiquidGlassUnderlayEffects Function(T) effects,
   )
+  static void registerRenderObjects(Set<Type> types)
   static void unregisterLayer<T extends ContainerLayer>()
+  static void unregisterRenderObjects(Set<Type> types)
 final class LiquidGlassUnderlayEffects
   const LiquidGlassUnderlayEffects({
     required Matrix4 transform,

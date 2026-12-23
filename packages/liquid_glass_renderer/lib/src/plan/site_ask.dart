@@ -114,6 +114,7 @@ final class SiteAsk {
   const SiteAsk({
     required this.drawn,
     required this.reads,
+    this.seenPast,
     this.look = FilterLook.none,
     this.role,
     this.noJoin,
@@ -129,6 +130,7 @@ final class SiteAsk {
   const SiteAsk._none()
     : drawn = Rect.zero,
       reads = Rect.zero,
+      seenPast = null,
       look = FilterLook.none,
       role = null,
       noJoin = null,
@@ -157,6 +159,14 @@ final class SiteAsk {
       meets(drawn, rect) &&
       (parts.isEmpty || parts.any((part) => meets(part, rect)));
 
+  /// Whether what lies in [ink], painted under it, shows in it.
+  bool shows(Rect ink) {
+    final past = seenPast;
+    if (past == null) return meets(reads, ink);
+    return meets(drawn.inflate(past), ink) &&
+        (parts.isEmpty || parts.any((part) => meets(part.inflate(past), ink)));
+  }
+
   /// Whether it paints where [other] does, inside [clip] if given.
   bool paintsWhere(SiteAsk other, {Rect? clip}) {
     if (!other.paintsIn(drawn)) return false;
@@ -169,6 +179,10 @@ final class SiteAsk {
 
   /// What it reads.
   final Rect reads;
+
+  /// How far past what it draws, in logical pixels, what lies under it still
+  /// shows in it, or null for as far as it [reads].
+  final double? seenPast;
 
   /// What its filter must share.
   final FilterLook look;
@@ -218,6 +232,7 @@ final class SiteAsk {
   bool plansAs(SiteAsk other) =>
       other.drawn == drawn &&
       other.reads == reads &&
+      other.seenPast == seenPast &&
       other.look == look &&
       other.role == role &&
       other.noJoin == noJoin &&
@@ -237,6 +252,7 @@ final class SiteAsk {
     final same =
         isMoveOf(drawn, other.drawn, by) &&
         isMoveOf(reads, other.reads, by) &&
+        other.seenPast == seenPast &&
         other.look == look &&
         other.noJoin == noJoin &&
         other.groupsBackdrop == groupsBackdrop &&
@@ -269,6 +285,7 @@ final class SiteAsk {
   int get hashCode => Object.hash(
     drawn,
     reads,
+    seenPast,
     look,
     role,
     noJoin,

@@ -114,7 +114,6 @@ Future<RgbaImage> pumpViewImage(WidgetTester tester, Widget scene) async {
   return pixels;
 }
 
-/// The bytes of [boundaryImage].
 /// A view of [physicalSize] device pixels at [devicePixelRatio] that keeps
 /// the image of every scene it is given.
 final class CapturingView extends TestFlutterView {
@@ -151,6 +150,7 @@ final class CapturingView extends TestFlutterView {
   }
 }
 
+/// The bytes of [boundaryImage].
 Future<Uint8List> boundaryPixels(
   WidgetTester tester,
   Finder boundary, {

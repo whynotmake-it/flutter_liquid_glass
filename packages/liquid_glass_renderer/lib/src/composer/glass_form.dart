@@ -391,7 +391,10 @@ final class GlassForm implements PlanScenery {
       }
       switch (node) {
         case PictureNode(:final screen):
-          if (site.ask.paintsIn(screen)) return i;
+          if (site.ask.paintsIn(screen) &&
+              node.inkOnScreen.any(site.ask.shows)) {
+            return i;
+          }
         case final VolatileZone zone:
           if (zone.reaches(this, reads)) return i;
         case OpenNode() || OutputNode():
@@ -573,6 +576,11 @@ final class FormWorld {
   /// Where [local] lies on the screen, whatever clips it and with no filter.
   Rect placing(Rect local) =>
       MatrixUtils.transformRect(base, local.shift(Offset(dx, dy)));
+
+  /// The transform from the screen to what [placing] takes, or null where
+  /// all that is drawn here lies in no area.
+  Matrix4? toLocal() =>
+      Matrix4.tryInvert(base)?..leftTranslateByDouble(-dx, -dy, 0, 1);
 
   /// Takes the values of [outside]; true when any differs.
   bool inherit(FormWorld outside) => set(

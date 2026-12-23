@@ -6,6 +6,7 @@ import 'package:liquid_glass_renderer/src/painting/view_pixels.dart';
 import 'package:liquid_glass_renderer/src/rendering/follower_transform.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_frames.dart';
 import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
+import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
 
 @internal
 mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
@@ -89,6 +90,12 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
     context.pushLayer(tracking, (context, offset) {}, offset);
     super.paint(context, offset);
   }
+
+  /// What lies in the picture that ends where [cut] begins, the layer of
+  /// this object or of the repaint boundary around it, or null where that is
+  /// not to be told ([PaintedInkWalk]).
+  PaintedInk? inkBefore(Layer cut, OwnPaint Function(Type type) ownPaintOf) =>
+      PaintedInkWalk(this, cut, (object) => object.layer, ownPaintOf).find();
 
   /// The transform to the screen changed. Runs before paint when the view's
   /// glass polls, where a repaint lands in the same frame, and otherwise

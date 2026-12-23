@@ -47,6 +47,12 @@ description: >-
   has no milky fill. Replace a `BackdropFilter` under glass with a
   `LiquidGlassBackdropFilter`. Register a custom layer type with
   `LiquidGlassUnderlay.registerLayer`.
+- Rows of a list that each hold glass beside an avatar or a title share one
+  read of the page. A `CustomPaint` in the row, before its glass, keeps the
+  rows apart, three passes for each: the composer cannot tell where it draws.
+  Give it a `RepaintBoundary`. A render object of your own that only lays out
+  or listens does the same until you name its type once with
+  `LiquidGlassUnderlay.registerRenderObjects`.
 - Judge cost on a physical device in profile mode, not in a debug build or in
   `flutter test`.
 - Heat with few passes in the report is CPU work. Look for a `setState` far

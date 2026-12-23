@@ -86,6 +86,59 @@ final class PictureNode extends FormNode {
     return true;
   }
 
+  ui.Picture? _inkRead;
+  List<Rect>? _ink;
+
+  /// Where on the screen what it drew lies: [screen], or the parts of it the
+  /// render objects say that painted it, where glass ends the picture.
+  Iterable<Rect> get inkOnScreen {
+    if (!identical(_inkRead, picture)) {
+      _inkRead = picture;
+      _ink = _readInk();
+    }
+    return _ink?.map(parent!.world.reaching) ?? [screen];
+  }
+
+  // The parts in the coordinates of the layer it lies in, which moves without
+  // a repaint: read as the layers and the render objects stand in this frame.
+  List<Rect>? _readInk() {
+    final cut = layer.nextSibling;
+    final ink = cut == null ? null : _glassIn(cut)?.inkBefore(cut, ownPaintOf);
+    if (ink == null) return null;
+    final held = parent!;
+    var node = held;
+    while (!identical(node.layer, ink.boundary)) {
+      final above = node.parent;
+      if (above == null) return null;
+      node = above;
+    }
+    if (identical(node, held)) return ink.rects;
+    final toLocal = held.world.toLocal();
+    return toLocal == null
+        ? null
+        : [
+            for (final rect in ink.rects)
+              MatrixUtils.transformRect(toLocal, node.world.placing(rect)),
+          ];
+  }
+
+  static TransformTrackingRenderObjectMixin? _glassIn(Layer cut) {
+    Layer? at = cut;
+    while (at != null) {
+      switch (at) {
+        case TransformTrackingLayer(:final tracked):
+          return tracked;
+        case PictureLayer():
+          at = at.nextSibling;
+        case ContainerLayer():
+          at = at.firstChild;
+        default:
+          return null;
+      }
+    }
+    return null;
+  }
+
   // Where it lies on the screen under [world].
   Rect _placeIn(FormWorld world) =>
       world.reaching(local.shift(world.canvasShift));

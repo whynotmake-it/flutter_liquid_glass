@@ -12,6 +12,7 @@ import 'package:liquid_glass_renderer/src/plan/site_ask.dart';
 SiteAsk _ask({
   Rect drawn = const Rect.fromLTWH(10, 20, 100, 40),
   Rect reads = const Rect.fromLTWH(0, 10, 120, 60),
+  double? seenPast = 6,
   Object? key = 'glass',
   CopyNeed need = const LevelNeed(CopyLevels(least: 2, most: 6), share: 2),
   bool drawsBand = true,
@@ -28,6 +29,7 @@ SiteAsk _ask({
 }) => SiteAsk(
   drawn: drawn,
   reads: reads,
+  seenPast: seenPast,
   look: FilterLook(
     key: key,
     need: need,
@@ -54,6 +56,7 @@ void main() {
     final others = {
       'drawn': _ask(drawn: const Rect.fromLTWH(11, 20, 100, 40)),
       'reads': _ask(reads: const Rect.fromLTWH(0, 10, 121, 60)),
+      'seenPast': _ask(seenPast: 7),
       'key': _ask(key: 'other'),
       'need': _ask(need: const PlainNeed(share: 4)),
       'drawsBand': _ask(drawsBand: false),

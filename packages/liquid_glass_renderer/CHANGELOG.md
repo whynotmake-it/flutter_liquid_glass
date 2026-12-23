@@ -54,8 +54,10 @@ The beta reworks the `1.0.0-dev` API around one idea: a layer is one glass.
   was drawn. Measured on a Pixel 6a: glass-heavy
   screens took 43 to 70 % less GPU time. `LiquidGlassFrameReports` tell what
   each frame's glass read and cost, `debugWarnLiquidGlassBackdropReads`
-  names glass that keeps reading the backdrop, and
-  `LiquidGlassUnderlay.registerLayer` teaches the composer a layer type.
+  names glass that keeps reading the backdrop,
+  `LiquidGlassUnderlay.registerLayer` teaches the composer a layer type, and
+  `registerRenderObjects` a layout of your own, so that list rows built with
+  it share a read.
 - **`LiquidGlassBackdropFilter`:** frost, an image filter or your own
   shader (`LiquidGlassFilterEffect`) under a panel, drawn from the same
   copies as glass.
