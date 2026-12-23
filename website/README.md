@@ -21,9 +21,10 @@ demo whose code stands beside it.
 
 ## Commands
 
-Run them here, in `website/`. On a fresh clone, `melos bootstrap` at the root and `npm ci` come first,
-then `npm run webgl`, `npm run api` and `npm run dev`. Until `npm run media` has run, a demo shows its
-description in place of its recording, and until `npm run live` has, "Try it" has nothing to open.
+Run them here, in `website/`. On a fresh clone, `melos bootstrap` at the root, `npm ci`, and
+`flutter pub get` in `demos/` come first, then `npm run webgl`, `npm run api` and `npm run dev`. Until
+`npm run media` has run, a demo shows its description in place of its recording, and until
+`npm run live` has, "Try it" has nothing to open.
 
 | Command | What it does |
 | --- | --- |
@@ -31,11 +32,27 @@ description in place of its recording, and until `npm run live` has, "Try it" ha
 | `npm run api` | reads the packages' public API into `src/generated/api.json` |
 | `npm run samples` | compiles every fence and demo, and resolves their names |
 | `npm run media` | records the demos whose code changed; all of them take 36 minutes on an M3 Pro ([what it costs](demos/README.md#what-draws-it)) |
+| `npm run media:check` | lists the recordings that are missing or stale |
+| `npm run media:release -- owner/repo` | uploads the recordings to the release `docs-media`, where a deploy takes them from |
 | `npm run live` | builds the demos for the web |
 | `npm run webgl` | builds `glass-webgl/dist/`, the live glass of the home page, `<Tune>` and the lab ([how it works](glass-webgl/README.md)) |
 | `npm run webgl:compare` | holds that glass against the renderer's own pixels |
 | `npm run check:lab` | analyzes and runs the Dart the glass lab writes, for its presets and fifty random looks |
 | `npm run check` | everything CI holds: strict build, coverage of the API, links |
+
+## Publishing
+
+GitHub Pages gets the site from the `Docs` workflow, started by hand with `deploy`. Upload the recordings
+first, since a deploy stops at a stale one:
+
+```bash
+npm run media
+npm run media:release -- owner/repo
+gh workflow run docs.yaml --repo owner/repo --ref main -f deploy=true
+```
+
+Without a Mac at hand, add `-f record=true`: the workflow then records on a GitHub runner, which takes
+hours and needs one with Xcode 27 to be free.
 
 ## Writing a page
 

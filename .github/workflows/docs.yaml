@@ -3,10 +3,12 @@ name: Docs
 # The site in website/ (website/README.md). Every push and PR checks that it
 # is true to the packages: the reference is read out of the code, every
 # sample and demo compiles, every public name has its page, and every link
-# leads somewhere. Deploying is by hand: it also records the demos (what
-# changed since the last deploy) and builds their live views, then publishes
-# to GitHub Pages. What a deploy recorded is kept even when it stops halfway,
-# so the next one goes on from there.
+# leads somewhere. Deploying is by hand: it also builds the demos' live views,
+# then publishes to GitHub Pages. The recordings come from the release
+# docs-media, where `npm run media:release` puts those of a Mac; a demo changed
+# since stops the deploy. With `record` the job records on a Mac runner of its
+# own, for hours. What it recorded is kept even when it stops halfway, so the
+# next one goes on from there.
 
 # A push stops the check of the push before it, and never a deploy.
 concurrency:
@@ -31,7 +33,11 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: Record, build and publish the site to GitHub Pages.
+        description: Build the site and publish it to GitHub Pages.
+        type: boolean
+        default: false
+      record:
+        description: Record the demos on a Mac runner, in place of taking them from the release docs-media.
         type: boolean
         default: false
 
@@ -90,7 +96,7 @@ jobs:
     needs: check
     # Real glass is recorded where the goldens are drawn: the recorder's Mac
     # app draws on Metal, as the renderer's device tests do in full.yaml.
-    runs-on: xcode-27
+    runs-on: ${{ inputs.record && 'xcode-27' || 'ubuntu-latest' }}
     timeout-minutes: 350
     permissions:
       contents: read
@@ -117,9 +123,21 @@ jobs:
 
       - name: Install the site
         working-directory: website
-        run: npm ci
+        run: |
+          npm ci
+          (cd demos && flutter pub get)
+
+      - name: Take the recordings from their release
+        if: ${{ !inputs.record }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download docs-media --repo "$GITHUB_REPOSITORY" --pattern media.tar --dir "$RUNNER_TEMP"
+          tar -xf "$RUNNER_TEMP/media.tar" -C website/public
+          rm "$RUNNER_TEMP/media.tar"
 
       - name: Restore the recordings
+        if: inputs.record
         uses: actions/cache/restore@v4
         with:
           path: website/public/media
@@ -127,19 +145,25 @@ jobs:
           restore-keys: docs-media-
 
       - name: Install the encoders
+        if: inputs.record
         run: brew install ffmpeg webp
 
       - name: Record the demos
+        if: inputs.record
         timeout-minutes: 270
         working-directory: website
         run: npm run media
 
       - name: Keep the recordings
-        if: always()
+        if: ${{ always() && inputs.record }}
         uses: actions/cache/save@v4
         with:
           path: website/public/media
           key: docs-media-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Check that no recording is stale
+        working-directory: website
+        run: npm run media:check
 
       - name: Build the live glass and the live views
         working-directory: website

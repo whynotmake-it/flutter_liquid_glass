@@ -9,6 +9,8 @@
     "api": "cd ../tool/docs_api && dart run docs_api:api --out ../../website/src/generated/api.json",
     "samples": "scripts/samples.sh",
     "media": "cd demos && dart run tool/registry.dart && tool/record.sh --all",
+    "media:check": "cd demos && dart run tool/registry.dart && tool/record.sh --all --check",
+    "media:release": "scripts/release-media.sh",
     "webgl": "node glass-webgl/build.mjs",
     "webgl:compare": "node glass-webgl/compare/compare.mjs",
     "check:lab": "node scripts/check-lab.mjs",

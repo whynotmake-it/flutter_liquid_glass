@@ -145,8 +145,9 @@ All 500 demos in both themes are 964 recordings and 575 MB. On an M3 Pro with
 an edit takes about a minute, nearly all of it the build of the app. The
 encoder is what costs, so the time goes with the cores: on a GitHub runner with
 three of them expect two to three hours for everything, which is an estimate
-and not a measurement. The deploy job stops recording after four and a half
-hours, keeps what it has, and the next deploy goes on from there.
+and not a measurement. A deploy records there only when asked to
+([Publishing](../README.md#publishing)). It stops recording after four and a
+half hours, keeps what it has, and the next one goes on from there.
 `flutter_tester` would take about ten hours here.
 
 GitHub Pages takes a gigabyte for a whole site. The encoders' settings are at
