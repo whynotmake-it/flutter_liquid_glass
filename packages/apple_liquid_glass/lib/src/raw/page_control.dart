@@ -98,8 +98,11 @@ final class const GlassPageControlPose({
   final AxisDirection direction = AxisDirection.right,
 
   /// How far a [GlassPageControlTimer] has run through the current page,
-  /// 0 to 1, as it moves every frame; null without a timer, where the
-  /// look's progress is [GlassPageControlDetails.progress].
+  /// 0 to 1, as it moves; null without a timer, where the look's progress is
+  /// [GlassPageControlDetails.progress].
+  ///
+  /// It changes as often as a fill along the current indicator shows a step,
+  /// not in every frame.
   final double? progress,
 }) {
   /// Describes the indicators.
@@ -630,34 +633,38 @@ class _RawGlassPageControlState()
     String value(int page) =>
         widget.semanticFormatterCallback?.call(page, count) ??
         strings.pageValue(page, count);
-    return MotionScope(
-      motion: _motion,
-      child: InputRegion(
-        interactions: _interactions,
-        enabled: enabled,
-        statesController: widgetStates,
-        feedback: _feedback,
-        focusNode: widget.focusNode,
-        autofocus: widget.autofocus,
-        semantics: SemanticsProperties(
-          label: widget.semanticLabel,
-          value: count == 0 ? null : value(page + 1),
-          increasedValue: count == 0 ? null : value(math.min(page + 2, count)),
-          decreasedValue: count == 0 ? null : value(math.max(page, 1)),
-        ),
-        reach: glassTargetReach,
-        child: SizedBox.fromSize(
-          size: _size,
-          child: withStates(
-            (context, states) => widget.builder(
-              context,
-              GlassPageControlDetails(
-                pose: _pose,
-                progress:
-                    widget.progress ??
-                    (_timer == null ? null : _motion.timerProgress),
-                states: states,
-                statesListenable: widgetStates,
+    return InputRegion(
+      interactions: _interactions,
+      enabled: enabled,
+      statesController: widgetStates,
+      feedback: _feedback,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
+      semantics: SemanticsProperties(
+        label: widget.semanticLabel,
+        value: count == 0 ? null : value(page + 1),
+        increasedValue: count == 0 ? null : value(math.min(page + 2, count)),
+        decreasedValue: count == 0 ? null : value(math.max(page, 1)),
+      ),
+      reach: glassTargetReach,
+      child: SizedBox.fromSize(
+        size: _size,
+        // Its layer keeps a timer's fill out of the page's picture, which
+        // glass may be reading.
+        child: VisibleTickerMode(
+          child: MotionScope(
+            motion: _motion,
+            child: withStates(
+              (context, states) => widget.builder(
+                context,
+                GlassPageControlDetails(
+                  pose: _pose,
+                  progress:
+                      widget.progress ??
+                      (_timer == null ? null : _motion.timerProgress),
+                  states: states,
+                  statesListenable: widgetStates,
+                ),
               ),
             ),
           ),

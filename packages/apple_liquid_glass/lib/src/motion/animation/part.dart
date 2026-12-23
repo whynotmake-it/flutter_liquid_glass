@@ -87,16 +87,20 @@ abstract base class MotionPart() {
   /// due after.
   @nonVirtual
   bool settledAt(double t) => restsAt(t) && dueAfter(t) == null;
+
+  /// When a clock that has shown the part at [t] has something new to show, so
+  /// it can sleep until then; null when that is the next frame, or when nothing
+  /// of the part's own is due.
+  ///
+  /// A part that rests waits for its next change ([dueAfter]). One that moves
+  /// so slowly that a frame shows nothing new, such as a `MotionValue` on a
+  /// linear curve of minutes, answers when it has moved as far as shows.
+  double? wakeAt(double t) => restsAt(t) ? dueAfter(t) : null;
 }
 
 /// Internal ownership link for [MotionPart] within the package.
 @internal
 extension MotionPartInternal on MotionPart {
-  /// When the part next changes while it rests at [t] and something of its
-  /// own is due, so its clock can doze until then; null when the next frame
-  /// moves it or nothing is due.
-  double? wakeAt(double t) => restsAt(t) ? dueAfter(t) : null;
-
   Motion? get owner => _owner;
   set owner(Motion? value) {
     _owner = value;

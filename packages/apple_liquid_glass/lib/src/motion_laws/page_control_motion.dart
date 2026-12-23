@@ -31,6 +31,10 @@ abstract final class PageControlTuning() {
   /// The width of the current indicator while it shows a progress.
   static const double progressIndicatorWidth = 27.33;
 
+  /// How far a timer's fill grows from one frame to the next, a pixel of an
+  /// iPhone's screen, where iOS draws every frame: NEAR.
+  static const double timerStep = 1 / 3;
+
   /// The padding between the dots and the platter's ends; none without a
   /// platter (`UIPageControl.BackgroundStyle.minimal`).
   static const double padding = 14;
@@ -239,7 +243,14 @@ final class PageControlMotion({
       : (0, count);
 
   @override
-  bool get needsFullFrameRate => true;
+  bool get needsFullFrameRate => !_timing || !_restsBesideTimer;
+
+  bool get _restsBesideTimer =>
+      !_scrubbing &&
+      _window.restsAt(now) &&
+      _platter.restsAt(now) &&
+      _fade.restsAt(now) &&
+      _widths.every((width) => width.restsAt(now));
 
   double _restWidth(bool current, bool progress) => current && progress
       ? PageControlTuning.progressIndicatorWidth
@@ -341,7 +352,14 @@ final class PageControlMotion({
   bool _walking = false;
   double? _walksAt;
 
-  late final _timer = own(MotionValue<double>(0));
+  late final _timer = own(
+    MotionValue<double>(
+      0,
+      restDistance: () =>
+          PageControlTuning.timerStep /
+          PageControlTuning.progressIndicatorWidth,
+    ),
+  );
   double _timerDuration = 0;
   bool _timing = false;
   VoidCallback? _cancelTimerEnd;

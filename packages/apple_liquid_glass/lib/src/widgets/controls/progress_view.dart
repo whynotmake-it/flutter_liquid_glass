@@ -126,7 +126,9 @@ class const GlassProgressViewStyle({
 /// view passport, "Device"). Measured: the bars' heights (progress view
 /// passport, "Heights and track"). The dark track under Increase Contrast is
 /// not measured and keeps the dark one. [GlassProgressView.timer] runs as
-/// SwiftUI's `ProgressView(timerInterval:)` is documented to, not measured.
+/// SwiftUI's `ProgressView(timerInterval:)` is documented to, not measured, and
+/// draws a frame each time its fill has grown by a pixel of an iPhone's screen,
+/// none while it is off the screen: NEAR.
 /// UIKit's track and progress images and `observedProgress` have no
 /// counterpart.
 ///
@@ -256,6 +258,8 @@ class GlassProgressView extends StatefulWidget {
 class _GlassProgressViewState() extends State<GlassProgressView> {
   late final MotionClock _clock = MotionClockScope.of(context);
   late final _motion = _start();
+  late final _shownFraction = _motion.select((m) => m.fraction.valueAt(m.now));
+  late final _shownOpacity = _motion.select((m) => m.opacity.valueAt(m.now));
 
   // The wall time and the motion time when it was made: a timer's now is
   // that wall time moved on by the motion clock, so a driven clock moves it.
@@ -268,10 +272,24 @@ class _GlassProgressViewState() extends State<GlassProgressView> {
   }
 
   ProgressMotion _start() {
-    final motion = ProgressMotion(progress: _fraction, clock: _clock);
+    final motion = ProgressMotion(
+      progress: _fraction,
+      travel: _travel,
+      clock: _clock,
+    );
     _runTimer(motion);
     return motion;
   }
+
+  // A builder's fill may go round the view, which is the longest way it has.
+  double _travel() {
+    if (!mounted) return 0;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return 0;
+    return box.size.longestSide * (_builds ? math.pi : 1);
+  }
+
+  bool _builds = false;
 
   // The fraction the bar stands at now: of the value, or of the time.
   double get _fraction {
@@ -354,25 +372,37 @@ class _GlassProgressViewState() extends State<GlassProgressView> {
       widget.style,
       _defaults(context),
     );
+    final builder = look.builder;
+    _builds = builder != null;
     final details = GlassProgressViewDetails(
-      fraction: _motion.fraction,
-      opacity: _motion.opacity,
+      fraction: _shownFraction,
+      opacity: _shownOpacity,
       kind: widget.kind,
       direction: Directionality.of(context),
     );
     return Semantics(
       label: widget.semanticLabel,
       value: GlassLocalizations.of(context).percentValue(_fraction),
-      child:
-          look.builder?.call(context, details) ??
-          GlassProgressBar(
-            details: details,
-            progressColor: GlassTheme.tintOf(
-              context,
-              color: look.progressColor,
-            ),
-            trackColor: GlassDynamicColor.resolve(look.trackColor!, context),
-          ),
+      // Its layer keeps what the bar grows by out of the page's picture, which
+      // glass may be reading.
+      child: VisibleTickerMode(
+        child: MotionScope(
+          motion: _motion,
+          child:
+              builder?.call(context, details) ??
+              GlassProgressBar(
+                details: details,
+                progressColor: GlassTheme.tintOf(
+                  context,
+                  color: look.progressColor,
+                ),
+                trackColor: GlassDynamicColor.resolve(
+                  look.trackColor!,
+                  context,
+                ),
+              ),
+        ),
+      ),
     );
   }
 }

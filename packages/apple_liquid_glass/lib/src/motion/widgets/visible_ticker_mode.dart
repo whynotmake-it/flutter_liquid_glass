@@ -32,8 +32,9 @@ import 'package:flutter/widgets.dart';
 /// [child] paints in a layer of its own, as under a [RepaintBoundary]: what
 /// moves in it repaints nothing around it.
 ///
-/// `GlassActivityIndicator` and `GlassSliverRefreshControl` hold one already.
-/// Motion that ends by itself, as a spring does, needs none.
+/// `MotionSymbol` and the widgets that move for long on their own, such as
+/// `GlassActivityIndicator` and `GlassProgressView`, hold one already. Motion
+/// that ends by itself, as a spring does, needs none.
 ///
 /// See also:
 ///

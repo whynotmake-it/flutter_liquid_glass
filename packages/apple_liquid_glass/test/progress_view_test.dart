@@ -3,6 +3,8 @@ import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'motion/fixtures/frames.dart';
+
 const _width = 300.0;
 
 Widget _app(
@@ -211,6 +213,73 @@ void main() {
         ..rrect(rrect: _capsule(0, _width, 4))
         ..everything((method, arguments) => method != #drawRRect),
     );
+  });
+
+  group('a timer of minutes', () {
+    Widget timer({GlassProgressViewStyle? style}) {
+      final now = DateTime.now();
+      return _app(
+        GlassProgressView.timer(
+          start: now,
+          end: now.add(const Duration(minutes: 3)),
+          style: style,
+        ),
+      );
+    }
+
+    testWidgets('draws a frame for each third of a point its fill goes', (
+      tester,
+    ) async {
+      await tester.pumpWidget(timer());
+      final drawn = await framesDrawn(tester, count: 125);
+      expect(drawn, inInclusiveRange(9, 11), reason: '2 s at 5 a second');
+    });
+
+    testWidgets('steps finer for a builder, whose fill may go round', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        timer(
+          style: GlassProgressViewStyle(
+            builder: (context, details) => ValueListenableBuilder(
+              valueListenable: details.fraction,
+              builder: (_, _, _) => const SizedBox.square(dimension: 60),
+            ),
+          ),
+        ),
+      );
+      final drawn = await framesDrawn(tester, count: 125);
+      expect(drawn, inInclusiveRange(29, 33));
+    });
+
+    testWidgets('draws none in a hidden tab, nor past the edge of the screen', (
+      tester,
+    ) async {
+      final bar = GlobalKey();
+      Widget at(double left, {bool shown = true}) => TickerMode(
+        enabled: shown,
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: Stack(
+            children: [
+              Positioned(
+                left: left,
+                width: _width,
+                child: GlassTestScope(key: bar, child: timer()),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpWidget(at(0));
+      expect(await framesDrawn(tester), isPositive);
+      await tester.pumpWidget(at(0, shown: false));
+      await tester.pump();
+      expect(await framesDrawn(tester), 0);
+      await tester.pumpWidget(at(-400));
+      await tester.pump();
+      expect(await framesDrawn(tester), 0);
+    });
   });
 
   testWidgets('a timer reads its time on the motion clock: a driven clock '

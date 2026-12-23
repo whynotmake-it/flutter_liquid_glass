@@ -1,8 +1,12 @@
 import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:apple_liquid_glass/motion_laws.dart';
+import 'package:apple_liquid_glass/src/motion/animation/motion.dart';
 import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'motion/fixtures/frames.dart';
 
 class const _Stories({
   required final GlassPageControlTimer timer,
@@ -69,6 +73,34 @@ GlassPageControlTimer _timer(
 }
 
 void main() {
+  testWidgets('a running timer draws the frames its fill shows a step in', (
+    tester,
+  ) async {
+    final timer = _timer(tester)..duration = 6;
+    await tester.pumpWidget(_Stories(timer: timer, picks: const []));
+    timer.resume();
+    await tester.pump();
+    expect(await framesDrawn(tester), inInclusiveRange(12, 15));
+    timer.pause();
+  });
+
+  test('a timer asks for the full frame rate only while something else '
+      'moves', () {
+    final motion =
+        PageControlMotion(
+            count: 4,
+            page: 0,
+            showsProgress: true,
+            clock: ManualMotionClock(),
+          )
+          ..startTimerPage(0, 6)
+          ..resumeTimer(0);
+    expect(motion.isSettled, isFalse);
+    expect(motion.fullFrameRate, isFalse);
+    motion.setPage(1, 1);
+    expect(motion.fullFrameRate, isTrue);
+  });
+
   testWidgets('a timer starts paused; running, it fills the current page '
       'over its duration and turns to the next, which starts empty', (
     tester,

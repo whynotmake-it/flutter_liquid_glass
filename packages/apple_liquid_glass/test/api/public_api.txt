@@ -6908,7 +6908,7 @@ final class MotionValue<T> extends MotionPart implements ValueListenable<T>, Ren
   T get velocity
   set velocity(T next)
   T velocityAt(double t)
-  overrides: addListener, addRenderListener, clock, dueAfter, removeListener, removeRenderListener, restFrom, restTime, restsAt, toString, value
+  overrides: addListener, addRenderListener, clock, dueAfter, removeListener, removeRenderListener, restFrom, restTime, restsAt, toString, value, wakeAt
 extension MotionValueAnimation on MotionValue<double>
   Animation<double> get asAnimation
 abstract class PointerFollower
@@ -9043,7 +9043,7 @@ abstract base class Motion extends MotionPart
   @protected void unschedule(Object slot)
   @protected void unscheduleAll()
   double? get wakeTime
-  overrides: changed, dueAfter, restFrom, restTime, restsAt
+  overrides: changed, dueAfter, restFrom, restTime, restsAt, wakeAt
 class MotionAnimation (see package:apple_liquid_glass/apple_liquid_glass.dart)
 final class MotionAnimator
   MotionAnimator({
@@ -9266,6 +9266,7 @@ abstract base class MotionPart
   abstract bool restsAt(double t, [double? tolerance])
   bool settledAt(double t)
   @protected Iterable<MotionPart> get subparts
+  double? wakeAt(double t)
 class MotionPlatformTraits extends StatefulWidget
   const MotionPlatformTraits({
     required Widget child,
@@ -9967,7 +9968,7 @@ final class SymbolEffectMotion extends Motion
     void Function(bool)? onComplete,
   })
   void removeAll(double t, {bool animated = ...})
-  overrides: didAdvance, restTime, restsAt
+  overrides: didAdvance, restTime, restsAt, wakeAt
 final class SymbolEffectOptions
   const SymbolEffectOptions({
     double speed = ...,
@@ -11557,13 +11558,18 @@ mixin PredictiveBack (see package:apple_liquid_glass/motion.dart)
 class Presence (see package:apple_liquid_glass/motion.dart)
 mixin Presented (see package:apple_liquid_glass/motion.dart)
 class PresentedProgress (see package:apple_liquid_glass/motion.dart)
-final class ProgressMotion
-  ProgressMotion({required double progress, required MotionClock clock})
+final class ProgressMotion extends Motion
+  ProgressMotion({
+    required double progress,
+    double Function()? travel,
+    MotionClock? clock,
+  })
   static const double fadeDuration
-  final MotionValue<double> fraction
-  final MotionValue<double> opacity
+  late final MotionValue<double> fraction
+  late final MotionValue<double> opacity
   void run(double t, double from, double to, double seconds)
   void set(double progress, {required bool animated})
+  final double Function()? travel
 class Projection (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class RectAnimation (see package:apple_liquid_glass/motion.dart)
 class RectVelocity (see package:apple_liquid_glass/motion.dart)

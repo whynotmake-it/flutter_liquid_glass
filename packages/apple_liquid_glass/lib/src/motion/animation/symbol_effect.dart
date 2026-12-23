@@ -803,6 +803,9 @@ final class SymbolEffectMotion({super.clock}) extends Motion {
     }
     return true;
   }
+
+  @override
+  double? wakeAt(double t) => restsAt(t) ? dueAfter(t) : null;
 }
 
 sealed class _Run(final SymbolEffect effect, {required var double start}) {

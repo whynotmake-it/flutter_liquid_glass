@@ -14,6 +14,19 @@ Future<void> pumpFrames(WidgetTester tester, int count) async {
   }
 }
 
+/// The frames drawn over [count] frames' time in which a frame is drawn only
+/// when something asks for one.
+Future<int> framesDrawn(WidgetTester tester, {int count = 60}) async {
+  var drawn = 0;
+  for (var i = 0; i < count; i++) {
+    await tester.binding.delayed(frame);
+    if (!tester.binding.hasScheduledFrame) continue;
+    await tester.pump();
+    drawn++;
+  }
+  return drawn;
+}
+
 // The kit's settleMotion waits as long: long enough for a delay or an
 // input's short wait to run out.
 const _quiet = Duration(milliseconds: 400);

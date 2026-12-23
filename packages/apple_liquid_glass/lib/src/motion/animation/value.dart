@@ -8,6 +8,7 @@ import 'package:apple_liquid_glass/src/motion/animation/part.dart';
 import 'package:apple_liquid_glass/src/motion/animation/tracker.dart';
 import 'package:apple_liquid_glass/src/motion/animation/traits.dart';
 import 'package:apple_liquid_glass/src/motion/animation/transaction.dart';
+import 'package:flutter/animation.dart' show Curves;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 
@@ -342,6 +343,23 @@ final class MotionValue<T>._(
   double? dueAfter(double t) {
     if (_pendingDue != null) return _pendingDue;
     return _composed?.dueAfter(t);
+  }
+
+  /// When a clock that has shown the value at [t] has something new to show:
+  /// its next change of its own while it rests, and while linear curves alone
+  /// move it, the time it has gone [restDistance] on, if that was given or the
+  /// [converter] knows its unit. Any other course moves in every frame.
+  ///
+  /// So a bar that fills over minutes draws the few frames a second in which it
+  /// grows, not all of the display's.
+  @override
+  double? wakeAt(double t) {
+    final composed = _composed;
+    if (composed == null || restsAt(t)) return super.wakeAt(t);
+    final shows = _givenRest?.call() ?? converter.restFor(0);
+    final at = composed.showsAfter(t, _n, shows);
+    final due = _pendingDue;
+    return at == null || due == null ? at : math.min(at, due);
   }
 
   double _settleAfter(int i, double tolerance) {
@@ -921,6 +939,28 @@ final class _Composed(final _Course? course) {
       if (seg.start > t && (due == null || seg.start < due)) due = seg.start;
     }
     return due;
+  }
+
+  /// When the first of the [n] components has gone [distance] on from where it
+  /// is at [t], or a curve starts or ends before that; null where something
+  /// but linear curves moves them.
+  double? showsAfter(double t, int n, double distance) {
+    if (course case final course? when t < course.until) return null;
+    var until = dueAfter(t) ?? double.infinity;
+    for (final seg in curves) {
+      if (t < seg.start || t >= seg.end) continue;
+      if (seg.timing.curve != Curves.linear) return null;
+      until = math.min(until, seg.end);
+    }
+    for (var i = 0; i < n; i++) {
+      var speed = 0.0;
+      for (final seg in curves) {
+        if (t < seg.start || t >= seg.end) continue;
+        speed += seg.span[i] / seg.timing.duration;
+      }
+      until = math.min(until, t + distance / speed.abs());
+    }
+    return until;
   }
 
   /// The value at [t]: [target] less what each curve has still to cover,

@@ -303,9 +303,9 @@ abstract base class Motion({final MotionClock? _clock}) extends MotionPart {
   /// from that time; parts still moving keep their courses.
   void settle() => restFrom(now);
 
-  /// When the motion next changes while nothing visible moves now and a
-  /// reaction or a part's own change waits, so its owner can doze until
-  /// then; null when the next frame moves or nothing waits.
+  /// When the motion has something new to show after [now], a reaction, a
+  /// part's own change or the next step of a slow one, so its owner can doze
+  /// until then; null when the next frame moves or nothing waits.
   double? get wakeTime => wakeAt(now);
 
   /// The latest of its parts' rest times, each within its own tolerance:
@@ -333,6 +333,26 @@ abstract base class Motion({final MotionClock? _clock}) extends MotionPart {
       if (!part.restsAt(t)) return false;
     }
     return true;
+  }
+
+  /// When a clock that has shown the motion at [t] has something new to show:
+  /// the earliest of its reactions and of its parts' own answers.
+  ///
+  /// A motion that moves something beside its parts, and so overrides
+  /// [restsAt], overrides this as well.
+  @override
+  double? wakeAt(double t) {
+    final due = dueAfter(t);
+    if (restsAt(t)) return due;
+    if (holds) return null;
+    double? step;
+    for (final part in _parts) {
+      if (part.restsAt(t)) continue;
+      final at = part.wakeAt(t);
+      if (at == null) return null;
+      if (step == null || at < step) step = at;
+    }
+    return step == null || due == null ? step : math.min(step, due);
   }
 
   @override
@@ -405,6 +425,9 @@ extension MotionSelect<M extends Motion> on M {
 extension MotionInternal on Motion {
   void partChanged() => _partChanged();
 
+  /// What [Motion.needsFullFrameRate] answers now.
+  bool get fullFrameRate => needsFullFrameRate;
+
   /// Keeps the root on the clock while retained, as `MotionScope` does.
   void retain() {
     final root = _root;
@@ -471,7 +494,7 @@ final class _RootStepper(final Motion motion)
   bool stepTo(double time) {
     motion.advance(time);
     if (!motion.isSettled) {
-      if (motion.needsFullFrameRate) FrameCadence.instance.hold();
+      if (motion.fullFrameRate) FrameCadence.instance.hold();
       return true;
     }
     motion.settle();

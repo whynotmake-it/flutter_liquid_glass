@@ -50,7 +50,8 @@ Windows and Linux, with fake glass on the web.
   keep their velocity when interrupted, `MotionValue`, `withSpring`,
   gestures as pure logic in `InputRegion`, `Matched` geometry, and the
   presentations. `VisibleTickerMode` stops an endless animation while it is
-  off the screen.
+  off the screen, and a value that creeps along a line, such as a timer's
+  progress, asks for a frame only once it has moved far enough to show.
 - **Hints in a debug build** (`debugWarnWastedFrames`): a drag that builds
   the whole page in every frame, and a motion that runs where no one sees
   it, are printed once, with what to change.

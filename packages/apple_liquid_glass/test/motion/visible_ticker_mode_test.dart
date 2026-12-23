@@ -1,3 +1,4 @@
+import 'package:apple_liquid_glass/motion/animation.dart';
 import 'package:apple_liquid_glass/motion/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,19 +40,6 @@ Widget _app(Widget child) => Directionality(
   child: child,
 );
 
-/// The frames drawn over a second in which a frame is drawn only when
-/// something asks for one.
-Future<int> _drawn(WidgetTester tester) async {
-  var drawn = 0;
-  for (var i = 0; i < 60; i++) {
-    await tester.binding.delayed(frame);
-    if (!tester.binding.hasScheduledFrame) continue;
-    await tester.pump();
-    drawn++;
-  }
-  return drawn;
-}
-
 void main() {
   late List<double> ticks;
   late Widget pulse;
@@ -63,7 +51,7 @@ void main() {
 
   testWidgets('on the screen it runs every frame', (tester) async {
     await tester.pumpWidget(_app(Align(child: pulse)));
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
   });
 
   testWidgets('a row a list keeps past its edge stops, and runs on from '
@@ -78,13 +66,13 @@ void main() {
         ),
       ),
     );
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
 
     controller.jumpTo(100);
     await pumpFrames(tester, 3);
     expect(find.byType(_Pulse, skipOffstage: false), findsOneWidget);
     ticks.clear();
-    expect(await _drawn(tester), 0);
+    expect(await framesDrawn(tester), 0);
     expect(ticks, isEmpty);
 
     controller.jumpTo(39);
@@ -92,7 +80,7 @@ void main() {
     // 60 frames on the screen, 3 and 60 off it and 3 back on it, 16 ms each,
     // from the first tick on.
     expect(ticks.last, moreOrLessEquals((125 * 0.016) % 1, epsilon: 0.04));
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
   });
 
   testWidgets('what a clip cuts away stops, though it is painted', (
@@ -114,13 +102,13 @@ void main() {
         ),
       ),
     );
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
     controller.jumpTo(60);
     await pumpFrames(tester, 3);
-    expect(await _drawn(tester), 0);
+    expect(await framesDrawn(tester), 0);
     controller.jumpTo(20);
     await pumpFrames(tester, 3);
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
   });
 
   testWidgets('what lies outside the window stops', (tester) async {
@@ -134,10 +122,10 @@ void main() {
     );
     await tester.pumpWidget(at(900));
     await pumpFrames(tester, 3);
-    expect(await _drawn(tester), 0);
+    expect(await framesDrawn(tester), 0);
     await tester.pumpWidget(at(790));
     await pumpFrames(tester, 3);
-    expect(await _drawn(tester), 60);
+    expect(await framesDrawn(tester), 60);
   });
 
   for (final (name, hidden) in <(String, Widget Function(Widget, bool))>[
@@ -157,22 +145,49 @@ void main() {
     ) async {
       await tester.pumpWidget(_app(Align(child: hidden(pulse, true))));
       await pumpFrames(tester, 3);
-      expect(await _drawn(tester), 0);
+      expect(await framesDrawn(tester), 0);
       await tester.pumpWidget(_app(Align(child: hidden(pulse, false))));
       await pumpFrames(tester, 3);
-      expect(await _drawn(tester), 60);
+      expect(await framesDrawn(tester), 60);
       await tester.pumpWidget(_app(Align(child: hidden(pulse, true))));
       await pumpFrames(tester, 3);
-      expect(await _drawn(tester), 0);
+      expect(await framesDrawn(tester), 0);
     });
   }
+
+  testWidgets('an endless effect of a MotionSymbol stops with its row', (
+    tester,
+  ) async {
+    final motion = SymbolEffectMotion()..add(0, const BreatheSymbolEffect());
+    Widget at(double left) => _app(
+      Stack(
+        children: [
+          Positioned(
+            left: left,
+            child: MotionSymbol(
+              motion: motion,
+              child: const SizedBox.square(dimension: 40),
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(at(0));
+    expect(await framesDrawn(tester), 60);
+    await tester.pumpWidget(at(-100));
+    await pumpFrames(tester, 3);
+    expect(await framesDrawn(tester), 0);
+    await tester.pumpWidget(at(0));
+    await pumpFrames(tester, 3);
+    expect(await framesDrawn(tester), 60);
+  });
 
   testWidgets('a muted TickerMode over it keeps it muted', (tester) async {
     await tester.pumpWidget(
       _app(TickerMode(enabled: false, child: Align(child: pulse))),
     );
     await pumpFrames(tester, 3);
-    expect(await _drawn(tester), 0);
+    expect(await framesDrawn(tester), 0);
   });
 
   testWidgets('a page around it that paints again leaves it running, and '
