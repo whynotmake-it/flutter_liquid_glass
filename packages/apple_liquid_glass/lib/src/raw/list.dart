@@ -37,14 +37,16 @@ export 'package:apple_liquid_glass/motion/animation.dart' show LayoutPlanner;
 /// most 0.3 s, and [onReorderItem] hears where it went, as Flutter's
 /// `onReorderItem` does: the index the row had and the index it has once
 /// moved. A cancel, or [ids] changed by the app during the drag, puts the
-/// rows back without a call.
+/// rows back without a call. Held at an end of what the scroll view around the
+/// list shows between the bars, the row scrolls it, as Flutter's
+/// `SliverReorderableList` does ([EdgeDraggingAutoScroller]).
 ///
 /// Fidelity. Fitted to the iOS 27.2 simulator's frames: the lift, the swap rule
 /// and the swap and release springs ([ListReorder]; list API passport, "Reorder
 /// drag"). Measured: the table's spring of response 0.3 for a change of the
 /// rows (list API passport, "Table animations"). Upward swaps mirror the
-/// downward ones, which were the ones captured. Not built: UIKit's scroll at
-/// the list's edges while a row is held.
+/// downward ones, which were the ones captured. The scroll at the list's ends
+/// has Flutter's speed: UIKit's was not measured.
 ///
 /// See also:
 ///
@@ -147,6 +149,16 @@ class _RawGlassListState() extends State<RawGlassList> {
   double _dropDistance = 0;
   bool _listening = false;
 
+  // The scroll view a held row scrolls at its ends, and where it stood as the
+  // row was picked up.
+  EdgeDraggingAutoScroller? _scroller;
+  ScrollPosition? _scrolls;
+  double _scrolledFrom = 0;
+  double _finger = 0;
+
+  // The default of Flutter's reorderable lists.
+  static const double _scrollPerPoint = 50;
+
   List<Object> get _shown => _order ?? widget.ids;
 
   @override
@@ -187,6 +199,7 @@ class _RawGlassListState() extends State<RawGlassList> {
 
   @override
   void dispose() {
+    _stopScrolling();
     _landed.removeListener(_endLanding);
     _settled.removeListener(_endArriving);
     super.dispose();
@@ -221,14 +234,55 @@ class _RawGlassListState() extends State<RawGlassList> {
       _slotTop = laid.top;
     });
     _motion.holdItem(t, id, laid);
+    _finger = y;
+    final scrollable = Scrollable.maybeOf(context, axis: Axis.vertical);
+    if (scrollable != null && scrollable.axisDirection == AxisDirection.down) {
+      _scroller = EdgeDraggingAutoScroller(
+        scrollable,
+        velocityScalar: _scrollPerPoint,
+      );
+      _scrolledFrom = scrollable.position.pixels;
+      _scrolls = scrollable.position..addListener(_scrolled);
+    }
     return true;
   }
 
+  void _stopScrolling() {
+    _scroller?.stopAutoScroll();
+    _scroller = null;
+    _scrolls?.removeListener(_scrolled);
+    _scrolls = null;
+  }
+
+  // The row stays under the finger as the content passes below it.
+  void _scrolled() => _move(_motion.clock.now, _finger);
+
+  // The finger, with the held row's [height] around it, scrolls once that
+  // passes what shows between the bars.
+  void _scrollAt(double y, double height) {
+    final scroller = _scroller;
+    final box = scroller?.scrollable.context.findRenderObject();
+    if (scroller == null || box is! RenderBox || !box.hasSize) return;
+    final bars = MediaQuery.paddingOf(scroller.scrollable.context);
+    if (height + bars.vertical > box.size.height) return;
+    scroller.startAutoScrollIfNecessary(
+      Rect.fromLTRB(
+        0,
+        y - height / 2 - bars.top,
+        0,
+        y + height / 2 + bars.bottom,
+      ),
+    );
+  }
+
   void _move(double t, double y) {
+    _finger = y;
     final id = _held;
     final laid = id == null ? null : _motion.laidOut(id);
     if (id == null || laid == null) return;
-    final top = _rowStart + y - _fingerStart;
+    _scrollAt(y, laid.height);
+    final scrolled = (_scrolls?.pixels ?? 0) - _scrolledFrom;
+    final top = _rowStart + y - _fingerStart + scrolled;
     _motion.holdItem(
       t,
       id,
@@ -255,6 +309,7 @@ class _RawGlassListState() extends State<RawGlassList> {
   void _drop(double t, {required bool moves}) {
     final id = _held;
     if (id == null) return;
+    _stopScrolling();
     final from = widget.ids.indexOf(id);
     final to = _shown.indexOf(id);
     final drawn = _motion.item(id).rect.top;

@@ -258,6 +258,78 @@ void main() {
     expect(tester.getRect(_row('Two')).top, two.top);
   });
 
+  testWidgets('a row held at an end of the list scrolls it and stays under '
+      'the finger, then lands where it was taken', (tester) async {
+    iPhoneWithoutSafeArea.apply(tester);
+    await tester.pumpWidget(const _List(count: 40));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    final height = tester.getRect(_row('Row 1')).height;
+    final from = tester.getCenter(_grip('Row 1'));
+    final finger = await tester.startGesture(from);
+    await tester.pump();
+    final view = tester.getRect(find.byType(Scrollable));
+    await finger.moveBy(Offset(0, view.bottom - 60 - from.dy));
+    await tester.pumpMotionFrames(60);
+    expect(scroll.position.pixels, 0);
+
+    await finger.moveBy(const Offset(0, 50));
+    await tester.pumpMotionFrames(60);
+    final scrolled = scroll.position.pixels;
+    expect(scrolled, greaterThan(200));
+    expect(
+      tester.getRect(_row('Row 1')).center.dy,
+      closeTo(view.bottom - 10, 1),
+    );
+
+    await finger.moveBy(const Offset(0, -200));
+    await tester.pumpMotionFrames(30);
+    final still = scroll.position.pixels;
+    await tester.pumpMotionFrames(30);
+    expect(scroll.position.pixels, still);
+    expect(
+      tester.getRect(_row('Row 1')).center.dy,
+      closeTo(view.bottom - 210, 1),
+    );
+    await finger.up();
+    await tester.settleMotion();
+    final (_, to) = tester.state<_ListState>(find.byType(_List)).moves.single;
+    expect(to, closeTo(1 + (still + view.bottom - 210 - from.dy) / height, 1));
+
+    final top = await tester.startGesture(
+      tester.getCenter(_grip('Row 1')),
+    );
+    await tester.pump();
+    await top.moveTo(Offset(from.dx, view.top + 10));
+    await tester.pumpMotionFrames(120);
+    expect(scroll.position.pixels, lessThan(still));
+    await top.up();
+    await tester.settleMotion();
+  });
+
+  testWidgets('a held row scrolls the list where a bar begins, not under it', (
+    tester,
+  ) async {
+    iPhoneWithoutSafeArea.apply(tester);
+    tester.view.padding = FakeViewPadding(
+      bottom: 80 * tester.view.devicePixelRatio,
+    );
+    await tester.pumpWidget(const _List(count: 40, box: true));
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    final height = tester.getRect(_row('Row 1')).height;
+    final edge = tester.getRect(find.byType(Scrollable)).bottom - 80;
+    final from = tester.getCenter(_grip('Row 1'));
+    final finger = await tester.startGesture(from);
+    await tester.pump();
+    await finger.moveTo(Offset(from.dx, edge - height / 2 - 2));
+    await tester.pumpMotionFrames(30);
+    expect(scroll.position.pixels, 0);
+    await finger.moveBy(const Offset(0, 12));
+    await tester.pumpMotionFrames(30);
+    expect(scroll.position.pixels, greaterThan(50));
+    await finger.up();
+    await tester.settleMotion();
+  });
+
   testWidgets('the grip holds the touch against the scroll around the list', (
     tester,
   ) async {
