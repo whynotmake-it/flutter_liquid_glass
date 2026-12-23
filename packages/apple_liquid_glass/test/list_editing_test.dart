@@ -372,6 +372,29 @@ void main() {
     _expectRead(tester, indexes: [0], labels: ['Three']);
     semantics.dispose();
   });
+
+  testWidgets('a row that deletes keeps its content as editing starts and '
+      'ends', (tester) async {
+    var made = 0;
+    Widget app({required bool editing}) => listHost(
+      GlassListEditing(
+        editing: editing,
+        child: GlassListSection(
+          children: [
+            GlassListRow(
+              title: _Content(onMade: () => made++),
+              accessories: [GlassListAccessory.delete(onPressed: () {})],
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final editing in [false, true, false]) {
+      await tester.pumpWidget(app(editing: editing));
+      await tester.settleMotion();
+    }
+    expect(made, 1);
+  });
 }
 
 RenderObject _probeOf(WidgetTester tester, String title) {
@@ -407,4 +430,21 @@ void _expectRead(
   );
   expect(readIndexes, indexes);
   expect(readLabels, labels);
+}
+
+class const _Content({required final VoidCallback onMade})
+    extends StatefulWidget {
+  @override
+  State<_Content> createState() => _ContentState();
+}
+
+class _ContentState() extends State<_Content> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onMade();
+  }
+
+  @override
+  Widget build(BuildContext context) => const Text('One');
 }

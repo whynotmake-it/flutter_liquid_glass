@@ -22,7 +22,8 @@ enum SwipeRelease() {
   /// It settles open on its actions.
   opens,
 
-  /// It sweeps off and its first action runs: a full swipe.
+  /// Its first action runs, a full swipe: a destructive trailing one sweeps
+  /// the row off, any other sends it home.
   performs,
 }
 
@@ -435,10 +436,10 @@ final class SwipeActionsMotion({super.clock}) extends Motion {
     _leadingCommitted = false;
     switch (release) {
       case SwipeRelease.performs:
-        if (leading) {
-          moveTo(t, 0);
-        } else {
+        if (!leading && trailingDestructive) {
           moveTo(t, -rowWidth, velocity: velocity);
+        } else {
+          moveTo(t, 0);
         }
         _performing = true;
       case SwipeRelease.opens:

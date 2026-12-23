@@ -82,7 +82,9 @@ class const GlassSwipeActionsStyle({
 /// points a second, by how far it stands open below that; a full swipe
 /// ([trailingFullSwipe], [leadingFullSwipe]) commits only as the finger
 /// moves the row most of its width and performs the side's first action on
-/// release, as UIKit's `performsFirstActionWithFullSwipe`; a quick short
+/// release, as UIKit's `performsFirstActionWithFullSwipe`: a destructive
+/// trailing one with the row swept off, for the app to remove, any other with
+/// the row on its way home; a quick short
 /// flick only opens the row. A tap on the open row closes it, and so does a
 /// scroll, or a swipe of another row of the same `GlassListSection` or
 /// `GlassSliverListSection`. A [controller] opens and closes it from code
@@ -127,7 +129,7 @@ class const GlassSwipeActionsStyle({
 /// to the iOS 27.2 simulator's frames: the springs (swipe actions passport,
 /// "Springs and the presentation layer"). NEAR: UIKit's strip trails the row by
 /// a few points under a finger; the buttons' fade follows their scale; a
-/// leading full swipe's row springs home where UIKit's jumps and its strip
+/// row a full swipe sends home springs there where UIKit's jumps and its strip
 /// collapses over 0.8 s; the separator moves with the row, where a table keeps
 /// it in place; a stretched action's content moves to its edge in the commit's
 /// frame, where UIKit's moves inside the commit's animation, on a curve not
@@ -156,7 +158,9 @@ class const GlassSwipeActions({
   /// The leading actions, the first at the leading edge.
   final List<GlassSwipeAction> leading = const [],
 
-  /// Whether a full swipe performs the first trailing action.
+  /// Whether a full swipe performs the first trailing action: a
+  /// [GlassSwipeAction.destructive] one sweeps the row off, for the app to
+  /// remove, and any other sends it home.
   final bool trailingFullSwipe = true,
 
   /// Whether a full swipe performs the first leading action.

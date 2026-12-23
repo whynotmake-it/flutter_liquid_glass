@@ -838,4 +838,95 @@ void main() {
       }
     });
   });
+
+  group('a full swipe past the commit', () {
+    Widget row(List<GlassSwipeAction> trailing, {String title = 'Message'}) =>
+        WidgetsApp(
+          color: const Color(0xFF000000),
+          builder: (context, _) => GlassTestScope(
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: 402,
+                child: GlassSwipeActions(
+                  trailing: trailing,
+                  child: GlassListRow(title: Text(title)),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    Future<void> swipe(WidgetTester tester) async {
+      await tester.drag(
+        find.text('Message'),
+        const Offset(-390, 0),
+        touchSlopX: 0,
+      );
+      await tester.settleMotion();
+    }
+
+    for (final destructive in [false, true]) {
+      testWidgets('performs a ${destructive ? 'destructive ' : ''}trailing '
+          'action once and leaves the row ${destructive ? 'off' : 'at home'}', (
+        tester,
+      ) async {
+        final log = <String>[];
+        await tester.pumpWidget(
+          row([
+            GlassSwipeAction(
+              title: 'Act',
+              destructive: destructive,
+              onPressed: () => log.add('Act'),
+            ),
+          ]),
+        );
+        final home = tester.getTopLeft(find.text('Message')).dx;
+        await swipe(tester);
+        expect(log, ['Act']);
+        expect(
+          tester.getTopLeft(find.text('Message')).dx,
+          destructive ? home - 402 : home,
+        );
+      });
+    }
+  });
+
+  testWidgets('an open row whose actions go closes, and its controller tells '
+      'after the frame', (tester) async {
+    final controller = GlassSwipeActionsController();
+    addTearDown(controller.dispose);
+    Widget app({required bool acts}) => WidgetsApp(
+      color: const Color(0xFF000000),
+      builder: (context, _) => GlassTestScope(
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 402,
+            child: ListenableBuilder(
+              listenable: controller,
+              builder: (context, child) => GlassSwipeActions(
+                controller: controller,
+                trailing: [
+                  if (acts) GlassSwipeAction(title: 'Flag', onPressed: () {}),
+                ],
+                child: child!,
+              ),
+              child: const GlassListRow(title: Text('Message')),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(acts: true));
+    final home = tester.getTopLeft(find.text('Message')).dx;
+    controller.open();
+    await tester.settleMotion();
+    expect(tester.getTopLeft(find.text('Message')).dx, lessThan(home - 40));
+    await tester.pumpWidget(app(acts: false));
+    await tester.settleMotion();
+    expect(tester.takeException(), isNull);
+    expect(tester.getTopLeft(find.text('Message')).dx, home);
+    expect(controller.openSide, isNull);
+  });
 }

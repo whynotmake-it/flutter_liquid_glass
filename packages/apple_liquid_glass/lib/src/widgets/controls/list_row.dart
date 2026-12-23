@@ -520,17 +520,18 @@ class _GlassListRowState() extends State<GlassListRow> {
     final held = menus == null
         ? row
         : _held(context, menus, row, editing: editing, id: id);
-    if (edit != _EditKind.delete) return held;
+    if (delete == null) return held;
     return GlassSwipeActions(
       trailingFullSwipe: false,
       controller: _swipe,
       trailing: [
-        GlassSwipeAction(
-          title: GlassLocalizations.of(context).deleteLabel,
-          destructive: true,
-          onPressed: delete!.onPressed!,
-          confirm: delete.confirm,
-        ),
+        if (edit == _EditKind.delete)
+          GlassSwipeAction(
+            title: GlassLocalizations.of(context).deleteLabel,
+            destructive: true,
+            onPressed: delete.onPressed!,
+            confirm: delete.confirm,
+          ),
       ],
       child: held,
     );

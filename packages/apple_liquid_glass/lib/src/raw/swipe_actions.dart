@@ -8,6 +8,7 @@ import 'package:apple_liquid_glass/motion_laws.dart';
 import 'package:apple_liquid_glass/src/foundation/direction.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 export 'package:apple_liquid_glass/motion_laws.dart' show GlassSwipeSide;
@@ -47,11 +48,12 @@ final class const GlassSwipeAction({
   ///
   /// While the answer is pending the row stands where the action left it,
   /// open or swept off by a full swipe, and takes no swipe, tap or close.
-  /// True runs [onPressed]: a tapped row then closes, a swept row stays
-  /// swept for the app to remove. False brings the row back closed, and so
-  /// does an error, which goes to [FlutterError.reportError]. A drag another
-  /// finger has in flight as it starts ends there, and the row settles as a
-  /// release with no speed leaves it.
+  /// True runs [onPressed]: a tapped row then closes, a row swept off by a
+  /// [destructive] action stays off for the app to remove. False brings the
+  /// row back closed, and so does an error, which goes to
+  /// [FlutterError.reportError]. A drag another finger has in flight as it
+  /// starts ends there, and the row settles as a release with no speed leaves
+  /// it.
   ///
   /// Flutter: `Dismissible.confirmDismiss`. UIKit: the handler's
   /// `completionHandler(actionPerformed)`. NEAR: how UIKit's list returns a
@@ -206,6 +208,15 @@ class GlassSwipeActionsController() extends ChangeNotifier {
     _changedAfterFrame();
   }
 
+  void _sideChanged() {
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      _changedAfterFrame();
+    } else {
+      _changed();
+    }
+  }
+
   void _changedAfterFrame() {
     if (_scheduled || openSide == _heard) return;
     _scheduled = true;
@@ -249,10 +260,11 @@ class GlassSwipeActionsController() extends ChangeNotifier {
 /// [trailingFullSwipe] (or [leadingFullSwipe]) the row follows the finger
 /// past its actions, and a move that takes it far enough commits with
 /// UIKit's step (trailing) or resistance (leading): released there it
-/// performs the first action, as UIKit's `performsFirstActionWithFullSwipe`;
-/// brought back under the commit it goes by the release rule above. A
-/// release never commits, so a quick flick that ends short only opens the
-/// row ([SwipeActionsMotion]).
+/// performs the first action, as UIKit's `performsFirstActionWithFullSwipe`:
+/// a destructive trailing one with the row swept off, any other with the row
+/// on its way home. Brought back under the commit it goes by the release rule
+/// above. A release never commits, so a quick flick that ends short only opens
+/// the row ([SwipeActionsMotion]).
 /// Crossing into the commit plays a light impact and
 /// leaving it a selection tick, the nearest Flutter has to the "confirm in"
 /// and "confirm out" patterns UIKit plays there; a `MotionHapticScope` turns
@@ -296,6 +308,9 @@ class GlassSwipeActionsController() extends ChangeNotifier {
 ///  * [GlassSwipeAction], one of its actions.
 ///  * [SwipeActionsMotion], how the row and its actions move.
 ///  * [SwipeGroup], which keeps one row of a list open.
+///  * [Dismissible], which asks for a key as this does in a list whose rows
+///    come and go: without one the row after a removed one takes its place
+///    swept off.
 class const RawGlassSwipeActions({
   /// The trailing actions, the first at the trailing edge.
   required final List<GlassSwipeAction> trailing,
@@ -310,7 +325,9 @@ class const RawGlassSwipeActions({
   /// The leading actions, the first at the leading edge.
   final List<GlassSwipeAction> leading = const [],
 
-  /// Whether a full swipe performs the first trailing action.
+  /// Whether a full swipe performs the first trailing action: a
+  /// [GlassSwipeAction.destructive] one sweeps the row off, for the app to
+  /// remove, and any other sends it home.
   final bool trailingFullSwipe = true,
 
   /// Whether a full swipe performs the first leading action.
@@ -493,6 +510,10 @@ class _RawGlassSwipeActionsState() extends State<RawGlassSwipeActions> {
       oldWidget.controller?._detach(this);
       widget.controller?._hold(this);
     }
+    if (_side case final side?
+        when _actionsOf(leading: side == GlassSwipeSide.leading).isEmpty) {
+      _close();
+    }
   }
 
   @override
@@ -524,7 +545,7 @@ class _RawGlassSwipeActionsState() extends State<RawGlassSwipeActions> {
     _side = side;
     final controller = widget.controller;
     if (controller != null && identical(controller._row, this)) {
-      controller._changed();
+      controller._sideChanged();
     }
   }
 
@@ -584,8 +605,7 @@ class _RawGlassSwipeActionsState() extends State<RawGlassSwipeActions> {
     );
     switch (result.release) {
       case SwipeRelease.performs:
-        // A leading full swipe springs the row home as it performs.
-        if (result.side == GlassSwipeSide.leading) {
+        if (_motion.offset.target == 0) {
           _group?.closed(this);
           _report(null);
         }
@@ -604,8 +624,8 @@ class _RawGlassSwipeActionsState() extends State<RawGlassSwipeActions> {
     _report(null);
   }
 
-  // Runs [action], asking its confirm first: a [swept] row a full swipe
-  // took off stays swept, another closes.
+  // Runs [action], asking its confirm first: a [swept] row stays where its
+  // full swipe sent it, another closes.
   void _act(GlassSwipeAction action, {required bool swept}) {
     if (_pending) return;
     final confirm = action.confirm;

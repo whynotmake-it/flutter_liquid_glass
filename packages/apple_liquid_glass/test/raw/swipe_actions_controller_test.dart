@@ -17,12 +17,14 @@ Widget _row(
   Future<bool> Function()? confirm,
   Future<bool> Function()? leadingConfirm,
   bool withLeading = true,
+  bool destructive = false,
 }) => RawGlassSwipeActions(
   key: ValueKey(name),
   controller: controller,
   trailing: [
     GlassSwipeAction(
       title: 'A',
+      destructive: destructive,
       confirm: confirm,
       onPressed: () => log.add('$name A'),
     ),
@@ -272,6 +274,7 @@ void main() {
           'row',
           log,
           controller: controller,
+          destructive: true,
           confirm: () => answer.future,
         ),
       ),
@@ -296,7 +299,14 @@ void main() {
     final log = <String>[];
     final answer = Completer<bool>();
     await tester.pumpWidget(
-      swipeHost(_row('row', log, confirm: () => answer.future)),
+      swipeHost(
+        _row(
+          'row',
+          log,
+          destructive: true,
+          confirm: () => answer.future,
+        ),
+      ),
     );
     await swipeRow(tester, 'row', -350);
     answer.complete(true);
@@ -466,6 +476,30 @@ void main() {
     });
   });
 
+  testWidgets('a trailing full swipe of an action that removes nothing springs '
+      'the row home while its confirm is pending', (tester) async {
+    final log = <String>[];
+    final controller = _controller();
+    final answer = Completer<bool>();
+    await tester.pumpWidget(
+      swipeHost(
+        _row(
+          'row',
+          log,
+          controller: controller,
+          confirm: () => answer.future,
+        ),
+      ),
+    );
+    await swipeRow(tester, 'row', -350);
+    expect(leftOf(tester, 'row'), closeTo(0, 0.5));
+    expect(controller.openSide, isNull);
+    expect(log, isEmpty);
+    answer.complete(true);
+    await tester.settleMotion();
+    expect(log, ['row A']);
+  });
+
   testWidgets('a leading full swipe whose confirm is pending reports the row '
       'closed as it springs home, and the answer adds nothing', (tester) async {
     final log = <String>[];
@@ -512,6 +546,7 @@ void main() {
             'row',
             log,
             controller: controller,
+            destructive: true,
             confirm: () => answer.future,
           ),
         ),
