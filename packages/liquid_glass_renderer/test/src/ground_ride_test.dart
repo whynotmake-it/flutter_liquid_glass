@@ -271,6 +271,40 @@ Widget _randomPage(_Look look, int seed) {
   );
 }
 
+// Cards with glass on them, each in a clip of its own, that leave past the top
+// of the screen as the page moves up, as a list's children do. A card's own
+// glass shows its photo, and nothing of any other card.
+Widget _cardsPage(_Look look) => _Ground(
+  color: look.color,
+  child: Stack(
+    clipBehavior: Clip.none,
+    children: [
+      for (var card = 0; card < 3; card++)
+        if (look.y + 20 + card * 170 + 150 > 0)
+          Positioned.fromRect(
+            key: ValueKey(card),
+            rect: Rect.fromLTWH(20, 20 + card * 170, 300, 150),
+            child: ClipRSuperellipse(
+              borderRadius: BorderRadius.circular(24),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (look.fresh case final frame?)
+                    RepaintBoundary(child: CustomPaint(painter: _Clear(frame))),
+                  RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _Rows(card * 9 + (card == 2 ? look.mark : 0)),
+                    ),
+                  ),
+                  _button(const Rect.fromLTWH(20, 80, 130, 50), look.tint),
+                ],
+              ),
+            ),
+          ),
+    ],
+  ),
+);
+
 // Frames of [seed]'s page: rests, moves along by whole and by broken pixels,
 // and changes on the page, below it and to its glass, alone and at once. With
 // [onGrid] it only moves by whole pixels of every copy and of its levels.
@@ -494,6 +528,49 @@ void runGroundRideTests(SubmittedSceneCapture binding) {
       }, skip: skipProperGlassTests);
     }
   }
+
+  testWidgets('cards of a list ride on as the ones before them leave', (
+    tester,
+  ) async {
+    final passes = <int>[];
+    final looks = [
+      ...still,
+      for (var i = 1; i <= 60; i++) _Look(y: -i * 6),
+      for (var i = 1; i <= 4; i++) _Look(y: -360, mark: i),
+    ];
+    final frames = await drawn(
+      tester,
+      looks,
+      page: _cardsPage,
+      after: (_) => passes.add(reports.last.passes),
+    );
+    expect(
+      passes.skip(still.length).take(60),
+      everyElement(0),
+      reason: '$passes',
+    );
+    expect(passes.last, isPositive);
+    final reference = await drawn(
+      tester,
+      [
+        for (final (index, look) in looks.indexed)
+          _Look(y: look.y, mark: look.mark, fresh: index),
+      ],
+      finishedShare: 0,
+      force: ReadForce.image,
+      page: _cardsPage,
+    );
+    final apart = [
+      for (final (index, frame) in frames.indexed)
+        largestDifference(frame, reference[index]),
+    ];
+    // NEAR: as glass whose page changes under it, above.
+    expect(
+      apart,
+      everyElement(lessThanOrEqualTo(binding.isFlutterTester ? 4 : 8)),
+      reason: '$apart',
+    );
+  }, skip: skipProperGlassTests);
 
   testWidgets('what changes below the ground leaves its glass as it was', (
     tester,

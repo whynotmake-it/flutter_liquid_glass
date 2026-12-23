@@ -324,18 +324,21 @@ final class GlassForm implements PlanScenery {
     dirty.add(site.order, _union(last.drawn, ask.drawn));
   }
 
+  // The facts of the sites a slot shows, this frame.
+  Map<PlanSite, SiteFacts> get _glassShown => _glassShownOrNull ??= {
+    for (final node in _siteNodes) node.site: node.facts,
+  };
+  Map<PlanSite, SiteFacts>? _glassShownOrNull;
+
   // Finds where each site may share a filter, once its rects are known.
   void _settleFloors() {
-    Map<PlanSite, SiteFacts>? glass;
+    _glassShownOrNull = null;
     for (final site in _sites) {
       site.settleFloor(site.ask.hidden ? -1 : floorOf(site));
       if (site.countSitesUnderFloor(_sites)) _sitesChanged = true;
       final pointwise = site.ask.pointwise && !site.ask.hidden;
       final copyFloor = pointwise
-          ? copyFloorOf(
-              site,
-              glass ??= {for (final node in _siteNodes) node.site: node.facts},
-            )
+          ? copyFloorOf(site, _glassShown)
           : site.order - 1;
       final node = pointwise && copyFloor >= 0 ? _flat[copyFloor] : null;
       if (site.settleCopyFloor(copyFloor, node)) _sitesChanged = true;
@@ -496,7 +499,7 @@ final class GlassForm implements PlanScenery {
 
   @override
   ReadSight sightOver(PlanGround ground, int order, Rect seen) =>
-      _SightWalk(ground.order, order, seen).from(_top!);
+      _SightWalk(ground.order, order, seen, _glassShown).from(_top!);
 
   @override
   int passesUnder(
