@@ -1,0 +1,6 @@
+import 'package:apple_liquid_glass_example/looks/pond_sheet.dart';
+
+late GlassSheetBackgroundDetails details;
+late double x;
+late double top;
+late double shift;

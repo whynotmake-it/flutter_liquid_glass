@@ -1,0 +1,102 @@
+---
+title: Text view
+description: Text of any length in a box of a fixed height, scrolling inside it.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="text_view/basic"
+  alt="A journal entry on a glass panel over a mountain lake scrolls under a finger. A finger held on the text raises a loupe and moves the cursor."
+/>
+
+## Use it
+
+A `GlassTextView` fills the box you give it, so give it a height: a `SizedBox`, an `Expanded`, a
+page. Straight in a column or a list it is as tall as its text and never scrolls.
+
+It draws no border, no fill and no placeholder. The text stands 8 points inside the top and bottom
+and 5 inside the sides, and scrolls when there is more of it than fits. A thin indicator shows while
+it moves. On a desktop Flutter adds its own scrollbar to that one; a `ScrollConfiguration` around the
+view takes it away, with a `ScrollBehavior` whose `buildScrollbar` returns its child.
+
+Like a [text field](/widgets/text-field/), it keeps its own text. `onChanged` gets it after every
+edit; pass a `controller` to fill it or read it from code, and a `scrollController` to scroll it.
+
+## Fill a page
+
+For an editor, make it the page's child, in a `SafeArea` that keeps it out from under the bar. The
+page ends at the keyboard, so the line being typed stays in view. Return starts a new line, which
+leaves no key to close the keyboard: put a button in the bar while the view has the focus.
+
+<Demo
+  id="text_view/page"
+  region="look"
+  alt="A note fills a page. While it is edited, a Done button stands in the navigation bar."
+/>
+
+## Ask for a placeholder or a limit
+
+The text view leaves out what a short field needs: a placeholder, `maxLength`, `inputFormatters`, a
+border, an error, `onTapOutside`, `contextMenuBuilder`. When you want one of them, let a text field
+fill a box instead. `expands: true` with `maxLines: null` scrolls the same way, without the
+indicator. Unlike the text view, it fails to lay out where nothing limits its height.
+
+<Demo
+  id="text_view/limit"
+  region="look"
+  alt="Text typed into a tall bordered field, with the number of characters left counted down below it."
+/>
+
+## Make it yours
+
+<Levels
+  stock="text_view/basic"
+  style="text_view/style"
+  raw="text_view/raw"
+  notes={{
+    stock: 'Text on a glass panel',
+    style: 'Text, cursor and room around it',
+    raw: 'Ruled paper that scrolls along',
+  }}
+/>
+
+`GlassTextViewStyle` holds the text's style, the cursor and the padding. The first two are a
+`WidgetStateProperty` over `focused`, `hovered` and `disabled`; a state you give null for falls
+through to the theme, then to iOS: body text in the label color, a cursor in the tint.
+
+<Params of="GlassTextViewStyle" />
+
+There is no builder, because there is no look to replace. Whatever you put behind the view shows
+through it. To draw along with the text, as the ruled paper does, build on `RawGlassTextField` with
+`expands: true` and hand its `scrollController` to your painter.
+
+## Accessibility
+
+- **Screen reader.** It reads as an editable text of several lines. Nothing on it says what it is
+  for, so give a `semanticLabel`.
+- **Text size.** The text grows with the reader's setting, without a cap, and the box stays as you
+  sized it.
+- **Keys.** Tab moves in and out; it types no tab. Focus from a keyboard draws a ring around the
+  box.
+
+## Test it
+
+```dart
+testWidgets('a note is kept', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: NotePage()));
+  await tester.enterGlassText(find.byType(GlassTextView), 'Water at dusk');
+  await tester.tap(find.text('Done'));
+  await tester.settleMotion();
+  expect(find.text('Saved'), findsOneWidget);
+});
+```
+
+## Reference
+
+<Params of="GlassTextView" />
+
+<ApiIndex />

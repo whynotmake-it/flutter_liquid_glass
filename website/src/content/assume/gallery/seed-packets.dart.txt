@@ -1,0 +1,14 @@
+import 'package:apple_liquid_glass_example/looks/seed_packets.dart';
+
+late List<SeedPacket> packets;
+late GlassListRowDetails details;
+late Widget packet;
+
+class PacketRow extends StatelessWidget {
+  const PacketRow(this.id, {super.key});
+
+  final Object id;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

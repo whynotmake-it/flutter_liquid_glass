@@ -1,0 +1,8 @@
+import 'package:glass_docs_demos/demos/testing_overview/beds.dart' as demo;
+
+class BedsPage extends StatelessWidget {
+  const BedsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const demo.BedsPage();
+}

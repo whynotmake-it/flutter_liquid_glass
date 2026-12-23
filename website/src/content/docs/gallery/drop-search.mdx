@@ -1,0 +1,58 @@
+---
+title: Drop search
+description: A search field with its magnifier in a drop of its own, which runs into the field while you type and parts from it when you are done.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/drop_search"
+  code="none"
+  alt="A tap on the field pulls the round magnifier into it and tints it coral. Sir is typed and the names that don't match fade, then the field is cleared and the drop parts from it again."
+/>
+
+At rest these are two bodies of glass, 14 points apart. Focus the field and the gap closes: the
+drop stretches toward the field, a neck forms, and the two become one shape with a tinted end.
+
+Editing, selection, the edit menu, the keyboard and the clear action are the job of
+`RawGlassSearchField`, which has no look at all. `DropSearch` is what its builder returns.
+
+## Worth taking
+
+**Fusing is a matter of distance.** Two islands of one `GlassContainer` run together once they are
+closer than its `spacing`. The look only changes the width of a box between them:
+
+```dart
+GlassContainer(
+  spacing: 10,
+  child: Row(
+    children: [
+      GlassIsland(id: 'magnifier', child: magnifier),
+      SizedBox(width: focused ? 0 : 14),
+      Expanded(child: GlassIsland(id: 'field', child: field)),
+    ],
+  ),
+)
+```
+
+**Focus arrives as a state, so animate where it changes.** The builder runs again when the field's
+states change. The look compares them in `didUpdateWidget` and flips its own flag inside
+`withGlassContainerAnimation`, so the gap, the tint and the glass move on the container's spring:
+
+```dart
+if (isFocused == focused) return;
+withGlassContainerAnimation(() => focused = isFocused);
+```
+
+**The placeholder listens to the controller.** It and the clear button sit in a
+`ValueListenableBuilder` on `GlassSearchFieldDetails.controller`, so a keystroke rebuilds those two
+and leaves the glass alone.
+
+Fake glass and the flat renderer never fuse bodies. There the drop slides up against the field and
+stands beside it.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/drop_search.dart" />
+
+See also: [Search field](/widgets/search-field/), [Containers](/glass/containers/),
+[Ink field](/gallery/ink-field/).

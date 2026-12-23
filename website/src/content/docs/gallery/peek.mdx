@@ -1,0 +1,69 @@
+---
+title: Peek and reactions
+description: A card that grows out of its button and is thrown back into it, and a bar of reactions that opens under a finger that never lifts.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="moves/peek"
+  code="none"
+  alt="A tap grows a button into a card with a photo, and a finger drags the card down to shrink it back. Then another button is held: a bar of reactions opens above it, the icon under the sliding finger swells, and letting go picks it."
+/>
+
+Two presentations that aren't in the library, built with what the library builds its own on.
+
+The peek has one pane of glass from start to end. The button stops drawing, the card starts at the
+button's rectangle, and the label fades while the photo comes in. Tap the button again while the card
+is shrinking and it turns around where it is.
+
+The reactions need something else: the finger that opened them has to go on and choose. Flutter's
+`Navigator` cancels every touch when a route is pushed. `PresentationPortal` pushes none, so the touch
+lives on.
+
+## Worth taking
+
+**Name what it grows out of.** A `MotionSourceBox` around the button and the same `MotionSource` on the
+`Presentation` tie the two together. The motion hears where the button is, also when the page scrolls
+under it:
+
+```dart
+PresentationPortal(
+  controller: peek,
+  presentation: presentation,
+  child: MotionSourceBox(
+    source: source,
+    child: GlassButton(onPressed: peek.present, child: const Text('Peek')),
+  ),
+)
+```
+
+**Decide by where a throw would land.** On release `Projection` adds the speed to the position. A short
+quick flick closes the card as a long slow drag does:
+
+```dart
+final exit = Projection.normal.exitFor(
+  dragged,
+  velocity.dy,
+  [ProjectionExit(threshold: panel.height / 3)],
+);
+```
+
+**Hand the finger on.** `Interaction.sequenced` starts a second interaction when the first one
+recognizes, on the same touch. Here a long press opens the bar, and a follower takes it from there:
+
+```dart
+LongPressInteraction(onStart: (t) => reactions.present())
+    .sequenced(FollowInteraction(follower))
+```
+
+The springs and sizes on this page are chosen by eye. Change them.
+
+The file takes its photos, `Wallpaper`, and its white text, `PhotoText`, from the example app. Put your
+own images and `Text` there.
+
+<Source path="packages/apple_liquid_glass/example/lib/motion/peek.dart" title="peek.dart" />
+
+See also: [Presenting over a page](/motion/presentations/), [Gestures](/motion/gestures/),
+[Context menu](/widgets/context-menu/), [A control of your own](/motion/own-control/).

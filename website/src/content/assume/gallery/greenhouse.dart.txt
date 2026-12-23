@@ -1,0 +1,8 @@
+late MotionValue<double> level;
+late bool night;
+late Widget page;
+
+enum Care() { light, heat, air }
+
+Care? open;
+void setState(VoidCallback change) {}

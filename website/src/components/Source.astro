@@ -1,0 +1,57 @@
+---
+/**
+ * Code of a file of the repository, or one region of it.
+ *
+ * <Source path="packages/apple_liquid_glass/example/lib/looks/lamp_switch.dart" />
+ */
+import { Code } from '@astrojs/starlight/components';
+import { fail, sourceOf } from '../lib/demos';
+import { sourceUrl } from '../site.mjs';
+
+interface Props {
+  path: string;
+  region?: string;
+  title?: string;
+  /** Folds code longer than this many lines behind a button. */
+  fold?: number;
+}
+
+const { path, region, title, fold = 60 } = Astro.props;
+const sample = sourceOf(path, region);
+if (!sample) fail(Astro.url.pathname, `no source ${path}${region ? `#${region}` : ''}`);
+const lines = sample?.text.split('\n').length ?? 0;
+const folded = lines > fold;
+---
+
+{
+  sample && (
+    <div class:list={['source not-content', { folded }]}>
+      {folded ? (
+        <details>
+          <summary>
+            <span class="show">Show all {lines} lines</span>
+            <span class="hide">Show less</span>
+          </summary>
+        </details>
+      ) : null}
+      <div class="code">
+        <Code code={sample.text} lang="dart" title={title ?? path.split('/').pop()} />
+      </div>
+      <a class="file" href={sourceUrl(path, sample.startLine)}>
+        {path}
+      </a>
+    </div>
+  )
+}
+
+<style>
+  .source { position: relative; margin: 1.5rem 0 2rem; display: flex; flex-direction: column; }
+  .folded .code { max-height: 30rem; overflow: hidden; mask-image: linear-gradient(#000 75%, transparent); }
+  .folded:has(details[open]) .code { max-height: none; mask-image: none; }
+  details { order: 2; margin-top: 0.6rem; }
+  summary { display: inline-block; list-style: none; cursor: pointer; color: var(--edge); font-size: 0.92rem; }
+  .hide, details[open] .show { display: none; }
+  details[open] .hide { display: inline; }
+  .file { order: 3; margin-top: 0.5rem; font-size: 0.82rem; color: var(--quiet); text-decoration: none; overflow-wrap: anywhere; }
+  .file:hover { color: var(--edge); text-decoration: underline; }
+</style>

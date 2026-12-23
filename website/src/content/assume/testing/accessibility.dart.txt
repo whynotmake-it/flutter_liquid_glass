@@ -1,0 +1,59 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:glass_docs_demos/demos/testing_overview/beds.dart' as demo;
+
+class BedsPage extends StatelessWidget {
+  const BedsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const demo.BedsPage();
+}
+
+class GardenApp extends StatelessWidget {
+  const GardenApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => WidgetsApp(
+    color: brand,
+    builder: (context, child) => GlassScope(child: child!),
+    pageRouteBuilder: <T>(settings, builder) =>
+        GlassPageRoute<T>(settings: settings, builder: builder),
+    home: GlassTabScaffold(
+      tabs: [
+        GlassTab(
+          id: 'beds',
+          icon: const Icon(CupertinoIcons.square_grid_2x2),
+          label: const Text('Beds'),
+          builder: (context) => const BedsPage(),
+        ),
+        GlassTab(
+          id: 'plants',
+          icon: const Icon(CupertinoIcons.tree),
+          label: const Text('Plants'),
+          builder: (context) => const PlantsPage(),
+        ),
+      ],
+    ),
+  );
+}
+
+class PlantsPage extends StatelessWidget {
+  const PlantsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => GlassPageScaffold(
+    navigationBar: const GlassNavigationBar(title: Text('Plants')),
+    child: ListView(),
+  );
+}
+
+class NotesPage extends StatelessWidget {
+  const NotesPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const GlassPageScaffold(
+    child: GlassKeyboardBar(
+      bar: GlassTextField(placeholder: 'Add a note'),
+      child: GlassKeyboardDismissRegion(child: SizedBox.expand()),
+    ),
+  );
+}

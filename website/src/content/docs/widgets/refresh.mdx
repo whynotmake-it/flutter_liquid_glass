@@ -1,0 +1,162 @@
+---
+title: Pull to refresh
+description: The spinner a pull uncovers above a list. Eight ticks appear under the finger, turn while your future runs, and the content closes over them.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="refresh/basic"
+  alt="A finger pulls a list of letters down. Ticks appear one by one around a circle above it, start turning, and after a moment a new letter comes in at the top."
+/>
+
+## Use it
+
+`GlassSliverRefreshControl` is the first sliver of a `CustomScrollView`. `onRefresh` returns a
+future, and the ticks turn until it completes.
+
+Two things make it work:
+
+- **Physics that can be pulled.** The pull moves the content past its start. On Android, Windows and
+  Linux a list stops dead there, and a list shorter than the screen may not move at all.
+  `AlwaysScrollableScrollPhysics` over `BouncingScrollPhysics` covers both.
+- **Padding at the bottom only.** The control keeps the content clear of the navigation bar, so the
+  slivers after it start right below the bar. A `SliverSafeArea` with `top: false` around them keeps
+  the last row clear of a toolbar or the home indicator.
+
+If the future fails, the spinner goes away and the error goes where an unhandled one goes. Catch it
+in `onRefresh` when you have something to tell the user.
+
+## What a finger can do
+
+The ticks appear clockwise from the top as the content comes down. When the ring is whole, the
+refresh starts with a light impact, still under the finger. Let go, and the content settles 60 points
+lower until your future completes.
+
+- **How far.** The content comes down by about a fifth of the scroll view's height before the refresh
+  starts: 173 points in a view 874 points tall. A `title` makes that 198. The finger travels further
+  than the content, which resists it more and more.
+- **Only a finger starts it.** A flick that bounces past the top does not, and neither do a trackpad
+  and a wheel. An app that runs on a desktop needs a reload button as well.
+- **Holding on is fine.** Work that ends before the finger lifts gives the space back at once, and
+  the ticks turn until they are out of sight.
+
+At the end the ticks turn to the next half turn and vanish while the content closes over them, in a
+third of a second.
+
+## Refresh from code
+
+A reload button and a pull should end up in the same place. Hand the control a
+`GlassRefreshController`:
+
+<Demo
+  id="refresh/controller"
+  region="look"
+  alt="A tap on the reload button in the bar slides the list of departures down and shows the turning ticks, and the list closes again."
+/>
+
+`GlassRefreshController.beginRefreshing` makes room for the spinner above the content without moving
+what is on the screen, and it does not call `onRefresh`: the work is yours to start. Scroll to 0 to
+show the spinner, or leave it out of sight when the user is reading further down.
+`GlassRefreshController.endRefreshing` takes it away. While no control on the screen has the
+controller, both do nothing.
+
+`GlassRefreshController.isRefreshing` is true for a pull too, and the controller tells its listeners
+when it changes, so a button can dim itself. Dispose the controller with your `State`.
+
+Leave out `onRefresh` when the end isn't a future, such as a socket that says when it is in sync. A
+pull then turns the ticks until you call `endRefreshing`. Listen to the controller to hear that one
+has started:
+
+```dart
+GlassSliverRefreshControl(controller: refresh)
+```
+
+<Aside type="caution" title="One of the two is required">
+A control with neither `onRefresh` nor a controller could never end, and an assert says so.
+</Aside>
+
+## Add a line of text
+
+`title` puts one line under the spinner. It says what is loading or how old the content is, and it
+makes the control 81.33 points tall:
+
+<Demo
+  id="refresh/style"
+  region="look"
+  alt="A pull on a greenhouse page shows mint ticks with the line Reading the sensors below them, and the readings change."
+/>
+
+`GlassRefreshControlStyle.color` is the ticks', the same while pulled and while turning. Without it
+they are black under the finger and gray while they turn (white and gray in dark), whatever label
+colors your theme has. `GlassRefreshControlStyle.titleTextStyle` is merged over the title's own style,
+12 points in the theme's label color. Put the style in `GlassThemeData.styles` to change every control
+of the app.
+
+## Make it yours
+
+<Levels
+  stock="refresh/basic"
+  style="refresh/style"
+  raw="refresh/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'A color and a line of text',
+    raw: 'A sun that rises with the pull',
+  }}
+/>
+
+`RawGlassSliverRefreshControl` has the pull, the haptic, the hold and the way back. You give it an
+`extent`, the height it holds open while the work runs, and a `builder` for what stands there:
+
+<Fields of="GlassRefreshDetails" />
+
+`reveal` goes from 0 to 1 as the pull uncovers the control, and `spin` holds a `GlassRefreshSpin`:
+
+<Fields of="GlassRefreshSpin" />
+
+The builder runs when a refresh starts and when it ends, not while the finger pulls. What moves is in
+the two listenables, so pass them to a painter's `repaint`, as the sun does. You can also leave the
+spin alone and drive an animation of your own: [a sprout that grows](/gallery/sprout-refresh/) is one.
+
+## Accessibility
+
+- **Screen reader.** It hears "Loading..." when a refresh starts, in the language of
+  `GlassLocalizations`. A pull is hard to do with a screen reader on, so offer a reload button as
+  well.
+- **The title.** A screen reader skips it, and it stays at 12 points and one line at every text size.
+  Don't put anything there that is not said elsewhere.
+
+## What it costs
+
+The ticks step eight times a second, as on iOS, and only they repaint. A spinner that is scrolled out
+of sight asks for no frames, and neither does one at rest.
+
+## Test it
+
+`pullGlassRefresh` pulls until the refresh starts, lets go and waits for it to end:
+
+```dart
+testWidgets('a pull brings the new letters', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: LettersPage()));
+  await tester.pullGlassRefresh(find.byType(CustomScrollView));
+  expect(find.text('Jonah'), findsOneWidget);
+});
+```
+
+## Reference
+
+### GlassSliverRefreshControl
+
+<Params of="GlassSliverRefreshControl" />
+
+### RawGlassSliverRefreshControl
+
+<Params of="RawGlassSliverRefreshControl" />
+
+<ApiIndex />

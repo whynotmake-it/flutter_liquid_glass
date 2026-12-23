@@ -1,0 +1,5 @@
+bool on = false;
+late double lit;
+late Size size;
+
+Widget lamp(ValueListenable<double> progress) => const SizedBox();

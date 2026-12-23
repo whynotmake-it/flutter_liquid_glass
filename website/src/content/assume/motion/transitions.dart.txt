@@ -1,0 +1,16 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final place = MotionValue(Offset.zero);
+final lift = MotionValue<double>(1);
+final shown = MotionValue<double>(1);
+final hasText = ValueNotifier(false);
+late Widget card;
+late Widget panel;
+final presence = Presence(openAnimation: Spring.bouncy);
+
+class ClearButton extends StatelessWidget {
+  const ClearButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => card;
+}

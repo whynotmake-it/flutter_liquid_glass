@@ -1,0 +1,59 @@
+---
+title: Pond sheet
+description: A glass sheet with water at its foot. The waves run as you drag it, and the handle is a leaf that turns over from detent to detent.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/pond_sheet"
+  code="none"
+  alt="A sheet stands halfway up a page, under a photo of a mountain lake, with blue waves at its foot and a green leaf for a handle. A finger pulls it up: the waves run, then sink away as the sheet fills, and the leaf turns over. A pull down brings them back."
+/>
+
+Pull the sheet up and two layers of water run along its lower edge. At the top the sheet docks to
+the screen, turns from glass to a solid page, and the pond is gone. Pull it down and it is back.
+
+There is no widget here. `pondSheet` is one `GlassSheetStyle` value with two builders. Hand it to
+`showGlassSheet`, or put it in the theme and every sheet of the app gets its pond:
+
+```dart
+GlassScope(
+  theme: GlassThemeData(styles: [pondSheet]),
+  child: app,
+)
+```
+
+## Worth taking
+
+**Paint over the stock background.** `GlassSheetBackground` knows how to be glass while the sheet
+floats and a page once it docks. The pond is a painter stacked on top of it, cut to the same shape by
+the sheet.
+
+**The finger is the clock.** The phase of the waves is the height of the sheet. The water runs while
+the height changes, faster under a faster finger, and lies still with it. A sheet at rest draws no
+new frames:
+
+```dart
+final height = details.frame.value.rect!.height;
+final y = top + math.sin(x / 46 + height / 40 + shift) * 9;
+```
+
+**Leave with the glass.** `details.fill` runs from 0 to 1 as the sheet docks. The water uses what is
+left of it for its opacity, so it never stands on a solid page:
+
+```dart
+final alpha = 0.22 * (1 - details.fill.value);
+```
+
+**A handle is a picture in a band.** The sheet keeps the 44 point target, the semantics and the tap
+that steps through the detents. `GlassSheetStyle.dragHandleBuilder` fills the inside, and
+`detents.indexOf(detent)` is all the leaf needs to know which way up it goes.
+
+The leaf is `leafPath` from `leaf_gauge.dart`, which you find in [Greenhouse](/gallery/greenhouse/). Take
+it along, or draw a handle of your own.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/pond_sheet.dart" />
+
+See also: [Sheet](/widgets/sheet/), [Presentations](/motion/presentations/), [Theme](/guide/theme/).

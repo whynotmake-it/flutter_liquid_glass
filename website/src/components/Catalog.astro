@@ -1,0 +1,151 @@
+---
+/** Every page of a topic under its lead demo, which plays in the row the reader looks at. */
+import { getCollection } from 'astro:content';
+import { leadIn, mediaOf, stagedDemo } from '../lib/demos';
+import { topics } from '../nav.mjs';
+import { href } from '../site.mjs';
+
+interface Props {
+  topic: string;
+  /** Shows one group alone. */
+  group?: string;
+  headings?: boolean;
+  /** Fills the page, for the index of a topic. */
+  wide?: boolean;
+}
+
+const { topic: id, group: only, headings = true, wide = false } = Astro.props;
+const docs = new Map((await getCollection('docs')).map((entry) => [entry.id.replace(/\/index$/, ''), entry]));
+const topic = topics.find((topic) => topic.id === id)!;
+const groups = topic.groups
+  .filter((group) => !only || group.title === only)
+  .map((group) => ({
+    title: group.title,
+    pages: group.pages.flatMap((page) => {
+      const entry = docs.get(page.slug);
+      if (!entry) return [];
+      const demo = leadIn(entry.body);
+      const media = demo ? mediaOf(demo) : null;
+      const frame = media?.frame ?? (demo ? stagedDemo(demo)?.frame : undefined) ?? 'stage';
+      return [{ ...page, about: entry.data.description?.match(/^.*?\.(?= |$)/)?.[0] ?? entry.data.description, demo, media, frame }];
+    }),
+  }))
+  .map((group) => {
+    const some = group.pages.filter((page) => page.frame === 'phone').length > group.pages.length * 0.3;
+    const phones = group.pages.filter((page) => page.frame === 'phone');
+    return {
+      ...group,
+      some,
+      phones: phones.length > group.pages.length * 0.7,
+      shortest: Math.max(0.5, ...phones.flatMap(({ media }) => (media ? [media.width / media.height] : []))),
+    };
+  })
+  .filter((group) => group.pages.length > 0);
+const file = (demo: string, media: NonNullable<ReturnType<typeof mediaOf>>, theme: 'light' | 'dark', extension: string) =>
+  href(`/media/${demo}.${media.themes.includes(theme) ? theme : media.themes[0]}.${extension}?${media.digest.slice(0, 8)}`);
+---
+
+<div class:list={['catalog not-content', { wide }]}>
+  {
+    groups.map((group) => (
+      <section>
+        {headings && <h2 id={group.title.toLowerCase().replaceAll(' ', '-')}>{group.title}</h2>}
+        <ul class:list={{ phones: group.phones, some: group.some && !group.phones }} style={group.phones && `--ratio:${group.shortest.toFixed(3)}`}>
+          {group.pages.map((page) => (
+            <li class:list={[page.frame, { foot: page.foot }]} style={page.media && `--own:${(page.media.width / page.media.height).toFixed(3)}`}>
+              <a href={href(`/${page.slug}/`)}>
+                <span class="shot">
+                  {page.media &&
+                    (['light', 'dark'] as const).map((theme) => (
+                      <img
+                        class={`on-${theme}`}
+                        src={file(page.demo!, page.media!, theme, 'webp')}
+                        width={page.media!.width}
+                        height={page.media!.height}
+                        alt=""
+                        loading="lazy"
+                        decoding="async"
+                        data-video={page.media!.video ? file(page.demo!, page.media!, theme, 'mp4') : undefined}
+                      />
+                    ))}
+                </span>
+                <strong>{page.title}</strong>
+                <span>{page.about}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  }
+</div>
+
+<style>
+  section { margin-top: 2.6rem; }
+  section + section { margin-top: 4rem; }
+  h2 { margin: 0 0 1.1rem; font-size: 1.6rem; font-weight: 640; color: var(--ink); }
+  ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 2.2rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+  a { display: grid; gap: 0.2rem; color: var(--quiet); text-decoration: none; font-size: 0.92rem; line-height: 1.45; }
+  .shot { position: relative; display: block; aspect-ratio: 2.2; margin-bottom: 0.6rem; border-radius: 0.8rem; overflow: hidden; background: var(--pane); }
+  .shot :global(:is(img, video)) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .phone .shot :global(:is(img, video)) { inset: 1.2rem auto auto 12%; width: 76%; height: auto; border-radius: 12.3% / 6.15%; corner-shape: squircle; }
+  .phone.foot .shot :global(:is(img, video)) { inset: auto auto 1.2rem 12%; }
+  .some .shot { aspect-ratio: 1.5; }
+  .phones { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); }
+  @media (min-width: 50rem) {
+    .wide .phones { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr)); }
+  }
+  .phones .shot { aspect-ratio: var(--ratio); border-radius: 12.3% / calc(12.3% * var(--ratio)); corner-shape: squircle; }
+  .phones .phone .shot :global(:is(img, video)) { inset: 0; width: 100%; height: 100%; border-radius: 0; object-position: top; }
+  .phones > li:not(.phone) { grid-column: span 2; }
+  .phones > li:not(.phone) .shot { aspect-ratio: var(--own, 4 / 3); border-radius: 1.2rem; }
+  :global([data-theme='light']) .on-dark, :global([data-theme='dark']) .on-light { display: none; }
+  strong { font-size: 1.05rem; font-weight: 620; color: var(--ink); }
+  a:hover strong { color: var(--edge); }
+</style>
+
+<script>
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const thrifty = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
+  const playing = new Map<HTMLElement, HTMLVideoElement>();
+  const wanted = new Map<HTMLElement, Set<string>>();
+
+  function play(link: HTMLElement) {
+    const image = [...link.querySelectorAll<HTMLImageElement>('img[data-video]')].find((image) => image.offsetWidth > 0);
+    if (!image || still.matches || playing.has(link)) return;
+    const video = Object.assign(document.createElement('video'), { src: image.dataset.video, muted: true, loop: true, playsInline: true });
+    playing.set(link, video);
+    video.addEventListener('playing', () => playing.get(link) === video && image.after(video), { once: true });
+    video.play().catch(() => {});
+  }
+  function stop(link: HTMLElement) {
+    playing.get(link)?.pause();
+    playing.get(link)?.remove();
+    playing.delete(link);
+  }
+  function want(link: HTMLElement, why: string, value: boolean) {
+    const reasons = wanted.get(link) ?? new Set();
+    wanted.set(link, reasons);
+    if (value) reasons.add(why);
+    else reasons.delete(why);
+    if (reasons.size > 0) play(link);
+    else stop(link);
+  }
+
+  const links = [...document.querySelectorAll<HTMLElement>('.catalog a')];
+  const looked = new IntersectionObserver(
+    (entries) => entries.forEach(({ target, isIntersecting }) => want(target as HTMLElement, 'looked at', isIntersecting && !thrifty())),
+    { rootMargin: '-42% 0px -48% 0px' },
+  );
+  for (const link of links) {
+    looked.observe(link);
+    link.addEventListener('pointerenter', () => want(link, 'under the pointer', true));
+    link.addEventListener('pointerleave', () => want(link, 'under the pointer', false));
+  }
+  new MutationObserver(() => {
+    for (const link of [...playing.keys()]) {
+      stop(link);
+      play(link);
+    }
+  }).observe(document.documentElement, { attributeFilter: ['data-theme'] });
+</script>

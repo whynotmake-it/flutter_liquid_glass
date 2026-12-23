@@ -1,0 +1,31 @@
+class CloseMark extends StatelessWidget {
+  const CloseMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class DutchGlassDelegate extends LocalizationsDelegate<GlassLocalizations> {
+  const DutchGlassDelegate();
+
+  @override
+  bool isSupported(Locale locale) => locale.languageCode == 'nl';
+
+  @override
+  Future<GlassLocalizations> load(Locale locale) async => const DefaultGlassLocalizations();
+
+  @override
+  bool shouldReload(DutchGlassDelegate old) => false;
+}
+
+class DateFormat {
+  DateFormat.MMMM(String locale);
+  DateFormat.yMMMM(String locale);
+  DateFormat.yMMMd(String locale);
+  String format(DateTime date) => '';
+}
+
+class NumberFormat {
+  NumberFormat.decimalPattern(String locale);
+  String format(num number) => '';
+}

@@ -1,0 +1,20 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './fuse.ts';
+---
+
+<Figure caption="Slide the capsules apart. The dashed lines are the top and the bottom both of them share. A blend of 24 points pushes past them by up to a quarter of it, so the glass swells at the seam. By the angle it stays straight, and the neck of a gap still rounds.">
+  <field-fuse>
+    <svg data-scene class="wide" viewBox="0 0 624 146" role="img" aria-label="Two capsules of one height overlap. With the same blend everywhere the seam bulges past their shared edges; with a blend by angle it stays flat." set:html={draw(start)} />
+    <div class="controls">
+      <label>gap between them <output data-unit=" pt">{start.gap} pt</output><input type="range" name="gap" min="-84" max="24" step="1" value={start.gap} /></label>
+    </div>
+  </field-fuse>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './fuse';
+
+  enliven('field-fuse', start, draw);
+</script>

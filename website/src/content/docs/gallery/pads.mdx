@@ -1,0 +1,66 @@
+---
+title: Glass pads
+description: Sixteen glass pads for as many fingers as you have. Each sinks, fills with color and sends a ring over the floor under the others.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="moves/pads"
+  code="none"
+  alt="A finger slides across a grid of glass pads. Each pad it crosses sinks and lights up in its color, and a ring spreads from it under the glass. Then two fingers hold two pads at once."
+/>
+
+Watch the pads you don't touch. The rings run over the floor below the glass, and every pad they pass
+under bends them at its edges. Nothing in the code asks for that: a painter draws circles, and glass
+does what glass does to whatever moves beneath it.
+
+Press Play and a pattern runs by itself.
+
+## Worth taking
+
+**A control can be two numbers.** A pad is a `Motion` that owns how pressed it is and where its finger
+lies. Its size, color and glow all come from those in one selection, which its `GlassSurface.live`
+reads. The release overshoots, so `pressed` dips below 0 for a moment: the pad may swell, but there is
+no light to give, so that part is clamped:
+
+```dart
+final lit = pressed.clamp(0.0, 1.0);
+final frame = GlassFrame(
+  shape: const LiquidRoundedSuperellipse(radius: 26),
+  scaleX: 1 - 0.08 * pressed,
+  scaleY: 1 - 0.08 * pressed,
+  tint: color,
+  tintAmount: 0.9 * lit,
+  glow: GlassTouchGlow(
+    wash: 0.06 * lit,
+    center: finger,
+    sigma: 0.6 * side,
+    spot: 0.6 * lit,
+  ),
+);
+```
+
+**Different springs down and up.** `Spring.snappy` for the press, so it keeps up with a drummer.
+`Spring.bouncy` for the release, so the pad rebounds.
+
+**Play it from code on the same clock.** The pattern presses a pad and schedules its release on the
+motion's own time with `Motion.at`, so sixteen pads need no timers of their own:
+
+```dart
+press.retarget(t, 1, spring: Spring.snappy);
+at(t + 0.11, release);
+```
+
+**One listener for all fingers.** The grid hears raw pointers and keeps a map from pointer to pad. A
+finger that slides off one pad and onto the next releases the first and plays the second, which a
+gesture detector on each pad could not do. A screen reader finds nothing in a bare `Listener`: wrap a
+pad that matters in `Semantics` with an `onTap`.
+
+`galleryItems` in this file are the example app's own bar buttons. Leave them out.
+
+<Source path="packages/apple_liquid_glass/example/lib/scenes/pads_page.dart" title="pads_page.dart" />
+
+See also: [Touch and glow](/glass/touch/), [Your own motion](/motion/motions/),
+[Gestures](/motion/gestures/).

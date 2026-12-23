@@ -1,0 +1,31 @@
+---
+import Rows from './api/Rows.astro';
+import { isBoilerplate, linkTo, pick, requireSymbol } from './api/model.mjs';
+import { docHtml } from './api/text.mjs';
+
+interface Props {
+  of: string;
+  only?: string[];
+  omit?: string[];
+  /** The static fields and constants in place of the instance's. */
+  statics?: boolean;
+}
+const { of, only, omit, statics = false } = Astro.props;
+const symbol = requireSymbol(of, 'Fields', Astro.url);
+const all = symbol.members.filter((member) => ['field', 'getter', 'setter'].includes(member.kind) && member.static === statics);
+const own = all.filter((member) => only?.includes(member.name) || !isBoilerplate(member));
+const fields = own.length > 0 ? own : all;
+const where = `${Astro.url.pathname}: <Fields of="${of}">`;
+if (fields.length === 0) throw new Error(`${where} finds no ${statics ? 'static ' : ''}fields`);
+const rows = pick(fields, { only, omit }, where).map((field) => ({
+  name: field.name,
+  id: field.id,
+  href: linkTo(field.id),
+  type: field.returns,
+  value: field.value,
+  deprecated: field.deprecated !== undefined,
+  html: docHtml(field.summary),
+}));
+---
+
+<Rows rows={rows} caption={`${statics ? 'Constants' : 'Fields'} of ${of}`} />

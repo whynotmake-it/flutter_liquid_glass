@@ -121,6 +121,29 @@ void main() {
     );
   });
 
+  test('a sample declares an assumed name itself', () async {
+    write(
+      'lib/src/own.dart',
+      doc([
+        'const level = 1.0;\n\nclass Full {}',
+        'show(Gauge(value: level));',
+      ]),
+    );
+    write(docSampleAssumptions, 'const level = 0.5;\n');
+    final report = await analyzeDocSamples(docs);
+    expect(report.failures, isEmpty);
+  });
+
+  test('main is a program, not a member', () async {
+    write('lib/src/main.dart', doc(['void main() {\n  setState(() {});\n}']));
+    final report = await analyzeDocSamples(docs);
+    expect(
+      report.failures.join('\n'),
+      "lib/src/main.dart:3: Undefined name 'setState'. "
+      '(undefined_unqualified_name_read)',
+    );
+  });
+
   test('a sample of the README or of a skill compiles, indented or not, '
       'with imports of its own', () async {
     write(

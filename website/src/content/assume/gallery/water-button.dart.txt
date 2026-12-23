@@ -1,0 +1,7 @@
+import 'package:apple_liquid_glass_example/looks/water_button.dart';
+
+late MotionValue<double> tank;
+late MotionValue<double> level;
+late Size size;
+late GlassButtonDetails details;
+late Widget water;

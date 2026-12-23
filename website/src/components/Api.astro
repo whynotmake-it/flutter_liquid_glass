@@ -1,0 +1,14 @@
+---
+import { linkTo, resolveName } from './api/model.mjs';
+
+interface Props {
+  name: string;
+}
+const { name } = Astro.props;
+const found = resolveName(name);
+if (!found || found.missing) {
+  throw new Error(`${Astro.url.pathname}: <Api> names \`${name}\`, which is not in the public API`);
+}
+---
+
+<a class="api-ref" href={found.url ?? linkTo(found.id)} data-api={found.url ? undefined : found.id}><slot><code>{name}</code></slot></a>

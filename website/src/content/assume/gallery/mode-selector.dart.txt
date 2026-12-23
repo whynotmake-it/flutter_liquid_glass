@@ -1,0 +1,11 @@
+import 'package:apple_liquid_glass_example/looks/day_track.dart';
+import 'package:apple_liquid_glass_example/looks/mode_selector.dart';
+
+late double height;
+late GlassSelectorDetails details;
+late List<Color> colors;
+late List<Mode> modes;
+late Size size;
+late TextDirection direction;
+late GlassSelectorItemDetails item;
+late Color resting;

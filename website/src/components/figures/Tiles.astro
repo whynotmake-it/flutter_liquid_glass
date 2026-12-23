@@ -1,0 +1,23 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './tiles.ts';
+---
+
+<Figure caption="Drag the drop. Above, the tiles of two fused shapes whose bend reaches 26 pixels in. Below, the ones the GPU draws, packed into rows. The rest share two constants, one for outside and one for deep inside, as glass with an even blur has them. The larger the glass, the smaller the part that is drawn.">
+  <field-tiles>
+    <svg class="wide" viewBox="0 0 544 400" role="img" aria-label="Two fused shapes under a grid of tiles. The tiles along their outline are marked, and lie packed in rows below.">
+      <g data-scene set:html={draw(start)} />
+      <g data-handle="x y" data-within="66 66 478 142" transform={`translate(${start.x} ${start.y})`} tabindex="0" role="button" aria-label="The drop. Drag it, or move it with the arrow keys">
+        <circle r="60" fill="transparent" />
+        <circle class="grip" r="8" fill="var(--red)" stroke="var(--ground)" stroke-width="2" />
+      </g>
+    </svg>
+  </field-tiles>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './tiles';
+
+  enliven('field-tiles', start, draw);
+</script>

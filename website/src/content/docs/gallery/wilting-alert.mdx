@@ -1,0 +1,59 @@
+---
+title: Wilting alert
+description: An alert with a potted sprout over the question, which wilts while you read it.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/wilting_alert"
+  code="none"
+  alt="A button opens an alert with a green sprout in a pot. The stem bows, bobs and turns yellow over the question, and Ask Ida closes it."
+/>
+
+It opens green. By the time you reach the buttons the stem has bent over and gone yellow, and the
+picture has answered the question.
+
+The alert is still `showGlassAlert`. `GlassAlertStyle.builder` replaces the card and nothing around it:
+the presentation dims the page, places the card, scales it in, takes Escape and Back, and closes when
+an action is chosen.
+
+```dart
+showGlassAlert(
+  context: context,
+  style: GlassAlertStyle(
+    builder: (context, details) => WiltingAlert(details: details),
+  ),
+  title: const Text('Leave the basil dry?'),
+  actions: actions,
+)
+```
+
+## Worth taking
+
+**Fade with the presentation.** The card is a surface of its own, so it has to leave when the alert
+does. `GlassAlertDetails.opacity` moves with the presentation, and a `MotionSelection` puts it into
+the frame of the glass:
+
+```dart
+final frame = MotionSelection(
+  () => GlassFrame(
+    shape: const LiquidRoundedSuperellipse(radius: 40),
+    opacity: details.opacity.value,
+  ),
+);
+```
+
+**Keep the buttons.** `GlassAlertActions` stands the actions side by side or in a column as iOS does,
+gives the default one the keyboard focus and lets a finger slide from one to the next.
+`GlassAlertFields` brings the text fields, if the alert has any. Your card goes around them.
+
+**Slow and loose reads as alive.** One spring of 1.6 seconds with half the damping bends the stem,
+turns the leaves and moves the color. It overshoots, and the sprout bobs. Only the color is clamped,
+since yellow has nothing past it.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/wilting_alert.dart" />
+
+See also: [Alert](/widgets/alert/), [Springs](/motion/springs/),
+[Presentations](/motion/presentations/).

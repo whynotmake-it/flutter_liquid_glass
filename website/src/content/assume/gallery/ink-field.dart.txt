@@ -1,0 +1,10 @@
+late GlassTextFieldDetails details;
+late Color accent;
+late MotionValue<double> line;
+late MotionValue<double> label;
+late bool focused;
+late bool climbs;
+late double middle;
+late double y;
+late Canvas canvas;
+late Paint ink;

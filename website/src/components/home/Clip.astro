@@ -1,0 +1,26 @@
+---
+/** A demo's recording alone, for pages that show many. */
+import { mediaOf, missingMedia } from '../../lib/demos';
+import Recording from '../Recording.astro';
+
+interface Props {
+  id: string;
+  alt: string;
+}
+const { id, alt } = Astro.props;
+const media = mediaOf(id);
+if (!media) missingMedia(Astro.url.pathname, id);
+---
+
+<demo-stage class:list={['clip', media?.frame]} style={media && `--ratio:${media.width}/${media.height}`}>
+  {media && <Recording id={id} media={media} alt={alt} />}
+</demo-stage>
+
+<style>
+  .clip { position: relative; display: block; overflow: hidden; aspect-ratio: var(--ratio, 39 / 78); border-radius: 0.9rem; background: var(--pane); isolation: isolate; }
+  .clip.phone { border-radius: 12.3% / 6.15%; corner-shape: squircle; }
+</style>
+
+<script>
+  import '../../scripts/demo-stage';
+</script>

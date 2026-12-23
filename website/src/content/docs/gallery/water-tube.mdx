@@ -1,0 +1,69 @@
+---
+title: Water tube
+description: A progress view as a tube of clear glass that fills with water, whose front swells while it runs.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/water_tube"
+  code="none"
+  alt="Water runs along a glass tube over desert dunes in three pushes, its rounded front swelling as it goes, until the count below reads 240 of 240 liters. Then the tube drains."
+/>
+
+The front of the water bulges and sinks as it runs, then holds still where it stops. It runs at one
+speed, a full tube a second, because `GlassProgressView` moves its bar that way and the water rides
+on the same fraction. A change that lands while another still runs adds its own speed to it.
+
+The builder in `GlassProgressViewStyle` is all it takes. The view still owns the value, the
+percentage a screen reader hears, and the fade as the bar leaves zero or returns to it.
+`WaterTube` draws a `GlassSurface` with `Glass.clear()` and paints inside it, since the default
+glass would frost what is behind the empty end.
+
+```dart
+GlassProgressView(
+  value: liters / 240,
+  semanticLabel: 'Water in the trough',
+  style: GlassProgressViewStyle(
+    builder: (context, details) => WaterTube(details: details),
+  ),
+)
+```
+
+`WaterTube` isn't in the package. Copy it from the file at the end of this page.
+
+## Worth taking
+
+**Tie the bulge to the distance.** It is a sine of how far the water has come, in points. While the
+bar moves the sine moves, and at rest there is no ticker to dispose of:
+
+```dart
+final swell = math.sin(filled / 9) * 2.5;
+```
+
+**Listen to two values with one painter.** The fraction moves the water and the opacity fades it.
+The painter merges them, and the widget is built once:
+
+```dart
+class Water(final GlassProgressViewDetails details) extends CustomPainter {
+  this
+    : super(
+        repaint: Listenable.merge([details.fraction, details.opacity]),
+      );
+
+  @override
+  void paint(Canvas canvas, Size size) {}
+
+  @override
+  bool shouldRepaint(Water oldDelegate) => details != oldDelegate.details;
+}
+```
+
+**Let the water uncover the bubbles.** Six circles sit at fixed places along the tube. Each is drawn
+once the front has passed it, so they seem to arrive with the water.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/water_tube.dart" />
+
+See also: [Progress and activity](/widgets/progress/), [GlassSurface](/glass/surface/), [Water
+button](/gallery/water-button/).

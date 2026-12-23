@@ -1,0 +1,18 @@
+class Editor extends _AppPage {
+  const Editor({super.key});
+}
+
+class Dial extends StatefulWidget {
+  const Dial({super.key});
+
+  @override
+  State<Dial> createState() => _DialState();
+}
+
+class _DialState extends State<Dial> {
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+late bool isCollapsed;
+late Widget archiveButton;

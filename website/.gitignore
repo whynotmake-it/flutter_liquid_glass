@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+src/generated/
+public/live/
+public/media/
+demos/build/
+demos/lib/registry.g.dart

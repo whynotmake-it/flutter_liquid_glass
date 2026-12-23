@@ -1,0 +1,68 @@
+---
+title: Blooming bar item
+description: Petals open behind the glyph of a toolbar button while a finger holds it, and stay open while the item is selected.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/bloom_item"
+  code="none"
+  alt="A finger presses the heart of a toolbar. Pink petals burst open behind it, overshoot and settle a little smaller when it lets go. A press on Share opens and closes a flower of its own."
+/>
+
+This look costs one line in the bar and touches nothing else in it:
+
+```dart
+GlassToolbar(
+  itemBuilder: (context, details) => BloomItem(details: details),
+  items: items,
+)
+```
+
+`GlassToolbar.itemBuilder` and `GlassNavigationBar.itemBuilder` build what stands inside the capsule.
+The capsule, its lift under a finger, the menu and what a screen reader hears stay the bar's. The
+builder also gets the content the bar would have drawn, as `GlassBarItemDetails.child`, so a look can
+add to the glyph and leave its size, weight and color alone.
+
+## Worth taking
+
+**Three states, one number.** Pressed is 1, selected is 0.8, everything else is 0. A bouncy spring
+takes the flower from any of them to any other, so letting go of an item you selected closes it by a
+fifth:
+
+```dart
+double get target => states.contains(WidgetState.pressed)
+    ? 1
+    : states.contains(WidgetState.selected)
+    ? 0.8
+    : 0;
+```
+
+**Paint outside your box.** The petals reach further than the glyph. A `CustomPaint` doesn't clip, so
+they spread over the capsule while the item keeps the width the bar gave it.
+
+**Clear the way for the selection.** The bar marks a selected item with a filled capsule, which is
+part of `child` and covers the petals. A transparent `tint` leaves the capsule out. The bar then draws
+the glyph white, which is lost on the yellow heart of the flower, so give the icon a color of its own:
+
+```dart
+GlassBarItem(
+  icon: Icon(
+    CupertinoIcons.heart,
+    color: liked ? const Color(0xFF7A1F3D) : null,
+  ),
+  semanticLabel: 'Like',
+  selected: liked,
+  tint: liked ? const Color(0x00FFFFFF) : null,
+  onPressed: toggle,
+)
+```
+
+Items with a text label and no icon get no flower.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/bloom_item.dart" />
+
+See also: [Bar items](/widgets/bar-items/), [Toolbar](/widgets/toolbar/),
+[Season tab bar](/gallery/season-bar/).

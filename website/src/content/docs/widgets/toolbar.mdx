@@ -1,0 +1,170 @@
+---
+title: Toolbar
+description: Glass capsules at the bottom of a page, for what the page can do now. They change shape as the page changes what it offers, and one of them can be a search field.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="toolbar/basic"
+  alt="Three capsules float over a photo. A tap fills the heart, a tap on the sliders turns the capsules into editing tools and a tinted Done, and Done turns them back."
+/>
+
+## Use it
+
+Pass a `GlassToolbar` to the `toolbar` of a `GlassPageScaffold`. Its `items` run from the leading side
+to the trailing one, and each is a [bar item](/widgets/bar-items/): a button, a menu, a control of
+your own, a search field or a spacer.
+
+To change what the toolbar offers, rebuild it with another list. The bar matches old items to new
+ones by key, then icon, then label. A match travels to its new place, the rest fade, and the capsules
+stretch, split and merge around them. In the demo above the sliders button is in both lists, so it
+moves instead of fading.
+
+Give an item a `key` when its icon changes but it stays the same button, like the heart.
+
+The toolbar floats over the content, 28 points from the sides and the bottom of an upright phone. In a
+window short in height, such as a phone on its side, it stands 24 points from the bottom, and it moves
+up where the system keeps a strip for itself, as Android's navigation buttons do. The scaffold keeps
+the last row clear of it. When the keyboard comes up, it covers the toolbar.
+
+Pages pushed as a [`GlassPageRoute`](/widgets/page-route/) share one toolbar, as they share one
+[navigation bar](/widgets/navigation-bar/#move-between-pages): its capsules turn into the next page's
+during the push. So a page has one toolbar. With two scaffolds on one route, the items of one
+[vanish](/widgets/page-scaffold/#use-it).
+
+## Space the items out
+
+<Demo
+  id="toolbar/spacers"
+  region="look"
+  alt="A segmented control spreads three buttons: one capsule, two capsules side by side, two at the ends, three spread evenly."
+/>
+
+Items next to each other share a capsule. A `GlassBarSpacer` between two of them splits it:
+
+- `GlassBarSpacer()` leaves the standard gap of 12 points.
+- `GlassBarSpacer.flexible()` pushes what follows it to the far side. Between two of them, the free
+  room is divided equally and each group stands in the middle of its part.
+- `GlassBarSpacer.fixed()` adds a width of your choice to the gap.
+
+A row too long for the screen loses its middle first: the items between the first and the last
+flexible spacer go into a menu behind an ellipsis at the end of the bar, then the trailing ones, then
+the leading ones. Within each of the three, an item's `visibilityPriority` decides who goes first, as
+in a [navigation bar](/widgets/bar-items/#when-the-room-runs-out). A search field never goes.
+
+## Switch to selecting
+
+<Demo
+  id="toolbar/select"
+  region="look"
+  alt="A tap on Select tints a Done button in the bar above and turns the record button into Share, a count and Delete. Taps on rows raise the count."
+/>
+
+Keep one flag in the page's state and build both bars from it. An item with `onPressed` null is
+disabled and dimmed, which suits Share and Delete while nothing is picked. If the page also has a tab
+bar, set `hidesTabBar` on the [scaffold](/widgets/page-scaffold/#hide-the-tab-bar) with the same flag.
+
+## Search from the bottom
+
+<Demo
+  id="toolbar/search"
+  region="look"
+  alt="A tap on the field between two buttons fades them out and widens the field. Typing filters the notes, and the close button brings the buttons back."
+/>
+
+`GlassBarItem.search` puts a search field in the row, on a capsule of its own. It fills the room
+between its neighbors. When it takes focus it widens and rises to 10 points above the keyboard, the
+other items fade, the navigation bar moves out of the way and a close button arrives. The close
+button and Escape clear the text and end the search. A tap elsewhere doesn't, so people can scroll
+the results.
+
+The field works on a `GlassSearchController`, which is a `TextEditingController` that also knows
+whether the search is open. Listen to it for the query. `GlassSearchController.openView` and
+`GlassSearchController.closeView` open and close the search from code.
+
+A toolbar takes one search item. Don't put a `GlassSearchField` into a custom item: the toolbar would
+not know that it is a search, and it asserts.
+
+On iOS the field heads for the height the system announces as the keyboard starts to move. On Android
+nothing is announced: the field follows the keyboard's height frame by frame, and trails a fast one by
+a frame or two, because Flutter reports the height after the system has moved the keyboard.
+
+## Make it yours
+
+<Levels
+  stock="toolbar/stock"
+  style="toolbar/style"
+  parts="toolbar/parts"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors, type and glass',
+    parts: 'Your own drawing for each item',
+  }}
+/>
+
+`GlassToolbar.styleFrom` builds a `GlassToolbarStyle` from plain colors. A `tint` on its `glass` fills
+every capsule but the prominent ones, which keep their own.
+
+<Fields of="GlassToolbarStyle" />
+
+`brightness` draws the whole toolbar, its menus and its search field in light or dark, whatever the
+page is. Use it over a photo or a map that doesn't follow the theme.
+
+`itemBuilder` draws the inside of each button and leaves the capsule, the touch and the morph to the
+bar. The captions in the third panel are one builder for all the items.
+
+### Sizes
+
+`metrics` takes a [`GlassBarMetrics`](/widgets/navigation-bar/#sizes). The stock set is
+`GlassBarMetrics.toolbar`, with capsules 48 points tall. A phone on its side gets
+`GlassBarMetrics.compactToolbar`, with 44. The scaffold makes room for the height you set.
+
+To stand a widget of your own above the toolbar, read the page's bottom padding from a context inside
+the scaffold's `child`. It ends where the toolbar begins, on every system and at every size:
+
+```dart
+Positioned(
+  right: GlassToolbar.sideInsetOf(context),
+  bottom: MediaQuery.paddingOf(context).bottom + 12,
+  child: child,
+)
+```
+
+To draw something like a toolbar yourself, ask for its measures: `GlassToolbar.heightOf`,
+`GlassToolbar.bottomInsetOf`, `GlassToolbar.sideInsetOf` and `GlassToolbar.metricsOf`. They come from
+the theme or from the window. A style you gave to one toolbar isn't in them.
+
+## Accessibility
+
+- **Screen reader.** The toolbar reads after the page's content, one node for each item. Give an item
+  with only an icon a `semanticLabel`. `closeSemanticLabel` renames the search's close button.
+- **Keys.** Tab stops at each item and the arrow keys move between neighbors. Space and Enter press
+  it.
+- **Leaving items.** An item that is on its way out takes no touch and isn't read.
+- **Right to left.** The first item stands at the right.
+
+## Test it
+
+```dart
+testWidgets('selecting offers delete', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: RecordingsPage()));
+  await tester.tap(find.text('Select'));
+  await tester.settleMotion();
+  expect(find.bySemanticsLabel('Delete'), findsOneWidget);
+});
+```
+
+`openGlassSearch` and `closeGlassSearch` drive the search field, and `enterGlassText` types into it.
+While capsules change, both the old and the new items are in the tree, so call `settleMotion` before
+you look for one.
+
+## Reference
+
+<Params of="GlassToolbar" />
+
+<ApiIndex />

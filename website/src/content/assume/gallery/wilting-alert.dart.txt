@@ -1,0 +1,4 @@
+import 'package:apple_liquid_glass_example/looks/wilting_alert.dart';
+
+late List<GlassAlertAction> actions;
+late GlassAlertDetails details;

@@ -1,0 +1,105 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import '../../components/api/api.css';
+import '../../components/api/page.css';
+import '../../components/api/index.css';
+import Rows from '../../components/api/Rows.astro';
+import { allSymbols, grouped, href, libraryName, libraryPath, linkTo, packages } from '../../components/api/model.mjs';
+import { sidebarFor } from '../../components/api/sidebar.mjs';
+import { docHtml, firstSentence } from '../../components/api/text.mjs';
+
+const symbols = allSymbols();
+const owners = packages();
+const libraries = owners.flatMap((owner: any) => owner.libraries.map((library: any) => ({ ...library, owner: owner.name })));
+const groups = grouped(symbols);
+const slugOf = (title: string) => title.toLowerCase().replace(/[^a-z]+/g, '-');
+const indexes = new Map(libraries.map((library: any, index: number) => [library.uri, index]));
+---
+
+<StarlightPage
+  frontmatter={{
+    title: 'API reference',
+    description: `Every public name of the three packages, ${symbols.length} of them, read out of the code.`,
+    tableOfContents: false,
+    prev: false,
+    next: false,
+    pagefind: false,
+  }}
+  sidebar={sidebarFor()}
+>
+  <style is:inline>:root{--api-name:9}[data-has-sidebar]{--sl-content-width:64rem}</style>
+  <api-filter>
+    <form class="api-filter" role="search" aria-label="Filter the names">
+      <label class="is-wide">
+        <span>Name</span>
+        <input type="text" name="q" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="gsw finds GlassSwitch" aria-describedby="api-count" />
+      </label>
+      <label>
+        <span>Kind</span>
+        <select name="kind">
+          <option value="">All kinds</option>
+          {groups.map((group: any) => <option value={slugOf(group.title)}>{group.title}</option>)}
+        </select>
+      </label>
+      <label>
+        <span>Library</span>
+        <select name="library">
+          <option value="">All libraries</option>
+          {
+            owners.map((owner: any) => (
+              <optgroup label={owner.name}>
+                {owner.libraries.map((library: any) => (
+                  <option value={library.uri.slice('package:'.length, -'.dart'.length)} data-index={indexes.get(library.uri)}>
+                    {libraryName(library.uri)}
+                  </option>
+                ))}
+              </optgroup>
+            ))
+          }
+        </select>
+      </label>
+    </form>
+    <div data-libraries>
+      {
+        owners.map((owner: any) => (
+          <section class="api-package">
+            <h2 id={owner.name}>{owner.name}</h2>
+            <p>{owner.description}</p>
+            <Rows
+              names
+              caption={`Libraries of ${owner.name}`}
+              rows={owner.libraries.map((library: any) => ({
+                name: libraryName(library.uri),
+                href: href(libraryPath(library.uri)),
+                word: `${library.exports.length} names`,
+                html: docHtml(firstSentence(library.doc)),
+              }))}
+            />
+          </section>
+        ))
+      }
+      <h2 id="names">All names</h2>
+    </div>
+    <p id="api-count" class="api-count" role="status"></p>
+    <div class="api-all">
+      {
+        groups.map((group: any) => (
+          <section data-group={slugOf(group.title)}>
+            <h3 id={slugOf(group.title)}>{group.title}</h3>
+            <ul>
+              {group.symbols.map((symbol: any) => (
+                <li data-l={symbol.libraries.map((uri: string) => indexes.get(uri)).join(' ')}>
+                  <a href={linkTo(symbol.id)} data-api={symbol.id}>{symbol.name}</a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      }
+    </div>
+  </api-filter>
+</StarlightPage>
+
+<script>
+  import '../../scripts/api-filter.ts';
+</script>

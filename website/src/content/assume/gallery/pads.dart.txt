@@ -1,0 +1,12 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late double pressed;
+late Color color;
+late Offset finger;
+late double side;
+late double t;
+late MotionValue<double> press;
+
+void at(double time, void Function(double t) reaction) {}
+
+void release(double t) {}

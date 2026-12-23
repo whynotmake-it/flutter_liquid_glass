@@ -1,0 +1,7 @@
+class RoomList extends _AppPage {
+  const RoomList({super.key});
+}
+
+class InviteRow extends _AppPage {
+  const InviteRow({super.key});
+}

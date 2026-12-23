@@ -1,0 +1,34 @@
+import 'package:go_router/go_router.dart';
+
+Photograph photoOf(String id) => photo;
+
+class Photograph {
+  const Photograph(this.id, this.name, this.image);
+
+  final String id;
+  final String name;
+  final ImageProvider image;
+}
+
+late Photograph photo;
+late VoidCallback open;
+late MotionSource source;
+late bool cropping;
+
+class PhotoPage extends StatelessWidget {
+  const PhotoPage(this.photo, {super.key});
+
+  final Photograph photo;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class AlbumPage extends StatelessWidget {
+  const AlbumPage({required this.onOpen, super.key});
+
+  final ValueChanged<Photograph> onOpen;
+
+  @override
+  Widget build(BuildContext context) => child;
+}

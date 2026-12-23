@@ -1,0 +1,12 @@
+final songs = ['North Face', 'Dry Season'];
+
+final selection = GlassListSelectionController<String>();
+
+void setState(VoidCallback change) => change();
+
+class QueuePage extends StatelessWidget {
+  const QueuePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

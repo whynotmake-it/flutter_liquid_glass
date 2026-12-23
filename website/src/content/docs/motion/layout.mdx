@@ -1,0 +1,212 @@
+---
+title: Layouts that animate
+description: Change a layout with setState inside withSpring, and every child slides to its new place, comes in or goes out.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Subtypes from '~/components/Subtypes.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="motion_layout/queue"
+  region="look"
+  alt="Songs of a queue slide past each other: a tapped one goes to the top, and Shuffle mixes them all."
+/>
+
+`MotionLayout` wraps the children of any layout and watches where they land. When a build puts a
+child somewhere else, the child is drawn where it was and slides over. You don't tell it what
+changed, and there is no list key, no index and no controller to keep in step with your data.
+
+## Wrap a layout
+
+Pass the children, and lay them out in `layoutBuilder` as you would without it: a `Column`, a `Wrap`,
+a `Row` with `Expanded`, a `Stack` with `Positioned`, a layout of your own. Two things matter:
+
+- Give each child a key that stays with its data. A child without one is known by its type and its
+  place, so in a list that reorders it would be taken for its neighbor.
+- Make the change inside `withSpring` or `withAnimation`. Without one the layout jumps, unless its
+  `planner` has an animation of its own.
+
+A change in the middle of a slide sets out from where the children are drawn, with their speed.
+
+The build that moves the children has to come in the frame of the `withSpring`. A `setState` in the
+closure does that. Data that comes back later, from a stream or a server, arrives in a frame of its
+own and jumps: put the `withSpring` around the `setState` that shows it, or give the planner an
+animation.
+
+What changes can be as much as you like. Children may come along with a new arrangement, and
+`layoutBuilder` may answer another layout than before: every child keeps its state on the way from a
+`Row` into a `Wrap`. Here six photos make a grid, and at the switch each gets a label that fills the
+rest of its line:
+
+<Demo
+  id="motion_layout/grid_list"
+  region="look"
+  alt="Photos in a grid move into a column when the list is picked, and names fade in beside them. Picking the grid sends them back, also halfway."
+/>
+
+A child keeps its own size while it slides. It is laid out once, at the new size, and drawn around
+the center of its moving frame. For a tile that should stretch with its frame, see
+[Draw a child yourself](#draw-a-child-yourself).
+
+### What it doesn't do
+
+- **Its own box takes the new size at once.** What stands below a `MotionLayout` that grows jumps.
+  Put it into the same `MotionLayout`, and it slides with the rest.
+- **An `Align` or a `Center` around it** moves the whole box when it shrinks, and takes the sliding
+  children along. Align the children inside `layoutBuilder` instead.
+- **The first build** puts every child in place without motion. So does a new size from outside, such
+  as a turned phone, unless the planner has an animation of its own.
+- **`Expanded`, `Flexible`, `Positioned` and `LayoutId`** work as direct children. Other widgets that
+  talk to their parent's layout, such as `TableCell`, don't reach it.
+
+## Choose how children come and go
+
+A new child fades in at its place. A removed one stays drawn, with its state, until it has faded out,
+though the others close up at once. A `LayoutPlanner` changes that. `LayoutPlanner.flip` takes the
+[pose](/motion/transitions/#put-a-look-in-one-value) a child arrives from and the one it leaves in.
+Give it an `animation` and every change of this layout moves on that one, whatever a `withSpring`
+says, so a bare `setState` is enough; `withoutAnimation` still jumps:
+
+<Demo
+  id="motion_layout/guests"
+  region="look"
+  alt="Name badges roll in one after another as guests are invited, and rise and blur away when they are tapped, while the others close up."
+/>
+
+Under Reduce Motion children come and go by their opacity alone.
+
+For full control, extend `LayoutPlanner` and return a `LayoutPlan` for each child. You get the whole
+`LayoutChange`: its time, its animation, and an entry per child that says whether it came, stayed or
+went.
+
+<Subtypes of="LayoutEntry" />
+
+This one lets the children set out one after another:
+
+```dart
+final class Cascade extends LayoutPlanner {
+  const Cascade();
+
+  @override
+  Map<Object, LayoutPlan> plan(LayoutChange change) {
+    var order = 0;
+    return {
+      for (final MapEntry(key: id, value: entry) in change.entries.entries)
+        id: LayoutPlan(
+          animation: change.animation,
+          delay: 0.02 * order++,
+          absent: entry is LayoutStaying
+              ? MotionPose.identity
+              : const MotionPose(scale: 0.8, opacity: 0),
+        ),
+    };
+  }
+}
+```
+
+A child you return no plan for moves on the animation of the change, and comes or goes without a
+pose.
+
+<Fields of="LayoutPlan" />
+
+## Animate a lazy list
+
+A `MotionLayout` builds all its children, and its `layoutBuilder` can't put them into a `ListView` or
+another scroll view. For a long list there is `SliverMotionList`, which goes into a
+`CustomScrollView`. It wants the ids of the whole data in order, and builds a row from its id:
+
+<Demo
+  id="motion_layout/inbox"
+  region="look"
+  alt="A page of reminders. New ones open a gap near the top, and tapped ones fade out while the rows below close up."
+/>
+
+Hand it a new list with every build, as the `[..._ids]` above does. The list compares the ids with
+those of the build before. If you change the list you gave it in place, both are the same object:
+the neighbors still slide, but a new row is there at once and a removed one is gone. Ids have to be
+equal by `==` and unique.
+
+Only what is in view moves. A row that scrolls in is placed without motion, a change further down
+moves nothing, and scrolling during a change carries the moving rows along. A row that has scrolled
+out of view loses its `State`, whatever `AutomaticKeepAlive` it asks for, so keep what has to last
+with your data.
+
+`raised` draws one row above the others, for a row under a finger, and `lowered` draws some below
+their neighbors. The list grows down or to the right; reversed lists aren't supported.
+
+If all you want is a list of settings or messages, `GlassSliverListSection` does this for its rows
+once you give it their `ids`.
+
+## Touches while things slide
+
+A sliding child takes touches where the layout put it, not where it is drawn, so that a second tap
+at the same spot hits what will be there. Set `hitPolicy` to `MotionHitPolicy.drawn` for things a
+finger catches in flight. A child that has left takes no touches and isn't read out.
+
+## Draw a child yourself
+
+`MotionLayout.maybeItemOf` gives a descendant of a child a `ValueListenable` of the `LayoutItem` it
+is drawn as: its `rect` in the layout, its `pose` and its `mask`. `MotionLayout.adoptItemOf` says
+you draw it yourself, and the layout then adds no transform of its own. That is how a glass tile
+stretches from a square to a row without being laid out in between: its `GlassSurface` takes the
+moving rect as its frame. The gallery shows it in [Grid to list](/gallery/grid-to-list/).
+
+`MotionLayout.leavingOf` tells a widget that its child has been removed and is on the way out. If
+your own exit takes longer than the layout's, hold the child with `MotionLayout.holdLeaveOf` and call
+what it returns when you are done.
+
+## Read the motion
+
+Give a `LayoutMotion` as `motion` when something outside the layout has to know where its children
+are, such as a marker that stays on one of them. The planner then goes to the motion, not to the
+layout:
+
+```dart
+final motion = LayoutMotion(planner: const LayoutPlanner.flip());
+late final marker = motion.select(
+  (layout) => layout.item(const ValueKey('Winter')).rect.bottomCenter,
+);
+```
+
+The layout knows its children by their keys. `item` is a child as it is drawn now, `laidOut` where
+it will end up, `bounds` the box around all that are there to stay, and `isLeaving` and `presence`
+tell of those that come and go. For a row under a finger, `holdItem` draws a child at the rect you
+say, whatever the layout does meanwhile, and `releaseItem` lets it travel to its place. `placeItem`
+puts a child somewhere for it to spring back, and `shiftItem` moves one along with something that
+moves in every frame.
+
+`LayoutMotion` needs no widgets. Call `layout` with a time and a map of rects, and it is a layout
+animation for a render object or a test.
+
+`onLayout` runs with every change after it has been planned. It comes before paint, so it may start
+values, but it must not rebuild.
+
+## Learn a size in time
+
+A `MotionMeasure` reports the size its child was laid out at, in the same frame and before paint:
+
+```dart
+MotionMeasure(
+  onSize: (time, size) => height.retarget(time, size.height),
+  child: details,
+)
+```
+
+It hears the first size too, and every later one. The `retarget` above lets the height grow from
+where it stood before the first layout; `snap` the first time if it should be right from the start.
+Set values from it, not state: a build has already happened in this frame.
+
+## Reference
+
+### MotionLayout
+
+<Params of="MotionLayout" />
+
+### SliverMotionList
+
+<Params of="SliverMotionList" />
+
+<ApiIndex />

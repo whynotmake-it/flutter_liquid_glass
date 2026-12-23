@@ -1,0 +1,10 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late PresentationPortalController peek;
+late PresentationPortalController reactions;
+late Presentation<Object?, Presented> presentation;
+late MotionSource source;
+late double dragged;
+late Offset velocity;
+late Rect panel;
+late PointerFollower follower;

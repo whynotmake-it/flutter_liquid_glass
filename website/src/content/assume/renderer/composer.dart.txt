@@ -1,0 +1,12 @@
+import 'dart:ui' as ui;
+
+class ParallaxLayer extends ContainerLayer {
+  double shift = 0;
+
+  @override
+  void addToScene(ui.SceneBuilder builder) {
+    engineLayer = builder.pushOffset(0, shift);
+    addChildrenToScene(builder);
+    builder.pop();
+  }
+}

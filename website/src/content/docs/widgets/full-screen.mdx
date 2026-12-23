@@ -1,0 +1,153 @@
+---
+title: Full-screen presentation
+description: Covers the whole window with a page of its own, bars and tabs included. For a task that needs all the room, such as a camera, a photo or a boarding pass.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="full_screen/basic"
+  alt="A tap on Boarding pass slides a page up over the whole screen with a code, the flight and the seat. Its close button slides it back down."
+/>
+
+## Use it
+
+`showGlassFullScreen` slides a page up over everything the app shows and returns a future. `Navigator.pop`
+closes it, and what you pass is the result.
+
+No gesture closes a page that slid up, so always give it a button that does. Android's back closes it as
+well, and its back gesture drags the page down under the finger.
+
+Use it where a [sheet](/widgets/sheet/) would be too small or too easy to dismiss. To go deeper into the
+same task, [push a page](/widgets/page-route/), which keeps the back button and the tab bar.
+
+`semanticLabel` names the page for a screen reader as it opens. `onDismissed` runs once it has gone,
+while the future completes as it starts to leave.
+
+The page goes on the app's outermost navigator, so glass on it needs a `GlassScope`
+[above that navigator](/guide/scope/#put-it-above-the-navigator). `level: PresentationLevel.page` puts it on
+the nearest navigator instead, which leaves the bars and tabs around that one in view.
+
+## Grow it out of a photo
+
+Give it the `MotionSource` of a `GlassZoomSource` and the page zooms out of that widget. It also gets a way
+back by hand: a drag down, a swipe from the leading edge or a pinch shrinks the page under the finger, and
+letting go sends it into the source.
+
+<Demo
+  id="full_screen/zoom"
+  region="look"
+  alt="A tap on a photo in a grid zooms it to the whole screen. A drag down shrinks the photo under the finger and lets it go back to its place in the grid."
+/>
+
+Match `GlassZoomSource.borderRadius` to the corners you draw, so the page starts from the same shape.
+Clip the photo outside the `GlassZoomSource`, as the demo does: the zoom stretches the source's child,
+and corners cut inside it would stretch along. The page below dims by 15 percent black, or by your
+`zoomDimmingColor`. The source is hidden meanwhile, and the page returns to wherever it is by then. A
+source that isn't on screen as the page opens leaves it to the `transition` below.
+
+A list in the page keeps its scrolling, and a drag down that begins at its top moves the page. The list
+has to be the page's primary scroll view for that: one without a `controller`, and on a desktop with
+`primary: true`. Any other list keeps every drag along its axis. To hold the gesture back in other
+cases, such as while a photo is zoomed in, answer `zoomDismissShouldBegin`, which is asked as each one
+starts:
+
+```dart
+showGlassFullScreen<void>(
+  context: context,
+  source: source,
+  zoomDismissShouldBegin: () => !zoomedIn,
+  builder: (context) => const PhotoPage(),
+)
+```
+
+The gestures are the same as on a pushed page that zooms, where [Pull it
+back](/widgets/page-route/#pull-it-back) describes them. Android's back gesture isn't one of them: the
+page shrinks into its source once the gesture is done.
+
+## Bring it in your own way
+
+`transition` replaces the slide. Extend `GlassFullScreenTransition` and wrap the page in something that
+follows the progress, from 0 to 1 and back:
+
+<Demo
+  id="full_screen/transition"
+  region="look"
+  alt="A tap on a camera button opens the viewfinder through a circle that grows from the button. Closing it shrinks the circle again."
+/>
+
+`GlassFullScreenTransition.build` runs when the page builds, so hand the motion to something that
+listens, such as a clipper's `reclip`, a `MotionTransition` or a painter. `select` turns it into a value of
+its own. `GlassFullScreenTransition.animation` is the spring it runs on, and the sheet's when you leave
+it out.
+
+`select` needs one more import, `package:apple_liquid_glass/motion.dart`. With a `source` on screen the page
+zooms, and the transition is for when there is none.
+
+<Values of="GlassFullScreenTransition" />
+
+## Let the page below show
+
+A full-screen page stands on the system background, and once it is up the page below stops building and
+painting. With `opaque: false` it has no background and the page below stays in view, without taking
+touches:
+
+<Demo
+  id="full_screen/overlay"
+  region="look"
+  alt="A tap on Lights out slides a dark veil with a moon and Good night up over an aurora photo, which stays visible through it. Not yet slides it away."
+/>
+
+## Ask before it closes
+
+`isDismissible: false` takes away Escape, the screen reader's dismiss and the zoom's gestures, without
+telling you of a try. Back and your code still close it.
+
+To ask first, put a `PopScope` in the page. While it refuses, back, Escape and a screen reader's dismiss
+call `onDismissAttempt`, and the zoom's gestures don't start:
+
+```dart
+showGlassFullScreen<void>(
+  context: context,
+  onDismissAttempt: () => showGlassToast(
+    context: context,
+    builder: (context, toast) => const GlassToast(title: Text('Save the photo first')),
+  ),
+  builder: (context) => PopScope(canPop: saved, child: const PhotoPage()),
+)
+```
+
+## Accessibility
+
+- **Screen reader.** The page reads as a dialog named by `semanticLabel`, and what is below is out of
+  reach.
+- **Keys.** Escape closes it. Focus stays inside.
+- **Reduce Motion.** A page with a source fades in place. One without still slides up.
+
+## Test it
+
+```dart
+testWidgets('the boarding pass closes', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: RidePage()));
+  await tester.tap(find.text('Boarding pass'));
+  await tester.settleMotion();
+  expect(find.byType(BoardingPass), findsOneWidget);
+
+  await tester.closeGlassFullScreen();
+  expect(find.byType(BoardingPass), findsNothing);
+});
+```
+
+`closeGlassFullScreen`, from `apple_liquid_glass_test`, goes back as Android's button does.
+`dragGlassZoomClosed` drags a page that zoomed back into its source.
+
+## Reference
+
+<Params of="showGlassFullScreen" />
+
+`glassFullScreenRoute` gives the same page as a route, for a router or for `Navigator.push`.
+
+<ApiIndex />

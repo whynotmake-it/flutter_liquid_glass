@@ -1,0 +1,2 @@
+int alerts = 2;
+int unread = 3;

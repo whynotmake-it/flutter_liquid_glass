@@ -1,0 +1,119 @@
+---
+title: Floating tab bar
+description: Floats a tab bar over pages your app keeps itself, such as a page view or a router's shell. It also floats a bar you built.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="floating_tab_bar/basic"
+  alt="Swipes turn full-screen photos of four places and the lens of the tab bar follows. A tap on the first tab runs back to the first place."
+/>
+
+## Use it
+
+`GlassFloatingTabBar` lays a [`GlassTabBar`](/widgets/tab-bar/) over the bottom of its `child`. You
+decide what the child is and when it changes: a `PageView`, an `IndexedStack`, the shell of a router.
+
+```dart
+GlassFloatingTabBar(
+  tabBar: GlassTabBar(
+    selectedIndex: tab,
+    onDestinationSelected: (index) => setState(() => tab = index),
+    destinations: destinations,
+  ),
+  child: IndexedStack(
+    index: tab,
+    children: [
+      for (final (index, page) in pages.indexed)
+        TickerMode(enabled: index == tab, child: page),
+    ],
+  ),
+)
+```
+
+The `TickerMode` tells the bar which page is in front, because an `IndexedStack` keeps the hidden ones
+running.
+
+If you have no pages yet, start with [`GlassTabScaffold`](/widgets/tab-scaffold/). It floats the
+same bar, keeps a stack of pages per tab and has a sidebar for wide windows.
+
+## Scroll clear of the bar
+
+The bar covers the bottom of the pages, so it adds the room it takes to the bottom padding of their
+`MediaQuery`, an accessory included. A `ListView` without a padding of its own reads it and can
+scroll its last row above the bar. In a `CustomScrollView`, wrap the slivers in a `SliverSafeArea`.
+
+Wrap the scroll view of each page in a `GlassContentScroll`. The bar then knows what scrolls under
+it: `GlassTabBar.minimizeBehavior` works, a tap on the status bar of an iPhone opens a minimized bar,
+and the content fades toward the bottom edge under the bar. It fades into `backgroundColor`, the
+system background unless you give the color your pages have. Nothing else is painted in that color.
+
+The bar follows one page at a time: the one shown last, as its `TickerMode` tells. The pages of a
+`PageView` need nothing, unless you keep them alive. Then wrap each in a `TickerMode` as well, or the
+bar can stay with a page out of sight.
+
+## Hide it on a page
+
+A page with `GlassPageScaffold.hidesTabBar` takes the bar away while it shows, as under a
+`GlassTabScaffold`. The bar fades, or turns into the page's own glass controls if they stand in a
+container with `GlassTabBar.maybeSlotOf`. That is described under
+[Turn it into a page's own controls](/widgets/tab-bar/#turn-it-into-a-pages-own-controls).
+
+## Float a bar of your own
+
+<Demo
+  id="floating_tab_bar/custom"
+  region="look"
+  alt="A date in a capsule of glass between two round buttons floats over a page of photos. The buttons turn the days; the page scrolls until its last photo stands above the bar."
+/>
+
+`GlassFloatingTabBar.custom` takes any widget as the `bar`, and its `height`:
+
+```dart
+GlassFloatingTabBar.custom(
+  height: DayBar.height,
+  bar: DayBar('Monday', onTurn: turn),
+  child: page,
+)
+```
+
+The pages get the same room, edge fade and `hidesTabBar` as with a stock bar. The bar stands where a
+tab bar would, 21 points above the bottom on a phone. Give `metrics` to change the insets.
+
+Three things a stock bar does by itself are yours to add:
+
+- **Turn into a page's controls.** Draw the bar's glass as a `GlassContainer` with
+  `slot: GlassTabBar.maybeSlotOf(context)`, as above. Without it the bar fades.
+- **Follow the scroll.** `GlassContentScroll.maybeFollowedOf` gives the scroll of the page in front, so
+  your bar can shrink as it moves.
+- **Open on a status bar tap.** `GlassContentScroll.maybeStatusBarTapsOf` notifies on each one. Only
+  iOS sends them.
+
+Read all three from a context inside the bar.
+
+## Test it
+
+The bar is a `GlassTabBar`, so the helpers of `apple_liquid_glass_test` drive it the same way:
+
+```dart
+testWidgets('a tab turns the page', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: Weather()));
+  await tester.selectGlassTab('Louise');
+  expect(find.text('-3'), findsOneWidget);
+});
+```
+
+`selectGlassTab` waits until nothing moves, the turn of the `PageView` included.
+
+## Reference
+
+<Params of="GlassFloatingTabBar" />
+
+### GlassFloatingTabBar.custom
+
+<Params of="GlassFloatingTabBar" constructor="custom" />
+
+<ApiIndex />

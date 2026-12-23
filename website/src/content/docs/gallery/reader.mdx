@@ -1,0 +1,66 @@
+---
+title: Reader
+description: A book page whose glass at the foot is a bar, a pill, a panel of text settings or a row of inks, whichever the reader needs.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="apps/reader"
+  alt="The page scrolls and the bar at its foot gathers into a small pill with the percentage read. Scrolling back brings the bar out again. A tap on the text button grows a panel out of it, a slider in the panel makes the letters larger, and a tap on a sentence turns the bar into four ink colors, one of which marks the sentence."
+/>
+
+This is the whole app but for its picture: `Photo` holds this site's, so give the cover one of your
+own. Open `ReaderPage` as a page of an app that has a `GlassScope` above its navigator, as in
+[Your first app](/guide/first-app/): without one, glass draws flat.
+
+## How it is built
+
+### One place, four tools
+
+What the glass at the foot of the page shows is one enum. Scrolling, a button and a tap on the text
+each only pick a value of it:
+
+<Source path="website/demos/lib/demos/apps/reader.dart" region="tools" title="What the glass is" />
+
+`UserScrollNotification` has a direction only while the reader scrolls. The scrubber moves the page
+with `jumpTo`, which gives it none, so the bar stays while you drag in it.
+
+### Islands with the same id are the same glass
+
+Each tool is a list of islands, each a `GlassIsland`, in one `GlassContainer`. The scrubber and the
+pill share the id `#pages`, and the text button and its panel share `#type`, so one flows into the
+other. An island with no partner in the next list looks for other glass within the container's
+`spacing`: the inks part from the scrubber and run back into it. The pill is farther than that from
+the two round buttons, so they fade out where they stand.
+
+The container stands in a `GlassSafeAreaBar`, so the text softens under the glass and the last line
+ends clear of it:
+
+<Source path="website/demos/lib/demos/apps/reader.dart" region="glass" title="The four layouts" />
+
+### The text takes the taps
+
+Every sentence is a `TextSpan` with a recognizer of its own, and a mark is its `backgroundColor`.
+The text size is a `ValueNotifier` that only the paragraphs and the size slider listen to, so a drag
+of that slider rebuilds nothing else:
+
+<Source path="website/demos/lib/demos/apps/reader.dart" region="text" title="A paragraph" />
+
+### The paper sets the glass
+
+A `GlassTraitsOverride` above the page gives it the brightness of the paper. Pick the night paper
+and the panel, its slider and its labels turn dark with it, in a light app too.
+
+## Take it further
+
+- Save the size, the paper and the marks, and pass them to the page that opens the book.
+- Open a list of chapters from the contents button with a `GlassMenuAnchor`. Put it beside the
+  container and not in it, because its button turns its own glass into the menu.
+- Wrap a paragraph in a `GlassContextMenu` to copy or share it. The sentences keep their taps.
+
+The widgets of this page: [containers and islands](/glass/containers/),
+[bars of your own](/widgets/safe-area-bar/), [slider](/widgets/slider/),
+[segmented control](/widgets/segmented-control/), [page scaffold](/widgets/page-scaffold/),
+[traits](/guide/traits/) and [text that rolls](/motion/text-and-symbols/).

@@ -1,0 +1,19 @@
+double position = 0;
+double loaded = 0;
+double length = 0;
+double balance = 0;
+double rate = 1;
+double volume = 0;
+
+class Song {
+  Future<void> seek(double seconds) async {}
+}
+
+final song = Song();
+
+class AlarmPage extends StatelessWidget {
+  const AlarmPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

@@ -1,0 +1,30 @@
+List<String> get tools => const [];
+class ToolButton extends StatelessWidget {
+  const ToolButton(this.tool, {super.key});
+
+  final String tool;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class LampPage extends StatefulWidget {
+  const LampPage({super.key});
+
+  @override
+  State<LampPage> createState() => throw UnimplementedError();
+}
+
+class LampPicture extends StatelessWidget {
+  const LampPicture({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class PulsingDot extends StatelessWidget {
+  const PulsingDot({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

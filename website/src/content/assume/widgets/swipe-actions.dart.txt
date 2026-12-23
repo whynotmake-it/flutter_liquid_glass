@@ -1,0 +1,10 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+
+final controller = GlassSwipeActionsController();
+
+class InboxPage extends StatelessWidget {
+  const InboxPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -36,8 +36,8 @@ final class DocSampleReport {
 /// 1. members of `abstract class DocSample extends State<StatefulWidget>`,
 ///    unless they are only instance variables (read as statements, where
 ///    they can read each other), one is a method without a body (a call
-///    such as `show(gauge);` read as a declaration, never resolved) or one
-///    is a `const` instance variable (a top-level constant);
+///    such as `show(gauge);` read as a declaration, never resolved), one is
+///    a `const` instance variable (a top-level constant) or one is `main`;
 /// 2. top-level declarations, as written (a class, say, which cannot be a
 ///    member);
 /// 3. the statements of an `async` method of that class;
@@ -75,8 +75,9 @@ Future<DocSampleReport> analyzeDocSamples(
     ..._samples(package.root, package.lib),
     ..._markdownSamples(package.root),
   ];
-  final assumptions = _Assumptions.read(
+  final assumptions = DocSampleAssumptions.read(
     File('${package.root}/$docSampleAssumptions'),
+    name: docSampleAssumptions,
   );
   for (final file in assumptions.sections.keys) {
     if (!samples.any((sample) => sample.file == file)) {
@@ -93,14 +94,11 @@ Future<DocSampleReport> analyzeDocSamples(
     for (final library in publicLibraries(package.lib))
       "import 'package:$own/$library';",
   ];
-  final written = <String, _Generated>{};
+  final written = <String, GeneratedDocSample>{};
   for (final sample in samples) {
-    final generated = _Generated.of(sample, imports, assumptions);
+    final generated = GeneratedDocSample.of(sample, imports, assumptions);
     if (generated == null) {
-      failures.add(
-        '${sample.file}:${sample.line}: the sample parses neither as '
-        'members, declarations, statements nor an expression.',
-      );
+      failures.add('${sample.file}:${sample.line}: $docSampleUnparsed');
       continue;
     }
     final path = '${out.path}/${sample.fileName}';
@@ -139,15 +137,27 @@ Future<DocSampleReport> analyzeDocSamples(
   return DocSampleReport(samples: samples.length, failures: failures);
 }
 
-final class _Sample {
-  const _Sample(this.file, this.line, this.lines);
+/// What fails a sample that has none of the shapes [analyzeDocSamples] reads.
+const docSampleUnparsed =
+    'the sample parses neither as members, declarations, statements nor an '
+    'expression.';
 
+/// The [lines] of a fenced Dart sample, without the indent of its fence. The
+/// first stands at [line] of [file].
+final class DocSample {
+  /// A sample at [line] of [file].
+  const DocSample(this.file, this.line, this.lines);
+
+  /// The path the sample's failures and its section of the assumptions name.
   final String file;
 
+  /// The line of [file] the sample starts at, from 1.
   final int line;
 
+  /// The sample as written.
   final List<String> lines;
 
+  /// A file name of the sample's own, for its generated file.
   String get fileName => '${file.replaceAll(_unsafe, '.')}.$line.dart';
 }
 
@@ -166,14 +176,14 @@ final _docPrefix = RegExp(r'^\s*/// ?');
 final _markdownOpen = RegExp(r'^(\s*)```dart\s*$');
 final _markdownClose = RegExp(r'^\s*```\s*$');
 
-List<_Sample> _samples(String root, String lib) {
+List<DocSample> _samples(String root, String lib) {
   final files = [
     for (final entity in Directory(lib).listSync(recursive: true))
       if (entity is File && entity.path.endsWith('.dart')) entity,
   ];
   files.sort((a, b) => a.path.compareTo(b.path));
   final base = Directory(root).absolute.uri.path;
-  final samples = <_Sample>[];
+  final samples = <DocSample>[];
   for (final file in files) {
     final relative = Uri.decodeComponent(
       file.absolute.uri.path.substring(base.length),
@@ -187,7 +197,7 @@ List<_Sample> _samples(String root, String lib) {
         end++;
       }
       samples.add(
-        _Sample(relative, start + 1, [
+        DocSample(relative, start + 1, [
           for (final line in lines.sublist(start, end))
             line.replaceFirst(_docPrefix, ''),
         ]),
@@ -198,7 +208,7 @@ List<_Sample> _samples(String root, String lib) {
   return samples;
 }
 
-List<_Sample> _markdownSamples(String root) {
+List<DocSample> _markdownSamples(String root) {
   final files = [
     File('$root/README.md'),
     if (Directory('$root/skills').existsSync())
@@ -207,7 +217,7 @@ List<_Sample> _markdownSamples(String root) {
   ].where((file) => file.existsSync()).toList();
   files.sort((a, b) => a.path.compareTo(b.path));
   final base = Directory(root).absolute.uri.path;
-  final samples = <_Sample>[];
+  final samples = <DocSample>[];
   for (final file in files) {
     final relative = Uri.decodeComponent(
       file.absolute.uri.path.substring(base.length),
@@ -223,7 +233,7 @@ List<_Sample> _markdownSamples(String root) {
         end++;
       }
       samples.add(
-        _Sample(relative, start + 1, [
+        DocSample(relative, start + 1, [
           for (final line in lines.sublist(start, end)) line.outdented(indent),
         ]),
       );
@@ -233,33 +243,118 @@ List<_Sample> _markdownSamples(String root) {
   return samples;
 }
 
-final class _Assumptions {
-  _Assumptions(this.shared, this.sections);
+/// A line of Dart that declares what samples assume, and where it was written.
+typedef AssumedLine = ({String file, int line, String text});
 
-  factory _Assumptions.read(File file) {
-    final shared = <(int, String)>[];
-    final sections = <String, List<(int, String)>>{};
-    if (!file.existsSync()) return _Assumptions(shared, sections);
-    var into = shared;
-    final lines = file.readAsLinesSync();
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      final header = _header.firstMatch(line);
+/// The names samples use but do not declare: the [shared] ones, which every
+/// sample sees, and those of the [sections] a `# <path>` header opens, which
+/// only the samples of that file see.
+final class DocSampleAssumptions {
+  DocSampleAssumptions._(this.shared, this.sections);
+
+  /// Reads [file], which failures call [name]. A missing file assumes
+  /// nothing.
+  factory DocSampleAssumptions.read(File file, {required String name}) {
+    final assumptions = DocSampleAssumptions._([], {});
+    var into = assumptions.shared;
+    for (final line in _read(file, name)) {
+      final header = _header.firstMatch(line.text);
       if (header != null) {
-        into = sections.putIfAbsent(header[1]!, () => []);
-      } else if (!line.startsWith('#')) {
-        into.add((i + 1, line));
+        into = assumptions.sections.putIfAbsent(header[1]!, () => []);
+      } else if (!line.text.startsWith('#')) {
+        into.add(line);
       }
     }
-    return _Assumptions(shared, sections);
+    return assumptions;
   }
 
-  static final _header = RegExp(r'^# (lib/\S+\.dart|\S+\.md)\s*$');
+  static final _header = RegExp(r'^# (lib/\S+\.dart|\S+\.mdx?)\s*$');
 
-  final List<(int, String)> shared;
+  static List<AssumedLine> _read(File file, String name) => [
+    if (file.existsSync())
+      for (final (index, text) in file.readAsLinesSync().indexed)
+        (file: name, line: index + 1, text: text),
+  ];
 
-  final Map<String, List<(int, String)>> sections;
+  /// The lines before the first header.
+  final List<AssumedLine> shared;
+
+  /// The lines under each header, by its path.
+  final Map<String, List<AssumedLine>> sections;
+
+  /// Adds the lines of [file], which failures call [name], to the section of
+  /// the samples of [path].
+  void addSection(String path, File file, {required String name}) {
+    final section = sections.putIfAbsent(path, () => []);
+    section.addAll(
+      _read(file, name).where((line) => !line.text.startsWith('#')),
+    );
+  }
+
+  /// The lines the samples of [file] see. A name of its section takes the
+  /// place of a shared one, and a [declared] name, which the sample declares
+  /// itself, the place of both.
+  List<AssumedLine> linesFor(
+    String file, {
+    Set<String> declared = const {},
+  }) {
+    final section = _without(sections[file] ?? const [], declared);
+    return [
+      ..._without(shared, {...declared, ..._topLevelNames(_code(section))}),
+      ...section,
+    ];
+  }
+
+  static List<String> _code(List<AssumedLine> lines) => [
+    for (final (file: _, line: _, :text) in lines)
+      if (text.startsWith('import ')) '' else text,
+  ];
+
+  static List<AssumedLine> _without(
+    List<AssumedLine> lines,
+    Set<String> names,
+  ) {
+    if (lines.isEmpty || names.isEmpty) return lines;
+    final parsed = parseString(
+      content: _code(lines).join('\n'),
+      throwIfDiagnostics: false,
+    );
+    final dropped = <int>{};
+    for (final declaration in parsed.unit.declarations) {
+      if (!_declaredNames(declaration).any(names.contains)) continue;
+      final first = parsed.lineInfo.getLocation(declaration.offset).lineNumber;
+      final last = parsed.lineInfo.getLocation(declaration.end).lineNumber;
+      dropped.addAll([for (var line = first; line <= last; line++) line - 1]);
+    }
+    return [
+      for (final (index, line) in lines.indexed)
+        if (!dropped.contains(index)) line,
+    ];
+  }
 }
+
+Set<String> _topLevelNames(List<String> lines) => {
+  for (final declaration in parseString(
+    content: lines.join('\n'),
+    throwIfDiagnostics: false,
+  ).unit.declarations)
+    ..._declaredNames(declaration),
+};
+
+Iterable<String> _declaredNames(CompilationUnitMember declaration) =>
+    switch (declaration) {
+      ClassDeclaration(:final namePart) => [namePart.typeName.lexeme],
+      EnumDeclaration(:final namePart) => [namePart.typeName.lexeme],
+      ExtensionTypeDeclaration(:final namePart) => [namePart.typeName.lexeme],
+      MixinDeclaration(:final name) ||
+      FunctionDeclaration(:final name) ||
+      TypeAlias(:final name) => [name.lexeme],
+      ExtensionDeclaration(:final name?) => [name.lexeme],
+      TopLevelVariableDeclaration(:final variables) => [
+        for (final variable in variables.variables) variable.name.lexeme,
+      ],
+      _ => const [],
+    };
 
 final class _Segment {
   const _Segment(this.from, this.count, this.file, this.line);
@@ -281,13 +376,21 @@ const _head =
 
 final _label = RegExp(r'^(\s*)[A-Za-z_]\w*:\s');
 
-final class _Generated {
-  _Generated(this.text, this.segments);
+/// The Dart library a sample is analyzed as.
+final class GeneratedDocSample {
+  GeneratedDocSample._(this.text, this._sample, this._segments);
 
-  static _Generated? of(
-    _Sample sample,
+  /// Wraps [sample] in the first shape it parses as (see
+  /// [analyzeDocSamples]), below [imports] and what [assumptions] declare for
+  /// its file; null when it parses as none.
+  ///
+  /// A line of the sample keeps its columns, so a position in the library is
+  /// one in the sample (see [sampleLine]). What the sample declares itself is
+  /// left out of the assumptions.
+  static GeneratedDocSample? of(
+    DocSample sample,
     List<String> imports,
-    _Assumptions assumptions,
+    DocSampleAssumptions assumptions,
   ) {
     final lines = [
       for (final line in sample.lines)
@@ -300,10 +403,11 @@ final class _Generated {
     ];
     final wrapped = _wrap(lines);
     if (wrapped == null) return null;
-    final declared = [
-      ...assumptions.shared,
-      ...?assumptions.sections[sample.file],
-    ];
+    final (:before, :body, :after) = wrapped;
+    final declared = assumptions.linesFor(
+      sample.file,
+      declared: before.isEmpty ? _topLevelNames(body) : const {},
+    );
     final out = <String>[
       "import 'package:flutter/widgets.dart' as $_prefix;",
       ...imports,
@@ -317,26 +421,25 @@ final class _Generated {
         out.add(line);
       }
     }
-    for (final (line, text) in declared) {
+    for (final (:file, :line, :text) in declared) {
       if (text.startsWith('import ')) {
-        segments.add(_Segment(out.length + 1, 1, docSampleAssumptions, line));
+        segments.add(_Segment(out.length + 1, 1, file, line));
         out.add(text);
       }
     }
-    for (final (line, text) in declared) {
+    for (final (:file, :line, :text) in declared) {
       if (!text.startsWith('import ')) {
-        segments.add(_Segment(out.length + 1, 1, docSampleAssumptions, line));
+        segments.add(_Segment(out.length + 1, 1, file, line));
         out.add(text);
       }
     }
-    final (:before, :body, :after) = wrapped;
     out.addAll(before);
     segments.add(
       _Segment(out.length + 1, body.length, sample.file, sample.line),
     );
     out.addAll(body);
     out.addAll(after);
-    return _Generated('${out.join('\n')}\n', segments);
+    return GeneratedDocSample._('${out.join('\n')}\n', sample, segments);
   }
 
   static ({List<String> before, List<String> body, List<String> after})? _wrap(
@@ -366,7 +469,9 @@ final class _Generated {
         from = 2;
       } else if (members.any(
         (member) =>
-            member is MethodDeclaration && member.body is EmptyFunctionBody ||
+            member is MethodDeclaration &&
+                (member.body is EmptyFunctionBody ||
+                    member.name.lexeme == 'main') ||
             member is FieldDeclaration &&
                 !member.isStatic &&
                 member.fields.isConst,
@@ -393,7 +498,10 @@ final class _Generated {
   static List<String> _expression(List<String> lines) {
     final body = [...lines];
     if (body.isEmpty) return body;
-    body[0] = body[0].replaceFirstMapped(_label, (match) => match[1]!);
+    body[0] = body[0].replaceFirstMapped(
+      _label,
+      (match) => ' ' * match[0]!.length,
+    );
     final last = body.lastIndexWhere((line) => line.trim().isNotEmpty);
     if (last >= 0 && body[last].trimRight().endsWith(',')) {
       final trimmed = body[last].trimRight();
@@ -402,12 +510,30 @@ final class _Generated {
     return body;
   }
 
+  /// The library's source.
   final String text;
 
-  final List<_Segment> segments;
+  final DocSample _sample;
 
+  final List<_Segment> _segments;
+
+  /// The index in the sample's lines of the one at [line] of [text]; null for
+  /// a line the sample does not hold.
+  int? sampleLine(int line) {
+    for (final segment in _segments) {
+      if (segment.file == _sample.file &&
+          line >= segment.from &&
+          line < segment.from + segment.count) {
+        return segment.line - _sample.line + line - segment.from;
+      }
+    }
+    return null;
+  }
+
+  /// Where [line] of [text] was written, as `<file>:<line>`; a line of the
+  /// wrapping is one of the file called [generated].
   String locate(int line, String generated) {
-    for (final segment in segments) {
+    for (final segment in _segments) {
       if (line >= segment.from && line < segment.from + segment.count) {
         return '${segment.file}:${segment.line + line - segment.from}';
       }

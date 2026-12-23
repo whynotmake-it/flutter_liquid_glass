@@ -1,0 +1,251 @@
+---
+title: Progress and activity
+description: A bar for a task that knows how far it has come, and turning spokes for one that doesn't.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="progress/basic"
+  alt="A card of glass over dunes for an offline map. A tap on Get fills the bar in steps while the megabytes under it count up, and a tap on Remove empties it."
+/>
+
+## Use it
+
+Show a `GlassProgressView` when you can tell how much of the work is done, and a
+`GlassActivityIndicator` when you can't.
+
+The progress view takes a `value` from 0 to `total`, which is 1 unless you set it, so you can pass
+bytes and a size as they are. A value outside that range fails an assertion in debug mode. Clamp it if
+a server may report more than it promised.
+
+- `label` stands above the bar and says what is going on.
+- `currentValueLabel` stands under it in small, gray text and says how far it has come.
+- `semanticLabel` is the bar's name for a screen reader, which adds the percentage by itself.
+
+The bar is as wide as its parent lets it be. In a `Row`, put it in an `Expanded`.
+
+## How the fill moves
+
+A new `value` doesn't jump. The fill travels at one bar a second, so half of the bar takes half a
+second, and a value that arrives on the way adds to the move that runs. Reports that come in
+bursts still make one steady fill. Set `animated` to false to jump.
+
+At 0 there is no fill, only the track. From there the fill appears at 8 points wide, or 5.33 in the
+[thin bar](#the-thin-bar), and fades in over at least 0.2 seconds. It never gets narrower than that, so
+the first percent is visible.
+
+## Run it by the clock
+
+`GlassProgressView.timer` runs between two moments with no value and no `setState`:
+
+<Demo
+  id="progress/timer"
+  region="look"
+  alt="A tap on Send shows a bar that empties over four seconds beside an Undo button, then the message field comes back."
+/>
+
+It empties, as time left does. Set `countsDown` to false and it fills instead. Show it once `start`
+has come. A bar built earlier doesn't wait: it begins to move at once, slower, and still arrives at
+`end`. After that it stands still. It calls nothing when the time is over, so keep a `Timer` of your own
+for what happens then, as the demo does.
+
+## The thin bar
+
+`GlassProgressViewKind.bar` is the thinner one that belongs to a toolbar or a player. It has no track.
+
+<Demo
+  id="progress/kinds"
+  region="look"
+  alt="A mini player with a cover, a title, a thin line of progress under it and a pause button."
+/>
+
+<Values of="GlassProgressViewKind" />
+
+## When the end is unknown
+
+<Demo
+  id="progress/activity"
+  region="look"
+  alt="Four activity indicators turning: small, medium, large, and a large one with two lines of text under it."
+/>
+
+`GlassActivityIndicator` turns once in 0.8 seconds. It comes in three sizes, the values of
+`GlassActivityIndicatorSize`: `small` is 14 points, `medium` 20 and `large` 37. Use `large` in the
+middle of an empty page, `medium` in a row or a bar, `small` within a line of text.
+
+`label` and `currentValueLabel` stand centered under it. As soon as you can count the work, change to
+a progress view.
+
+A list that refreshes as you pull it has its own spinner in `GlassSliverRefreshControl`, and a button
+shows one with `loading`.
+
+## Stop it
+
+Keep the indicator in the tree and set `animating`:
+
+<Demo
+  id="progress/in_row"
+  region="look"
+  alt="A tap on a row that says Back up now starts a spinner at its trailing end, which goes away two seconds later."
+/>
+
+A stopped indicator draws nothing but keeps its room, so the row doesn't jump. It comes and goes at
+once, without a fade. With `hidesWhenStopped` set to false it stays and stands still. Its labels
+don't hide with it.
+
+## Change the colors
+
+<Demo
+  id="progress/style"
+  region="look"
+  alt="A storage bar with a coral fill over a pale coral track, three quarters full."
+/>
+
+The fill takes the theme's `primaryColor`, and the system blue without one. `trackColor` colors what
+is not done yet. The spokes have one color, the gray of secondary text:
+
+```dart
+GlassScope(
+  theme: GlassThemeData(
+    primaryColor: brand,
+    styles: [
+      GlassProgressViewStyle(trackColor: brand.withValues(alpha: 0.2)),
+      const GlassActivityIndicatorStyle(color: brand),
+    ],
+  ),
+  child: app,
+)
+```
+
+While an alert, an action sheet or a popover is up, the fill [turns gray](/guide/colors/) with every
+other accent under it, whichever color it has.
+
+## Make it yours
+
+`GlassProgressViewStyle.builder` replaces the bar and keeps the motion, the labels and what a screen
+reader hears:
+
+<Levels
+  stock="progress/basic"
+  style="progress/style"
+  parts="progress/ring"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'The fill and the track',
+    parts: 'A ring that a painter draws',
+  }}
+/>
+
+The builder gets a `GlassProgressViewDetails`:
+
+<Fields of="GlassProgressViewDetails" />
+
+`fraction` and `opacity` change as the fill moves, and the builder doesn't run for them. Give
+them to something that listens. For a painter that is `repaint`, as in the ring:
+
+```dart
+class Fill extends CustomPainter {
+  Fill(this.details, this.color)
+    : super(repaint: Listenable.merge([details.fraction, details.opacity]));
+
+  final GlassProgressViewDetails details;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final done = Size(size.width * details.fraction.value, size.height);
+    canvas.drawRect(
+      Offset.zero & done,
+      Paint()..color = color.withValues(alpha: details.opacity.value),
+    );
+  }
+
+  @override
+  bool shouldRepaint(Fill old) => old.details != details || old.color != color;
+}
+```
+
+`direction` says which side the bar grows from. `GlassProgressBar` is the stock bar: keep it in your
+builder to put something beside or over it.
+
+### The spinner
+
+`GlassActivityIndicatorStyle.builder` does the same for the indicator:
+
+<Demo
+  id="progress/dots"
+  region="look"
+  alt="Three dots in a gray bubble that rise one after another."
+/>
+
+Its `GlassActivityIndicatorDetails` holds an `image`, the step of the turn, from 0 to 15. It changes 20
+times a second, and your painter listens to it as it does to a bar's `fraction`. Count with
+`ActivityMotion.images` from `motion_laws.dart` instead of writing 16.
+
+Draw nothing while `shown` is false, and keep your size. The stock look is
+`GlassActivityIndicatorSpokes`.
+
+## What it costs
+
+A progress view draws frames only while its fill moves. A timer moves it for its whole time, but asks for
+a frame only when the fill has grown by a third of a point, one pixel of an iPhone: 300 points in three
+minutes take 5 frames a second. With a `builder` the steps are about three times as fine, because your
+fill may go round the view. An activity indicator draws 20 frames a second.
+
+Neither draws any while it is off the screen: scrolled away, in a hidden tab or under another page. A
+widget of the same page that covers it doesn't count. Under a photo that has loaded over it an indicator
+keeps turning, so set `animating` to false there.
+
+## Accessibility
+
+- **Screen reader.** The bar reads its `semanticLabel` and the percentage of its `value`, not of the
+  fill on its way there. A timer reads the share it had when it was last built. The indicator reads
+  its `semanticLabel`, or "Loading..." without one, and nothing while it is hidden. Neither
+  announces a change by itself.
+- **Language.** The percentage and "Loading..." come from `GlassLocalizations.percentValue` and
+  `loadingLabel`.
+- **Text size.** The labels grow with the text. The bar and the spokes keep their size.
+- **Right to left.** The bar fills from the right, and its labels stand on that side.
+- **Increase Contrast.** The spokes stand out more, and in light mode the track darkens.
+- **Reduce Motion.** The fill still travels and the spokes still turn.
+
+## Test it
+
+A progress view comes to rest, so `settleMotion` waits for it, for up to 10 seconds. An indicator that
+turns never does, and `settleMotion` fails on it. Step through it with `pumpMotionFrames`, and wait
+again once it has stopped:
+
+```dart
+testWidgets('a backup ends', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BackupPage()));
+  await tester.tap(find.text('Back up now'));
+  await tester.pumpMotionFrames(10);
+  expect(find.bySemanticsLabel('Backing up'), findsOneWidget);
+
+  await tester.pump(const Duration(seconds: 2));
+  await tester.settleMotion();
+  expect(find.bySemanticsLabel('Backing up'), findsNothing);
+});
+```
+
+## Reference
+
+### GlassProgressView
+
+<Params of="GlassProgressView" />
+
+### GlassProgressView.timer
+
+<Params of="GlassProgressView" constructor="timer" />
+
+### GlassActivityIndicator
+
+<Params of="GlassActivityIndicator" />
+
+<ApiIndex />

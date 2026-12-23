@@ -1,0 +1,234 @@
+---
+import { getImage } from 'astro:assets';
+import { glassPlan } from '../../../glass-webgl/dist/liquid-glass.js';
+import dunes from '../../../../packages/apple_liquid_glass/example/assets/backdrops/dunes.webp';
+import alpine from '../../../../packages/apple_liquid_glass/example/assets/backdrops/alpine.webp';
+import coast from '../../../../packages/apple_liquid_glass/example/assets/backdrops/coast.webp';
+import bloom from '../../../../packages/apple_liquid_glass/example/assets/backdrops/bloom.webp';
+import aurora from '../../../../packages/apple_liquid_glass/example/assets/backdrops/aurora.webp';
+import Figure from './Figure.astro';
+import { bar, chip, chipWidth, density, depths, icons, layout, lineAt, lines, motifs, moved, names, rest, row, scene, sheet, steps, tops } from './frame.ts';
+
+const photos = [
+  [dunes, 'top', 64],
+  [alpine, 'top', 68],
+  [coast, 'center', 66],
+  [bloom, 'center', 35],
+  [aurora, 'center', 4],
+] as const;
+const strips = await Promise.all(
+  photos.map(async ([src, position, up]) => {
+    const { src: made } = await getImage({ src, width: 1005, height: 350, fit: 'cover', position, format: 'webp', quality: 70 });
+    return { src: made, up };
+  }),
+);
+
+const plan = glassPlan({
+  settings: { kind: 'regular' },
+  shapes: [{ ...bar, shape: 'superellipse', radius: bar.height / 2 }],
+  view: { ...sheet, devicePixelRatio: density },
+})!;
+const [x, y, width, height] = [...plan.copy.box].map((value) => value / density) as [number, number, number, number];
+const copy = {
+  box: [x, y, width, height] as [number, number, number, number],
+  width: plan.copy.width,
+  height: plan.copy.height,
+  levels: plan.copy.passes.map(({ uniforms }) => uniforms.uPass![0]!),
+};
+
+const on = layout(752);
+const still = scene(rest, on, copy);
+const part = (name: string) => {
+  const { text, ...attributes } = still[name]!;
+  return { 'data-part': name, ...attributes };
+};
+const now = lineAt(rest);
+const gpu = steps.slice(6);
+---
+
+<Figure caption="Drag through one frame. The order of the steps is Flutter's, their widths are not to scale, and the GPU may still be at work when the next frame begins. The numbers are those of an iPhone 16 Pro.">
+  <glass-frame id="the-frame" data-copy={JSON.stringify(copy)} data-strips={JSON.stringify(strips)}>
+    <div class="stage">
+      <svg viewBox={`0 0 ${on.width} ${on.height}`} aria-hidden="true">
+        <defs>
+          <clipPath id="frame-sheet"><rect width={sheet.width} height={sheet.height} rx="12" /></clipPath>
+          <clipPath id="frame-list"><rect {...part('listcut')} /></clipPath>
+          <clipPath id="frame-page"><rect {...part('pagecut')} /></clipPath>
+          <clipPath id="frame-glass"><rect {...part('glasscut')} /></clipPath>
+        </defs>
+
+        <g {...part('screen')}>
+          <g clip-path="url(#frame-sheet)">
+            {strips.map(({ src, up }, i) => (
+              <>
+                <svg y={tops[i]! + moved} width={sheet.width} height={row} viewBox={`0 ${up} ${sheet.width} ${row}`}><image href={src} width={sheet.width} height={row * 2} preserveAspectRatio="none" /></svg>
+                <rect class="chip" x={chip.x} y={tops[i]! + moved + chip.y} width={chipWidth} height={chip.height} rx="8" />
+                <text class="name" x={chip.x + chipWidth / 2} y={tops[i]! + moved + chip.y + 18} text-anchor="middle">{names[i]}</text>
+              </>
+            ))}
+            <image data-picture="last" width={sheet.width} height={sheet.height} />
+          </g>
+          <rect class="edge" width={sheet.width} height={sheet.height} rx="12" />
+        </g>
+
+        <g {...part('list')}>
+          <g clip-path="url(#frame-list)">
+            <g {...part('rows')}>
+              {names.map((name, i) => {
+                const fresh = i === names.length - 1;
+                return (
+                  <g class={fresh ? 'row fresh' : 'row'} transform={`translate(0 ${tops[i]})`} {...(fresh ? part('fresh') : {})}>
+                    <rect width={sheet.width} height={row} />
+                    <path d={motifs[i]} />
+                    <rect class="plate" x={chip.x} y={chip.y} width={chipWidth} height={chip.height} rx="8" />
+                    <text class="name" x={chip.x + chipWidth / 2} y={chip.y + 18} text-anchor="middle">{name}</text>
+                  </g>
+                );
+              })}
+            </g>
+            <g {...part('places')} class="places">
+              <path d={`M1 ${tops[0]! + 1}H${sheet.width - 1}V${tops.at(-1)! + row - 1}H1Z${tops.slice(1).map((top) => `M1 ${top}H${sheet.width - 1}`).join('')}`} />
+            </g>
+            <rect {...part('box')} class="box" rx="4" />
+          </g>
+        </g>
+
+        <path {...part('drops')} class="drops" />
+
+        <g {...part('page')}>
+          <g clip-path="url(#frame-page)"><g clip-path="url(#frame-sheet)"><image data-picture="page" width={sheet.width} height={sheet.height} /></g></g>
+        </g>
+
+        <g {...part('bar')} class="bar">
+          <rect {...part('barfill')} {...bar} rx={bar.height / 2} />
+          <path d={icons} />
+          <text class="title" x={sheet.width / 2} y={bar.y + 34} text-anchor="middle">Places</text>
+        </g>
+
+        <g {...part('distance')} class="distance">
+          <rect class="veil" {...bar} rx={bar.height / 2} />
+          {depths.map((depth, i) => (
+            <rect {...part(`depth${i}`)} x={bar.x + depth} y={bar.y + depth} width={bar.width - depth * 2} height={bar.height - depth * 2} rx={bar.height / 2 - depth} />
+          ))}
+        </g>
+
+        <g {...part('glass')}>
+          <g clip-path="url(#frame-glass)"><g clip-path="url(#frame-sheet)"><image data-picture="glass" width={sheet.width} height={sheet.height} /></g></g>
+        </g>
+        <g {...part('front')}><path {...part('frontline')} class="reading" /></g>
+
+        <image {...part('copy')} data-picture="copy" preserveAspectRatio="none" />
+        <rect {...part('copyframe')} class="held" />
+        {[0, 1].map((i) => (
+          <>
+            <image {...part(`level${i}`)} data-picture={`level${i}`} preserveAspectRatio="none" />
+            <rect {...part(`levelframe${i}`)} class="held" />
+          </>
+        ))}
+        <path {...part('reading')} class="reading" />
+        {[0, 1, 2].map((i) => <text {...part(`size${i}`)}>{still[`size${i}`]!.text}</text>)}
+
+        <g {...part('due')}><rect {...part('dueband')} class="due" width={sheet.width} /></g>
+        <g {...part('duesign')}>
+          <rect class="chip" x="-54" y="-40" width="108" height="26" rx="8" />
+          <text {...part('duetext')} class="strong" y="-22" text-anchor="middle">{still.duetext!.text}</text>
+        </g>
+
+        <path {...part('leads')} class="leads" />
+        <text {...part('barlabel')} class="label" text-anchor="end">{still.barlabel!.text}</text>
+        <text {...part('listlabel')} class="label">{still.listlabel!.text}</text>
+        <text {...part('screenlabel')} class="label" text-anchor="end">{still.screenlabel!.text}</text>
+      </svg>
+    </div>
+
+    <div class="says">
+      {lines.map(({ name, says }, i) => (
+        <p data-line={i} data-now={i === now ? '' : undefined}>{says}{i === 10 && <><span class="real"> The one at work here is the renderer's own.</span><span class="plain"> It needs WebGL2, which your browser doesn't offer, so the bar here is plain.</span></>}</p>
+      ))}
+    </div>
+
+    <div class="time">
+      <ol aria-hidden="true">
+        {steps.slice(0, 6).map(({ name }, i) => <li class={name} data-step={i} data-now={i === now ? '' : undefined}>{name}</li>)}
+        <li class="gpu">
+          <span>GPU</span>
+          <ol>{gpu.map(({ name }, i) => <li data-step={i + 6}>{name}</li>)}</ol>
+        </li>
+      </ol>
+      <span class="rail"></span>
+      <input type="range" min="0" max="1000" step="any" value="500" disabled aria-label="The moment of the frame" aria-valuetext={`${lines[now]!.name}. ${lines[now]!.says}`} />
+    </div>
+  </glass-frame>
+</Figure>
+
+<style>
+  glass-frame { display: block; container-type: inline-size; --at: 49%; }
+  .stage { height: 336px; overflow: hidden; border-radius: 0.9rem; background: var(--pane); }
+  .stage > svg { height: 100%; }
+  .stage svg svg { overflow: hidden; height: auto; }
+  @container (min-width: 560px) { .stage { height: 430px; } }
+
+  .chip { fill: var(--ground); }
+  svg text.name { font-size: 14px; font-weight: 640; fill: var(--ink); }
+  svg text.title { font-size: 17px; font-weight: 640; fill: var(--ink); stroke: none; }
+  svg text.label { font-weight: 600; fill: currentColor; }
+  .edge { fill: none; stroke: var(--line-strong); }
+  .row rect { fill: var(--ground); stroke: var(--line-strong); stroke-width: 1; }
+  .row path { fill: none; stroke: var(--line-strong); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .row .plate { fill: none; }
+  .fresh rect { fill: var(--edge-wash); stroke: var(--edge); }
+  .fresh path { stroke: var(--edge); }
+  .fresh .plate { stroke: var(--edge); }
+  .places path { fill: none; stroke: var(--edge); stroke-width: 2; stroke-dasharray: 7 5; }
+  .box { stroke-width: 2.5; stroke-dasharray: 7 5; fill-opacity: 0.5; }
+  .drops { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 3 4; }
+  .bar { stroke-width: 2; }
+  .bar rect { fill: var(--ground); }
+  .bar path { fill: none; stroke-linecap: round; }
+  .distance rect { fill: none; stroke: var(--edge); stroke-width: 1.4; }
+  .distance .veil { fill: var(--ground); fill-opacity: 0.8; stroke: none; }
+  .held { fill: none; stroke: var(--blue); stroke-width: 2; }
+  .reading { stroke: var(--ink); stroke-width: 2.5; stroke-linecap: round; }
+  .due { fill: var(--ground); fill-opacity: 0.72; }
+  .leads { fill: none; stroke: var(--line-strong); }
+
+  .says { display: grid; margin-top: 0.9rem; }
+  .says p { grid-area: 1 / 1; margin: 0; max-width: 43rem; font-size: 1.05rem; line-height: 1.5; color: var(--ink); visibility: hidden; }
+  .says [data-now] { visibility: visible; }
+  .plain { display: none; }
+  [data-plain] .plain { display: inline; }
+  [data-plain] .real { display: none; }
+
+  .time { position: relative; margin-top: 0.9rem; padding-bottom: 2.1rem; user-select: none; }
+  ol { display: flex; gap: 2px; margin: 0; padding: 0; list-style: none; font-size: 0.84rem; line-height: 1.2; color: var(--ink-2); }
+  li { flex: 1 1 0; min-width: 0; margin: 0; display: grid; place-content: center; text-align: center; background: var(--pane-2); }
+  .time > ol { height: 2.6rem; }
+  .time > ol > li:first-child { border-radius: 0.6rem 0 0 0.6rem; }
+  .time li[data-now] { color: var(--ink); font-weight: 660; background: var(--edge-wash); }
+  .time .gap, .time .gap[data-now] { color: var(--amber); background: var(--amber-wash); }
+  .time .gpu:has([data-now]) > span { color: var(--ink); font-weight: 660; background: var(--edge-wash); }
+  .time .gpu li[data-now] { background: var(--edge); }
+  .animate { flex-grow: 6; } .build { flex-grow: 3.8; } .layout { flex-grow: 4.5; } .paint { flex-grow: 3.9; } .gap { flex-grow: 3.1; } .scene { flex-grow: 4.3; }
+  .time .gpu { flex-grow: 8.6; place-content: stretch; grid-template-rows: 1fr 0.4rem; row-gap: 2px; border-radius: 0 0.6rem 0.6rem 0; overflow: hidden; background: none; }
+  .gpu > span { display: grid; place-content: center; background: var(--pane-2); }
+  .gpu ol li { font-size: 0; }
+  @container (min-width: 560px) {
+    .time > ol { height: 3.7rem; }
+    .time .gpu { flex-grow: 17; grid-template-rows: 1fr 1fr; }
+    .gpu ol li { font-size: 0.84rem; }
+    .time .gpu li[data-now] { background: var(--edge-wash); }
+  }
+
+  .rail { position: absolute; inset: auto 0 0.9rem; height: 0.25rem; border-radius: 1rem; background: linear-gradient(90deg, var(--edge) var(--at), var(--line-strong) var(--at)); pointer-events: none; }
+  .rail::after { content: ''; position: absolute; left: var(--at); top: 50%; width: 1.6rem; height: 1.6rem; translate: -50% -50%; border-radius: 50%; background: var(--edge); box-shadow: 0 0 0 3px var(--ground); }
+  .time input[type='range'] { position: absolute; inset: 0 -0.525rem; width: auto; height: auto; margin: 0; opacity: 0; cursor: grab; }
+  .time input:active { cursor: grabbing; }
+  .time:has(input:focus-visible) .rail::after { outline: 2px solid var(--ink); outline-offset: 4px; }
+  .time:has(input:disabled) .rail::after { visibility: hidden; }
+</style>
+
+<script>
+  import { defineFrame } from './frame';
+
+  defineFrame('glass-frame');
+</script>

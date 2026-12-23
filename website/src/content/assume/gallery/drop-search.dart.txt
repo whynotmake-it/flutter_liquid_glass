@@ -1,0 +1,4 @@
+late Widget magnifier;
+late Widget field;
+late bool focused;
+late bool isFocused;

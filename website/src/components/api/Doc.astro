@@ -1,0 +1,23 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import { docHtml, docParts } from './text.mjs';
+
+interface Props {
+  text: string;
+  /** The id of the symbol whose page this is, for links that stay on it. */
+  own?: string;
+  /** How many levels the comment's headings move down. */
+  shift?: number;
+}
+const { text, own, shift } = Astro.props;
+---
+
+{
+  docParts(text).map((part) =>
+    part.code === undefined ? (
+      <Fragment set:html={docHtml(part.text, own, shift)} />
+    ) : (
+      <Code code={part.code} lang={part.lang} />
+    ),
+  )
+}

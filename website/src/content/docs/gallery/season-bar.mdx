@@ -1,0 +1,69 @@
+---
+title: Season tab bar
+description: A tab bar whose lens takes the color of the season under it, and blends from one to the next as you drag.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/season_bar"
+  code="none"
+  alt="A finger lifts the lens of a tab bar over Spring and drags it across. The green in it turns amber over Summer, red over Autumn and blue over Winter. A tap on Spring sends it back."
+/>
+
+Drag slowly and stop between two tabs: the lens is half one color and half the other. It follows
+where the lens is, so a flick runs through every color on the way.
+
+Only the lens is replaced. `GlassTabBarStyle.builder` hands `SeasonBar` a `GlassSelectorDetails`, and
+it gives the rest straight back: `GlassSelectorBody` for the bar, `details.items` for the tabs with
+their magnification under the lens. The file leaves out the body's `role`, which draws the bar flat,
+like the track of a segmented control. Write `GlassSelectorBody(details: details, role: GlassRole.bar)`
+for the glass of a tab bar.
+
+`SeasonBar` has five colors, so it takes a bar of up to five tabs. `styleFor` needs their number:
+
+```dart
+GlassTabBar(
+  style: SeasonBar.styleFor(destinations.length),
+  selectedIndex: selected,
+  onDestinationSelected: select,
+  destinations: destinations,
+)
+```
+
+## Worth taking
+
+**Derive a frame from a frame.** The bar already works out where its lens is on every frame. A
+`MotionSelection` reads that `GlassFrame`, changes one field and is a moving frame of its own, which
+`GlassSurface.live` draws with no rebuild:
+
+```dart
+GlassSurface.live(
+  role: GlassRole.lens,
+  lensContent: details.lensContent,
+  frame: MotionSelection(() {
+    final lens = details.lens.value;
+    return lens.copyWith(tint: seasonUnder(lens));
+  }),
+  child: const SizedBox.expand(),
+)
+```
+
+**Color a clear lens from below.** A resting lens wears a tint. A lifted one is clear glass and wears
+none, so a painter puts the season on the bar under it, as strong as the lens is lifted, and the glass
+bends the edge of that color like anything else it passes over:
+
+```dart
+final color = season.withValues(alpha: 0.8 * frame.lift.clamp(0, 1));
+```
+
+**Turn a position into a fraction.** `lensPosition` answers 1.5 halfway between the second tab and
+the third, counted from the right in a right-to-left language, and `colorAlong` blends the two
+neighbors. Both are in `day_track.dart`, the file of the [day track](/gallery/day-track/): take it along
+with this one. They fit any selector.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/season_bar.dart" />
+
+See also: [Tab bar](/widgets/tab-bar/), [Lenses](/glass/lenses/),
+[Mode selector](/gallery/mode-selector/).

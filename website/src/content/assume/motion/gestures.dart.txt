@@ -1,0 +1,13 @@
+class const ShareRow({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => const SizedBox(width: 220, height: 44);
+}
+
+final _scale = MotionValue<double>(1);
+
+void _water() {}
+void _openSubmenu() {}
+void _toggle() {}
+void _close() {}
+void _step(ValueCommand command) {}
+void _openMenu(Offset position) {}

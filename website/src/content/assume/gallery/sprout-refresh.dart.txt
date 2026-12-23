@@ -1,0 +1,7 @@
+import 'package:apple_liquid_glass_example/looks/sprout_refresh.dart';
+
+late Future<void> Function() refresh;
+late List<Widget> beds;
+late GlassRefreshDetails details;
+late GlassRefreshSpin spin;
+late double grown;

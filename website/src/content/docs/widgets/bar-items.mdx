@@ -1,0 +1,209 @@
+---
+title: Bar items
+description: The buttons, menus, spacers and custom controls that go into a navigation bar or a toolbar, and the rules by which they share glass.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Subtypes from '~/components/Subtypes.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="bar_items/basic"
+  alt="A tap on a filter lights it up and shortens a list of tasks. A tap on the ellipsis turns its capsule into a menu."
+/>
+
+## Use them
+
+`GlassNavigationBar.leading`, `GlassNavigationBar.trailing` and `GlassToolbar.items` all take a list
+of `GlassBarEntry`:
+
+<Subtypes of="GlassBarEntry" />
+
+Most entries are a `GlassBarButton`. Give it an `icon` or a `label`, an `onPressed`, and a
+`semanticLabel` when there is only an icon. `GlassBarItem(...)` is another way to write the same
+button.
+
+- `selected` puts the glyph on a tinted capsule, for a filter or a mode that is on.
+- `badge` puts a `GlassBadge` on the corner of the glyph.
+- `tint` colors one glyph or label. On a selected or prominent item it colors the capsule.
+- `onPressed: null` disables the button, unless it has a menu to open.
+
+## Share a capsule or not
+
+<Demo
+  id="bar_items/groups"
+  region="look"
+  alt="A bar with bold and italic in one capsule, a link in its own, a round portrait without glass and a tinted send button."
+/>
+
+Neighbors share one capsule. These things break it:
+
+- A `GlassBarSpacer` between them. In a toolbar, `GlassBarSpacer.flexible` also takes the free room.
+- `GlassBarButton.prominent`, which has a tinted capsule of its own. Use it for the one action the
+  page is for.
+- `sharesBackground: false`, which draws the item with no glass at all, as the portrait above.
+
+Group what belongs together, such as undo and redo. An action that ends something, such as Done,
+stands alone.
+
+## Open a menu
+
+<Demo
+  id="bar_items/menu"
+  region="look"
+  alt="A tap on the albums button turns its capsule into a menu of photos. Holding the skip button opens a menu of its own."
+/>
+
+Pass `menuChildren` and the capsule grows into a [menu](/widgets/menu/). Without `onPressed` a tap
+opens it. With `onPressed` the tap does the action and a hold opens the menu. A finger can hold, slide
+to a row and let go there in one movement. `menuOrder` says which way round the rows run when the
+menu opens upward.
+
+## Keep an item through a change
+
+When a bar's list changes, or another page brings its own list, the bar matches items by the first of
+these they have:
+
+1. The `key`.
+2. The icon, if the item is a plain `Icon`.
+3. The label, if it is a plain `Text`.
+4. The place in the row.
+
+A matched item glides to its new place with its glass. An unmatched one fades in or out. So two pages
+that both have a pencil share it with no work on your side, and an item whose icon changes needs a
+`key` to stay itself. Keys, icons and labels count across pages. A place counts only within one.
+
+## When the room runs out
+
+<Demo
+  id="bar_items/overflow"
+  region="look"
+  alt="A tap on Edit fills a letter's bar with tools. Some stay, the rest wait behind an ellipsis, and a tap opens them as a menu."
+/>
+
+In a navigation bar the title gives way first: a long one truncates down to 75 points, then it goes.
+Next the trailing items move into a menu behind an ellipsis, one by one, and the leading ones follow
+only when that isn't enough, all of them at once. A title with a menu and a `titleItem` hold their
+place longer: items leave before they do. A [toolbar](/widgets/toolbar/#space-the-items-out) has an
+order of its own.
+
+`visibilityPriority` says which of the items goes first, in a navigation bar and in a toolbar. Those
+with `GlassBarItemPriority.low` leave first and those with `GlassBarItemPriority.high` last. Between
+equals the one nearest the start of the row stays. Give a Done button high priority, so nobody has to
+look for it in a menu.
+
+Each item becomes a row with its icon and its `semanticLabel`, or its label. An item with neither gets a
+row without words. One with a menu becomes a submenu. Change the row with `menuRepresentation`. A
+custom item has no row until you give it one, so without it the item is gone while the bar is narrow.
+
+## Put any widget in a bar
+
+<Demo
+  id="bar_items/custom"
+  region="look"
+  alt="A toolbar shows a song's cover and name in one capsule and play and skip in another."
+/>
+
+`GlassBarItem.custom` makes a `GlassBarCustomItem`: your `child` on a capsule, at its own size and at
+most as tall as the bar. The capsule's ends keep 4 points clear in a navigation bar and 5 in a
+toolbar, and any other padding is yours to add. When the child changes its width, as a count or a picture
+that has loaded does, the capsule takes the new width in the same frame. The bar adds no touch either, so
+a control inside works as it does on a page. Give it a `key`, since the bar can't tell what a custom child
+is. Without one it fades at every page change.
+
+On a `GlassPageRoute` the child is built in the shared bar, above the page. An inherited widget that
+stands inside the page, such as a provider around the scaffold, isn't above the child, and looking it
+up there finds nothing. Put it above the navigator, or read the value in the page and pass it in.
+
+In a toolbar, `GlassBarItem.search` makes a `GlassBarSearchItem`. See [search from the
+bottom](/widgets/toolbar/#search-from-the-bottom). A navigation bar asserts on one: it has a
+[`searchField`](/widgets/navigation-bar/#search-in-the-bar) of its own.
+
+## Open a page out of a button
+
+<Demo
+  id="bar_items/zoom"
+  region="look"
+  alt="A tap on the pencil grows its capsule into a page. A drag down shrinks the page back into the button."
+/>
+
+Give the item a `MotionSource` as its `zoomSource` and pass the same one to `GlassPageRoute`. The page
+grows out of the capsule and shrinks back into it. [Page route](/widgets/page-route/) has the rest,
+and a sheet can do the same.
+
+## Make it yours
+
+<Levels
+  stock="bar_items/stock"
+  style="bar_items/style"
+  parts="bar_items/parts"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors and type of the items',
+    parts: 'A color and a dash for the picked one',
+  }}
+/>
+
+`GlassBarItem.styleFrom` builds a `GlassBarItemStyle`. It goes into the bar's own style, as
+`itemStyle`, so one bar's items look alike. A custom item draws itself and takes nothing from it.
+
+<Fields of="GlassBarItemStyle" />
+
+To color disabled items apart, pass `styleFrom` a `disabledForegroundColor`. The capsule of a disabled
+prominent item is gray, whatever `prominentColor` is.
+
+### Draw them yourself
+
+A `GlassBarItemBuilder` on the bar draws the inside of every button. The bar keeps the capsule, the
+morph, the menu, the touch and what a screen reader hears. It calls the builder with a
+`GlassBarItemDetails`:
+
+<Fields of="GlassBarItemDetails" />
+
+`child` is what the bar would have drawn, with its badge and its selected capsule. Wrap it to add to
+the stock look, as the [captions of a toolbar](/widgets/toolbar/#make-it-yours) do, or draw `item.icon`
+yourself to replace it, as the dashes above do. The back button and custom items skip the builder.
+
+To follow a button from outside, pass it a `statesController`. The bar writes `pressed`, `hovered`,
+`focused`, `disabled` and `selected` into it and never disposes it.
+
+## Accessibility
+
+- **Screen reader.** An item is one button with a target at least 44 points on each side. An icon says
+  nothing by itself, so always give it a `semanticLabel`. An item with a menu reads as collapsed or
+  expanded. A custom item speaks for itself.
+- **Keys.** Tab stops at each item, the arrow keys move between neighbors, Space and Enter press.
+  Pass a `focusNode` to move the focus there from code.
+
+## Test it
+
+Give the item a `key` and tap it by that. The test then holds when the icon or the language changes:
+
+```dart
+testWidgets('the filter lights up', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: TasksPage()));
+  await tester.tapGlassBarItem(const ValueKey('filter'));
+  expect(find.text('Call the ferry office'), findsNothing);
+});
+```
+
+`pickGlassMenuItem` taps the button a finder gives it, picks a row of its menu by the title and waits
+for the menu to close. `find.glassBarItem` finds an item by its key.
+
+## Reference
+
+<Params of="GlassBarButton" />
+
+<Params of="GlassBarCustomItem" />
+
+<Params of="GlassBarSearchItem" />
+
+<Params of="GlassBarSpacer" />
+
+<Values of="GlassBarItemPriority" />
+
+<ApiIndex />

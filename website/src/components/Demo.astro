@@ -1,0 +1,208 @@
+---
+/**
+ * One demo of website/demos: recorded in real glass, live, and its code.
+ *
+ * <Demo id="switch/basic" alt="A finger presses a switch and its thumb lifts" />
+ */
+import { Code } from '@astrojs/starlight/components';
+import { fail, mediaOf, missingMedia, sampleOf, stagedDemo } from '../lib/demos';
+import { aboutNeighbors, neighborsOf } from '../lib/data.mjs';
+import { href, repoUrl, sourceUrl } from '../site.mjs';
+import { lineHtml } from './api/text.mjs';
+import Recording from './Recording.astro';
+
+interface Props {
+  id: string;
+  alt: string;
+  caption?: string;
+  /** A named region of the demo file to show in place of the whole. */
+  region?: string;
+  /** Whether the code shows: open below (up to 40 lines), behind a button, or not at all. */
+  code?: 'open' | 'closed' | 'none';
+  /** The phone beside its code, or above it. */
+  layout?: 'side' | 'stack';
+}
+
+const { id, alt, caption, region, code = 'open', layout } = Astro.props;
+const page = Astro.url.pathname;
+const media = mediaOf(id);
+const staged = stagedDemo(id);
+const sample = sampleOf(id);
+if (!sample) fail(page, `no demo "${id}"`);
+if (!media) missingMedia(page, id);
+if (sample && region && !sample.regions[region]) fail(page, `demo "${id}" has no region "${region}"`);
+
+const frame = media?.frame ?? staged?.frame ?? 'stage';
+const width = media?.width ?? staged?.width ?? (frame === 'phone' ? 390 : 760);
+const height = media?.height ?? staged?.height ?? (frame === 'phone' ? 780 : 320);
+const least = Math.min((staged?.narrowest ?? 340) * (staged?.zoom ?? 1), width);
+const shown = region ? sample?.regions[region] : sample?.code;
+const imports = sample?.full.text.match(/^import .*?;$/gms)?.join('\n');
+const side = layout === 'side' || (layout === undefined && frame === 'phone' && code === 'open');
+const neighbors = shown ? neighborsOf(shown) : [];
+const open = code === 'open' && (side || (shown?.text.split('\n').length ?? 0) <= 40);
+---
+
+<figure
+  class:list={['demo not-content', `frame-${frame}`, { side, bare: code === 'none', captioned: caption }]}
+  style={`--w:${width};--h:${height};--least:${least}`}
+>
+  <demo-stage data-id={id} data-video={media?.video ? '' : undefined} role="group" aria-label={alt}>
+    <div class="screen">
+      <div class="media">
+        {media && <Recording id={id} media={media} alt={alt} />}
+        {!media && <p class="missing">{alt}</p>}
+      </div>
+      <div class="live" hidden></div>
+    </div>
+    <div class="switcher" role="group" aria-label="How this demo is drawn">
+      {media?.video && <button type="button" data-pause>Pause</button>}
+      <p class="hint" hidden>Touch it. In a browser Flutter draws <a href={href('/renderer/fake-glass/')}>a simpler glass</a>.</p>
+      <button type="button" data-mode="glass" aria-pressed="true">Recording</button>
+      <button type="button" data-mode="live" aria-pressed="false">Try it</button>
+    </div>
+  </demo-stage>
+  <div class="text">
+    {caption && <figcaption set:html={lineHtml(caption)} />}
+    {
+      shown && code !== 'none' && (
+        <details class="code" open={open}>
+          <summary>Code</summary>
+          {region ? (
+            <>
+              <div class="part"><Code code={shown.text} lang="dart" wrap={side} hangingIndent={2} /></div>
+              <details class="whole">
+                <summary>The whole demo</summary>
+                <Code code={sample!.full.text} lang="dart" />
+              </details>
+            </>
+          ) : (
+            <>
+              <div data-imports={imports}><Code code={shown.text} lang="dart" wrap={side} hangingIndent={2} /></div>
+              {imports && (
+                <details class="imports">
+                  <summary>Imports</summary>
+                  <Code code={imports} lang="dart" />
+                </details>
+              )}
+            </>
+          )}
+          {neighbors.map((names) => (
+            <p class="neighbor">
+              {names.map(({ name, target }, index) => (
+                <>
+                  {index > 0 && (index === names.length - 1 ? ' and ' : ', ')}
+                  <a href={repoUrl(target)!}><code>{name}</code></a>
+                </>
+              ))}
+              {` ${aboutNeighbors(names)}`}
+            </p>
+          ))}
+          <p class="file">
+            <a href={sourceUrl(sample!.file)}>{sample!.file.split('/').slice(-2).join('/')}</a>
+            {/\bclass (?:const )?\w+(?:<[^({]*>)?\(/.test(shown.text) && (
+              <a href={href('/guide/first-app/#a-word-on-the-syntax')}>About the Dart 3.13 class syntax</a>
+            )}
+          </p>
+        </details>
+      )
+    }
+  </div>
+</figure>
+
+<style>
+  .demo {
+    margin: 1.9rem 0 2.2rem;
+    display: grid;
+    gap: 0;
+  }
+  demo-stage { position: relative; z-index: 1; display: block; min-width: 0; pointer-events: none; container-type: inline-size; }
+  .screen {
+    position: relative;
+    overflow: hidden;
+    width: 100%;
+    max-width: calc(var(--w) * 1px);
+    aspect-ratio: var(--w) / var(--h);
+    border-radius: 0.9rem;
+    background: var(--pane);
+    isolation: isolate;
+    pointer-events: auto;
+  }
+  .frame-stage .screen, .frame-bare .screen, .frame-window .screen { max-width: none; }
+  .frame-phone .screen { width: min(100%, 21rem); border-radius: 12.3% / calc(48 / var(--h) * 100%); corner-shape: squircle; }
+  .frame-phone:not(.side) .screen { margin-inline: auto; }
+  .screen::after { content: ''; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); pointer-events: none; }
+  @container (max-width: 40rem) {
+    .demo:not(.frame-phone) .screen:has(> .live:not([hidden])) {
+      aspect-ratio: auto;
+      height: min(calc(var(--h) * 1px), calc(100cqi * var(--h) / var(--least)));
+    }
+  }
+  .media, .live { position: absolute; inset: 0; }
+  .missing { display: grid; place-items: center; height: 100%; margin: 0; padding: 2rem; text-align: center; color: var(--quiet); }
+  .switcher { display: flex; flex-wrap: wrap; justify-content: end; align-items: center; gap: 0.1rem; margin-top: 0.6rem; }
+  .switcher > * { pointer-events: auto; }
+  .frame-phone .switcher { justify-content: center; max-width: 21rem; }
+  .frame-phone:not(.side) .switcher { margin-inline: auto; }
+  .hint { margin: 0 0.6rem 0 0; font-size: 0.82rem; line-height: 1.5; color: var(--quiet); }
+  .hint a { color: var(--ink-2); text-decoration-color: var(--line-strong); text-underline-offset: 0.2em; }
+  .frame-phone .hint { flex-basis: 100%; margin: 0 0 0.4rem; text-align: center; }
+  @media (max-width: 40rem) {
+    .hint { flex-basis: 100%; margin: 0 0 0.4rem; text-align: end; }
+  }
+  .demo:not(.side, .frame-phone, .bare, .captioned) .text { margin-top: -2.55rem; }
+  .switcher button {
+    border: 0;
+    border-radius: 0.42rem;
+    padding: 0.32rem 0.6rem;
+    background: none;
+    color: var(--quiet);
+    font: 500 0.82rem/1.3 var(--font-text);
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) { [data-pause] { display: none; } }
+  .switcher button:hover { color: var(--ink); }
+  .switcher button[aria-pressed='true'] { background: var(--edge-wash); color: var(--ink); }
+  .text { min-width: 0; }
+  figcaption { margin-top: 0.75rem; font-size: 0.93rem; line-height: 1.5; color: var(--quiet); max-width: 43rem; }
+  details { margin-top: 0.75rem; position: relative; }
+  summary {
+    display: inline-flex;
+    padding: 0.2rem 0;
+    font-size: 0.88rem;
+    color: var(--quiet);
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::before { content: '+'; width: 1.1em; font-family: var(--font-code); }
+  details[open] > summary::before { content: '-'; }
+  summary:hover { color: var(--ink); }
+  details :global(.expressive-code) { margin-top: 0.35rem; }
+  .whole, .imports { margin-top: 0.4rem; }
+  .code:has(.whole[open]) .part { display: none; }
+  .neighbor { margin: 0.5rem 0 0; font-size: 0.88rem; line-height: 1.5; color: var(--quiet); }
+  .neighbor a { color: var(--ink-2); text-decoration-color: var(--line-strong); text-underline-offset: 0.2em; }
+  .file { display: flex; flex-wrap: wrap; gap: 0.2rem 1.4rem; margin: 0.5rem 0 0; font-size: 0.82rem; line-height: 1.6; overflow-wrap: anywhere; }
+  .file a { color: var(--quiet); text-decoration: none; }
+  .file a:hover { color: var(--edge); text-decoration: underline; }
+
+  @media (max-width: 55.99rem) {
+    .side details :global(pre) { max-height: 32rem; }
+  }
+  @media (min-width: 56rem) {
+    .side { grid-template-columns: 19rem minmax(0, 1fr); gap: 1.4rem; align-items: start; }
+    .side figcaption { margin-top: 0; }
+    .side details :global(pre) { max-height: calc(19rem * var(--h) / var(--w) - 5rem); }
+  }
+</style>
+
+<script>
+  import '../scripts/demo-stage';
+
+  for (const box of document.querySelectorAll<HTMLElement>('[data-imports]')) {
+    const copy = box.querySelector<HTMLButtonElement>('.copy button');
+    if (!copy) continue;
+    copy.dataset.code = `${box.dataset.imports}\n\n${copy.dataset.code}`;
+    copy.title = 'Copy with the imports';
+  }
+</script>

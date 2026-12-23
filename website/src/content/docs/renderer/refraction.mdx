@@ -1,0 +1,179 @@
+---
+title: Refraction and lenses
+description: What the edge of the glass does to the page under it, value by value, and how to bend the content on top the same way.
+---
+
+import Demo from '~/components/Demo.astro';
+import Tune from '~/components/Tune.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="refraction/basic"
+  region="look"
+  alt="A finger drags a rounded slab of clear glass across rows of large words. The words stay straight in its middle and curl over at its edge."
+/>
+
+Glass here is a flat plate with a rounded bevel along its edge. Through the flat part you see the
+page in place. The bevel is what bends it, and two numbers of `LiquidGlassSettings.custom` say how.
+
+## Shape the bevel
+
+- `refractionHeight` is how wide the bevel is, measured inward from the outline.
+- `refractionAmount` is how far inside the glass the outermost pixel looks. The shift falls to
+  nothing across the bevel along a quarter circle, so the bevel meets the flat part without a
+  crease.
+
+<Tune
+  backdrop="grid"
+  vary={['refractionHeight', 'refractionAmount', 'refractionFitsShape']}
+  settings={{ kind: 'custom', colorModel: { kind: 'clear' } }}
+  shape={{ shape: 'superellipse', radius: 56, width: 280, height: 200 }}
+  height={320}
+  alt="Clear glass over ruled paper with sliders for the width of its bevel and the depth of its bend"
+  caption="Drag the glass. Along its edge the page shows mirrored. The larger the amount is next to the height, the wider that band: with 20 and 60, as on iOS 27, it is the outer two thirds of the bevel."
+/>
+
+An amount of 0 turns refraction off. The defaults, 20 and 60, are the ones iOS 27 glass measures.
+
+### Small glass
+
+A bevel of 20 points would fill a 30-point button, so the bevel shrinks with the shorter side of the
+shape. `refractionFitsShape` picks the limits:
+
+| | `true`, as regular glass | `false`, as clear glass |
+| --- | --- | --- |
+| The bevel is at most | 1/4 of the shorter side | 0.36 of it |
+| The edge looks at most | 1/2 of it deep, the center line | 0.65 of it deep |
+
+With `true` the glass also leans: past 64 points across, the page near its corners bends partly toward
+the middle of the shape instead of straight in from the edge.
+
+Under Reduce Transparency no bevel bends the page, that of custom glass included.
+
+In a `LiquidGlassBlendGroup` the smallest shape sizes the bevel of all of them. See
+[Blending](/renderer/blending/).
+
+## Add a lens
+
+A `LiquidGlassLens` holds what glass does beyond its bevel. Every value of it is 0 by default. Pass
+it as `lens` of `LiquidGlassSettings.custom`.
+
+### Show more of the page
+
+`shrink` draws everything under the glass smaller, about the middle of the layer's glass: 0.08 shows
+the page at 92 %. `pull` does it only near the edge, which reads up to that many pixels outside the
+glass, falling to nothing `pullDepth` further in. The middle keeps its place and size.
+
+<Tune
+  backdrop="grid"
+  vary={['lens.shrink', { of: 'lens.pull', to: 40 }, 'lens.pullDepth']}
+  settings={{ kind: 'custom', colorModel: { kind: 'clear' }, refractionAmount: 0, lens: { shrink: 0, pull: 24, pullDepth: 60 } }}
+  shape={{ shape: 'oval', width: 220, height: 220 }}
+  height={320}
+  alt="A round lens over ruled paper with sliders for its shrink, its pull and the depth of the pull"
+/>
+
+`shrink` stops at 0.75 and has no negative side. Enlarging what the glass read would only show its
+pixels. A magnifier draws the page a second time, larger, and puts the glass over it: the
+[example loupe](https://github.com/whynotmake-it/flutter_liquid_glass/blob/main/packages/liquid_glass_renderer/example/lib/loupe/liquid_glass_loupe.dart)
+is one file to copy.
+
+All glass of a layer shrinks and pulls about one middle, and `pull` takes it for one capsule: on a
+rounded box the corners get the whole pull. Give a lens that should work about its own middle a layer
+of its own.
+
+### Part the colors
+
+Two values split white into colors, in two places:
+
+- `dispersion` works in the bevel. Red bends by `1 + dispersion / 2` of the shift and blue by
+  `1 - dispersion / 2`, so a negative value bends blue more, as real glass does.
+- `aberration` works on everything the lens shows down to `aberrationDepth` from its edge, with or
+  without a bevel. Red is read up to that many pixels one way and blue as far the other way. At the
+  upper left and lower right corner red comes from further out, at the other two from further in.
+  Along the top, the bottom and the sides the colors part along the edge.
+
+<Tune
+  backdrop="type"
+  vary={['lens.dispersion', 'lens.aberration', 'lens.aberrationDepth']}
+  settings={{ kind: 'custom', colorModel: { kind: 'clear' }, refractionHeight: 36, refractionAmount: 44, lens: { dispersion: -0.4, aberration: 0, aberrationDepth: 40 } }}
+  shape={{ shape: 'superellipse', radius: 60, width: 300, height: 200 }}
+  height={320}
+  alt="Glass over large words whose edge splits into red and blue, with sliders for dispersion, aberration and its depth"
+/>
+
+iOS 27 glass has no dispersion. The selection lens and the loupe have aberration, and it lies the same
+way in a right-to-left layout. Glass with either costs more to draw.
+
+## Read the lens of iOS glass
+
+`liquidGlassLensOf` gives the `LiquidGlassLens` that some settings draw at a given shorter side. For
+custom glass that is its own `lens`. For the lifted lenses it is what iOS 27 draws at that lift and
+size, and for the loupe what it draws that far open, whatever the size. Regular and clear glass return
+`LiquidGlassLens.none`.
+
+```dart
+final lens = liquidGlassLensOf(
+  const LiquidGlassSettings.ios27Lens(lift: 1),
+  shortSide: 64,
+);
+```
+
+## Bend what lies on the glass
+
+Glass refracts what is under it. Its child is painted on top and stays straight. A lens that slides
+over the labels of a control needs those labels sharp and bent, so you paint them above the glass
+and bend them yourself with `LiquidGlassBentContent`.
+
+<Demo
+  id="refraction/content"
+  region="look"
+  alt="A lens slides along a bar with the words Day, Week, Month and Year. The words curl and part into colors as its edge passes over them."
+/>
+
+`LiquidGlassBentContent` is not a widget. A render object keeps one per lens, calls `paint` with its
+own painting as `content`, and disposes it at the end. It is in `rendering.dart`:
+
+```dart
+import 'package:liquid_glass_renderer/rendering.dart';
+```
+
+`paint` draws the content into a picture the size of the lens, then draws that picture bent and
+clipped to the lens. What lies outside is yours to paint, as the first half of the method above
+does.
+
+- `rect` and `radius` are the lens, in the coordinates you paint in. Give a superellipse as `clip`.
+- `bends` is a list of `LiquidGlassContentBend`, the one nearest to the eye first. Each moves the
+  content by `amount` at the edge, falling along a quarter circle to nothing `depth` further in.
+- `parting` is a lens whose `aberration` also parts the colors of the content, so words on the glass
+  match the page under it. The colors part once `precacheLiquidGlass` has loaded, and only through
+  two bends at most.
+
+With no bends and no parting the content is painted as it is. Otherwise each paint costs one
+offscreen pass the size of the lens.
+
+`LiquidGlassContentBend.shownDepth` answers where the content you see comes from: how deep from the
+edge lies what shows at a given depth. `LiquidGlassContentBend.shownDepthThrough` does the same for a
+list of bends. Use them to place something by the bent content, such as a hit test.
+
+## Reference
+
+### LiquidGlassLens
+
+<Params of="LiquidGlassLens" />
+
+### LiquidGlassContentBend
+
+<Params of="LiquidGlassContentBend" />
+
+### LiquidGlassBentContent.paint
+
+<Params of="LiquidGlassBentContent" constructor="paint" />
+
+### liquidGlassLensOf
+
+<Params of="liquidGlassLensOf" />
+
+<ApiIndex />

@@ -1,0 +1,6 @@
+import 'package:apple_liquid_glass_example/looks/bloom_item.dart';
+
+late List<GlassBarEntry> items;
+late Set<WidgetState> states;
+late bool liked;
+late VoidCallback toggle;

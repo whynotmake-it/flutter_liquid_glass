@@ -1,0 +1,200 @@
+---
+title: Switch
+description: Turns one setting on or off. The thumb lifts into a glass lens while a finger holds it, and can be dragged across.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="switch/basic"
+  alt="A tap turns the switch on, then a finger holds the thumb, which grows into a clear lens, and drags it back to off."
+/>
+
+## Use it
+
+`GlassSwitch` holds no state of its own. You pass the current `value` and set it again in
+`onChanged`, as with every Flutter control:
+
+- `value` is what the switch shows.
+- `onChanged` gets the new value. Leave it null and the switch is disabled.
+- `semanticLabel` is what a screen reader says. Give one wherever no text beside the switch is part
+  of the same control.
+
+If you don't pass the new value back, the switch returns to the one it has. That is the way to
+refuse a change: do nothing, and the thumb travels back by itself. An app that has to ask a server
+first can leave `value` as it is and rebuild later, and the switch then turns on its own.
+
+The lifted thumb is liquid glass under a [`GlassScope`](/guide/scope/). Without one above, it fades
+and gets a rim instead. The track is a plain fill either way.
+
+## Put it in a list
+
+Most switches stand at the trailing end of a `GlassListRow`. Give the row an `onPressed` that does
+the same thing, so the whole row is a target. A screen reader stops at the row and at the switch, so
+the switch keeps a `semanticLabel` of its own.
+
+<Demo
+  id="switch/in_list"
+  region="row"
+  alt="Two rows of a list, each with an icon, a title and a switch. Taps on the switches and on a row turn them."
+/>
+
+## What a finger can do
+
+A tap toggles the switch when the finger leaves. A finger that stays down lifts the thumb: it grows
+from 37 x 24 to 58 x 38.33 points and turns from an opaque platter into a clear lens, so you see the
+track bent through it.
+
+Drag it 25 points toward the other side and the shown state flips. Another 25 points back flips it
+again, as often as the finger likes. Past an end the thumb pulls on a rubber band. A touch that never
+went those 25 points counts as a tap, wherever it ends.
+
+`onChanged` runs once, when the finger leaves, and only if the switch ends other than it began. Drag
+it over and back, and nothing is called.
+
+The switch is 63 x 28 points, but takes a finger over 63 x 44, as far as the parent leaves that room.
+In a scroll view the thumb waits 0.15 seconds before it lifts, or until the finger moves 10 points
+sideways. A scroll that starts on the switch turns nothing.
+
+Each flip under a finger plays a light impact. A key or a screen reader plays none. To turn the
+haptic off, put a `MotionHapticScope(enabled: false)` above.
+
+If your app sets a new `value` while a finger is on the switch, the finger wins. The new value shows
+as soon as it leaves.
+
+## Disable it
+
+<Demo id="switch/disabled" alt="An on and an off switch, both at half opacity." code="closed" />
+
+Without `onChanged` the switch draws at half opacity and takes no touch, key or focus. If it becomes
+disabled under a finger, the touch ends there and nothing is called.
+
+## Change its colors
+
+`GlassSwitch.styleFrom` builds a `GlassSwitchStyle` from plain colors. What you leave out comes from
+the theme, then from iOS: system green when on, a translucent gray when off, a white thumb.
+
+<Demo
+  id="switch/style"
+  region="look"
+  alt="A switch with a violet track and a cream thumb is dragged off and tapped on again."
+/>
+
+In a `GlassSwitchStyle` itself the thumb and the two track colors are a `WidgetStateProperty`, so one
+style can answer for each state. A state it gives null for falls through to the theme, then to the
+default:
+
+```dart
+GlassSwitchStyle(
+  activeTrackColor: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.error) ? GlassColors.systemRed : null,
+  ),
+)
+```
+
+The switch writes the states it knows (`disabled`, `pressed`, `hovered`, `focused` and `selected`
+while it is on) into its `statesController`. A state you put there yourself, such as `error` above,
+stays until you take it out.
+
+To change every switch of an app, put the style in the theme once:
+
+```dart
+GlassScope(
+  theme: GlassThemeData(
+    styles: [GlassSwitch.styleFrom(activeTrackColor: brand)],
+  ),
+  child: app,
+)
+```
+
+## Make it yours
+
+The switch is built from parts you can take one at a time. Each level below keeps the touch, the
+keys, the haptics and the motion of the one before it.
+
+<Levels
+  stock="switch/basic"
+  style="switch/style"
+  parts="switch/parts"
+  raw="switch/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors and size, the rest stays',
+    parts: 'A painted track under the glass thumb',
+    raw: 'No track and no thumb, only the behavior',
+  }}
+/>
+
+`GlassSwitchStyle.builder` replaces the look inside a `GlassSwitch`, so it can live in the theme. The
+style's `metrics` still size the switch. Its colors and the half opacity of a disabled switch belong
+to the stock look, so a builder of your own draws both itself. `RawGlassSwitch` has no look at all
+and asks you for one. Both call the same `GlassSwitchBuilder` with a `GlassSwitchDetails`:
+
+<Fields of="GlassSwitchDetails" />
+
+`thumb` and `progress` change every frame of a drag, and the builder does not run for them. Hand
+them to something that listens: a part of the library, a `ValueListenableBuilder`, or a painter's
+`repaint`, as the painted sky does. The builder runs again only when the switch rebuilds or its
+states change.
+
+The stock look is three parts, and your builder may keep any of them: `GlassSwitchTrack`,
+`GlassSwitchLabels` and `GlassSwitchThumb`, in that order from the back. Each fills the switch's box.
+
+### Another size
+
+<Demo
+  id="switch/metrics"
+  region="look"
+  alt="A switch half again as large as iOS's is dragged on and tapped off."
+/>
+
+`GlassSwitchMetrics` holds the track, the thumb at rest and lifted, and the gap between them. The
+drag follows it: a switch whose thumb travels twice as far flips after 50 points instead of 25, and
+its rubber band is twice as long. The springs keep their time.
+
+<Fields of="GlassSwitchMetrics" />
+
+## Accessibility
+
+- **Screen reader.** The switch is one node that reads as a toggle with its state, over its whole
+  63 x 44 points. A double tap toggles it.
+- **Keys.** Space and Enter toggle it under a `WidgetsApp`, through the app's `ActivateIntent`, so an
+  app that binds other keys to it gets those. Focus from a keyboard draws a ring around the track,
+  in `focusColor`.
+- **Mouse.** Hovering washes over the track in `hoverColor`. A transparent color shows nothing.
+- **Right to left.** On is to the left, and so is the drag.
+- **Reduce Motion.** The thumb travels without lifting, growing, stretching or pulling past the ends.
+- **Increase Contrast.** The track of an off switch goes from 30 percent opaque to 70 in light and to
+  55 in dark.
+- **On/Off Labels.** With that iOS setting on, the track carries a bar while on and a ring while off:
+
+<Demo
+  id="switch/on_off_labels"
+  alt="A switch with a ring on its track when off and a bar when on."
+  code="closed"
+/>
+
+The marks are `GlassSwitchLabels`. A builder of your own should keep them: they draw nothing while
+the setting is off.
+
+## Test it
+
+`apple_liquid_glass_test` taps a switch and waits until its thumb rests:
+
+```dart
+testWidgets('the pump turns on', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: PumpPage()));
+  await tester.toggleGlassSwitch(find.byType(GlassSwitch));
+  expect(find.text('Running'), findsOneWidget);
+});
+```
+
+## Reference
+
+<Params of="GlassSwitch" />
+
+<ApiIndex />

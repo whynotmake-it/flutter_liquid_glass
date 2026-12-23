@@ -1,0 +1,66 @@
+# The names every page's dart fences may use without declaring them. What only
+# one page needs goes in a file of its own, at the page's path:
+# assume/widgets/switch.dart.txt for docs/widgets/switch.mdx. There a line of
+# imports or a declaration takes the place of one with the same name here, and
+# what a fence declares itself takes the place of both.
+#
+# Lines that start with # are comments. Every fence already imports the public
+# libraries of liquid_glass_renderer, apple_liquid_glass and
+# apple_liquid_glass_test, Flutter's widgets, foundation, gestures, physics,
+# rendering, scheduler and services, cupertino_ui, flutter_test, dart:async and
+# dart:math as math. A fence that is no declaration of its own also sees
+# context, setState, widget and mounted, as code in a State does.
+
+const brand = Color(0xFF007AFF);
+const ink = Color(0xFF000000);
+
+late Widget app;
+late Widget child;
+late WidgetTester tester;
+
+abstract class _AppPage extends StatelessWidget {
+  const _AppPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class MyApp extends _AppPage {
+  const MyApp({super.key});
+}
+
+class HomePage extends _AppPage {
+  const HomePage({super.key});
+}
+
+class SettingsPage extends _AppPage {
+  const SettingsPage({super.key});
+}
+
+class DetailPage extends _AppPage {
+  const DetailPage({super.key});
+}
+
+class SearchPage extends _AppPage {
+  const SearchPage({super.key});
+}
+
+class ProfilePage extends _AppPage {
+  const ProfilePage({super.key});
+}
+
+class Inbox extends _AppPage {
+  const Inbox({super.key});
+}
+
+class Library extends _AppPage {
+  const Library({super.key});
+}
+
+class Player extends _AppPage {
+  const Player({super.key});
+}
+
+class Filters extends _AppPage {
+  const Filters({super.key});
+}

@@ -1,0 +1,23 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './stamp.ts';
+---
+
+<Figure caption="A spring of 0.2 seconds, started by a touch. The vertical lines are frames at 120 a second. In green the spring starts at the time stamped on the touch, in amber at the first frame that knows about it.">
+  <touch-stamp>
+    <svg class="wide" viewBox="0 0 640 272" role="img" aria-label="Two equal curves, one shifted to the right. In the first frame after the touch the green one is already on its way while the amber one starts from nothing.">
+      <path d="M30 214h600" stroke="var(--line-strong)" stroke-width="1.5" />
+      <g data-scene set:html={draw(start)} />
+    </svg>
+    <div class="controls">
+      <label>moment of the touch <output data-unit=" ms">{start.touch} ms</output><input type="range" name="touch" min="0" max="17" step="1" value={start.touch} /></label>
+    </div>
+  </touch-stamp>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './stamp';
+
+  enliven('touch-stamp', start, draw);
+</script>

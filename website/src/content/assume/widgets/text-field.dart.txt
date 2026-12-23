@@ -1,0 +1,8 @@
+final passwordFocus = FocusNode();
+
+class BookingPage extends StatelessWidget {
+  const BookingPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

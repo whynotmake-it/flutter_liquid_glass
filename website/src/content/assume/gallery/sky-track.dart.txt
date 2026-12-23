@@ -1,0 +1,7 @@
+import 'package:apple_liquid_glass_example/looks/sky_track.dart';
+
+late double t;
+late double high;
+late bool mirrored;
+late Canvas canvas;
+late Size size;

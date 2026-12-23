@@ -1,0 +1,216 @@
+---
+title: Search field
+description: A glass capsule for a query. It stands alone, or in a navigation bar, a toolbar or a tab bar that opens around it.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="search_field/basic"
+  alt="A glass search field over six photos side by side. Typing ca folds away every photo but one, and the clear button brings them back."
+/>
+
+## Use it
+
+`GlassSearchField` takes text and nothing else: what you do with the query is yours. Listen to a
+`controller` and filter as the reader types, or take `onChanged`, which runs on every edit and on a
+tap of the clear button.
+
+`onSubmitted` runs when the keyboard's Search key is pressed. The keyboard then closes.
+
+Two things to know when you compare the text:
+
+- The keyboard starts with a capital, so match without regard to case.
+- Suggestions and corrections are off, as on iOS, and there is no parameter to turn them on.
+
+If a query costs a request, wait for a pause in the typing:
+
+```dart
+class _StationsState extends State<Stations> {
+  Timer? _pause;
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => GlassSearchField(
+    onChanged: (query) {
+      _pause?.cancel();
+      _pause = Timer(
+        const Duration(milliseconds: 300),
+        () => fetchStations(query),
+      );
+    },
+  );
+}
+```
+
+## Put it in a navigation bar
+
+A field under a large title is the search of that page. Give it to the bar as `searchField`:
+
+<Demo
+  id="search_field/navigation_bar"
+  region="look"
+  alt="A page of places with a search field under its large title. A tap raises the field to the top beside a close button, and three places stay as may is typed."
+/>
+
+With the focus the page moves up, the title fades and a close button appears beside the field. The
+close button clears the query and lets the keyboard go. While the page scrolls, the field folds away
+under the title.
+
+A plain `TextEditingController` is enough here, because the page around the bar owns the list.
+
+## Put it in a toolbar
+
+`GlassBarItem.search` makes the field one of the toolbar's items. It fills the room between its
+neighbors, rides up on the keyboard when it takes the focus, and sends the other items away.
+
+<Demo
+  id="search_field/toolbar"
+  region="look"
+  alt="A search field between two round buttons at the bottom of a page. With the focus it widens, the buttons fade and a close button comes in."
+/>
+
+The item and its field take the same `GlassSearchController`. Leave `field` out and the bar makes one.
+
+<Aside type="caution" title="An open search leaves a gap below the page">
+  While the search of a navigation bar is open, the page stands higher by the height of the bar and
+  its title, and nothing fills the space it left: the content ends early, above the keyboard or at the
+  bottom of the window. A toolbar's search does the same on a page with a navigation bar. The gap shows
+  `GlassPageScaffold.backgroundColor`, so give the page the color of its content.
+</Aside>
+
+## Search the whole app
+
+In a tab bar the search is a round tab of its own at the trailing end. A tap turns it into the
+field, folds the tabs into one, and shows the page `searchBuilder` builds.
+
+<Demo
+  id="search_field/tab_bar"
+  region="look"
+  alt="A tap on the round search tab opens a search page and stretches the tab into a field along the bottom."
+/>
+
+The close button clears the query and stays on the search page. The round tab beside the field brings
+the tabs back.
+
+The page of results needs no wiring to the bar. It asks for `GlassSearchController.of(context).text`
+in its `build`, and rebuilds as the query changes.
+
+## Open and close it yourself
+
+A `GlassSearchController` is a `TextEditingController` that also knows whether the search is open:
+
+- `isOpen` says so, and its listeners hear it change.
+- `openView` opens it. A tab bar then gives its field the focus. A navigation bar and a toolbar leave
+  that to a tap; to raise the keyboard as well, give the field a `focusNode` and request the focus,
+  which opens the search by itself.
+- `closeView` ends it, and the bar clears the query. Call it when the reader picks a result.
+
+`GlassSearchController.of` returns the one around a page and throws where there is none;
+`GlassSearchController.maybeOf` returns null. `GlassTabScaffold` provides its own. For another
+layout, put a `GlassSearchScope` above the pages that should find it:
+
+```dart
+GlassSearchScope(controller: search, child: results)
+```
+
+## Disable it
+
+<Demo
+  id="search_field/disabled"
+  region="look"
+  alt="Two search fields: one of glass, and a disabled one as a flat gray capsule."
+/>
+
+A disabled field gives up its glass for a flat gray fill. A `readOnly` one keeps it, takes the focus
+and lets the query be copied, but shows no keyboard. Over a query both still draw the clear button,
+and a tap on it does nothing.
+
+## Make it yours
+
+<Levels
+  stock="search_field/basic"
+  style="search_field/style"
+  parts="search_field/parts"
+  raw="search_field/raw"
+  notes={{
+    stock: 'Regular glass, nothing to set',
+    style: 'Tinted glass, your colors',
+    parts: 'Clear glass and another glyph',
+    raw: 'A departure board, no glass',
+  }}
+/>
+
+`GlassSearchField.styleFrom` takes plain colors and builds a `GlassSearchFieldStyle`.
+`backgroundColor` tints the glass, and `disabledBackgroundColor` is the flat fill of a disabled
+field. In the style itself both are one `WidgetStateProperty`:
+
+<Params of="GlassSearchFieldStyle" />
+
+`GlassSearchFieldStyle.builder` replaces the look and may live in the theme; `RawGlassSearchField`
+has none and asks for one. The magnifier, the placeholder and the clear button are part of the look,
+so yours draws them or leaves them out. A `GlassSearchFieldBuilder` gets a `GlassSearchFieldDetails`:
+
+<Fields of="GlassSearchFieldDetails" />
+
+`frame` changes every frame of a touch and the builder does not run for it. Hand it to
+`GlassSurface.live` and your glass lifts under the finger as the stock one does. The rest works as in
+a [text field](/widgets/text-field/#make-it-yours): place `details.text` once, listen to
+`details.controller` for what follows the query.
+
+`GlassSearchIcon` and `GlassCloseIcon` are the glyphs of the field and of the bars' close button, for
+a look of your own.
+
+<Aside type="note" title="A look inside a bar">
+  A bar tells its field how tall to be and draws the glass itself where it has a capsule for it.
+  `RawGlassSearchField` reads that from a `GlassSearchFieldHost`, so the same builder fits alone and
+  in a bar. You need the host only for a bar of your own.
+</Aside>
+
+## Accessibility
+
+- **Screen reader.** The field is named by `semanticLabel`, or by the localized "Search". The clear
+  button says "Clear text" unless you set `clearSemanticLabel`.
+- **Text size.** Text stops growing at 1.5 times, and the field stays as tall as it is: 48 points on
+  its own, 44 under a navigation bar's title.
+- **Keys.** Tab reaches the field, then the clear button. In any of the three bars Escape does what
+  the close button does.
+- **Focus.** The field draws no ring, as on iOS: the cursor shows where you are. `focusColor` rings
+  the clear button.
+- **Touch.** The capsule lifts under a finger without stretching. On iOS a finger held on the text
+  focuses the field and raises the [loupe](/widgets/edit-menu/). On Android a tap has to focus the
+  field first; until then a hold only lifts it.
+
+## Test it
+
+`openGlassSearch` taps the field or the search tab that shows, and `closeGlassSearch` taps the close
+button, and in a tab bar then the round tab that brings the tabs back. Both wait for the bar to come
+to rest:
+
+```dart
+testWidgets('search finds a lake', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: PlacesPage()));
+  await tester.openGlassSearch();
+  await tester.enterGlassText(find.byType(GlassSearchField), 'lake');
+  expect(find.text('Lake Louise'), findsOneWidget);
+  expect(find.text('Cala Morell'), findsNothing);
+  await tester.closeGlassSearch();
+  expect(find.text('Cala Morell'), findsOneWidget);
+});
+```
+
+## Reference
+
+<Params of="GlassSearchField" />
+
+<ApiIndex />

@@ -1,0 +1,63 @@
+---
+title: Day track
+description: A segmented control over the sky of the chosen hour, which turns from dawn to night as you drag the lens.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/day_track"
+  code="none"
+  alt="A finger drags the lens of a segmented control from Dawn to Night. The track behind it runs from pink through bright blue and orange to deep navy. A tap on Dawn sweeps it all back."
+/>
+
+Four segments, and a different sky for each point between them. Drag the lens slowly from Noon to
+Dusk and the track passes through an afternoon nobody wrote down.
+
+This is a stock `GlassSegmentedControl` with one part swapped. The body of the control, a
+`GlassSelectorBody`, gives its place to `DayTrack`. The segments and the lens come back from the
+details they arrived in, the lens with a paler color so the sky shows through it:
+
+```dart
+GlassSegmentedControl.styleFrom(
+  builder: (context, details) => Stack(
+    children: [
+      Positioned.fill(
+        child: DayTrack(details: details, skies: DayTrack.hours),
+      ),
+      details.items(
+        lens: GlassSelectorLens(
+          details: details,
+          color: const Color(0x47FFFFFF),
+        ),
+      ),
+    ],
+  ),
+)
+```
+
+`DayTrack` isn't in the package. Copy it from the file at the end of this page.
+
+## Worth taking
+
+**Ask where the lens is.** The selected index changes only when the finger lets go, too late for a
+sky that turns on the way. The lens's frame is always somewhere, and its center, as a share of the
+width, is an index with a fraction:
+
+```dart
+final across = rect.center.dx / size.width * count - 0.5;
+final at = across.clamp(0.0, count - 1.0);
+```
+
+**Blend two neighbors.** At 1.4, `colorAlong` mixes the second color with the third, 40 percent of
+the way. It works for any list of colors.
+
+**Repaint on the lens.** `super(repaint: details.lens)` is the whole wiring. The builder does not
+run while the lens travels.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/day_track.dart" />
+
+See also: [Segmented control](/widgets/segmented-control/), [Mode selector](/gallery/mode-selector/)
+and [Season tab bar](/gallery/season-bar/), which borrow both helpers, and [Sky
+track](/gallery/sky-track/).

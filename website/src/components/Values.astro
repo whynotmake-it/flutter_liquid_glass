@@ -1,0 +1,27 @@
+---
+import Rows from './api/Rows.astro';
+import { linkTo, pick, requireSymbol } from './api/model.mjs';
+import { docHtml } from './api/text.mjs';
+
+interface Props {
+  of: string;
+  only?: string[];
+  omit?: string[];
+}
+const { of, only, omit } = Astro.props;
+const symbol = requireSymbol(of, 'Values', Astro.url);
+const values = symbol.values ?? symbol.members.filter((member) => member.static && member.kind !== 'method');
+const where = `${Astro.url.pathname}: <Values of="${of}">`;
+if (values.length === 0) throw new Error(`${where} finds no enum values and no static constants`);
+const rows = pick(values, { only, omit }, where).map((value) => ({
+  name: value.name,
+  id: value.id,
+  href: linkTo(value.id),
+  type: symbol.values ? undefined : value.returns,
+  value: symbol.values ? undefined : value.value,
+  deprecated: value.deprecated !== undefined,
+  html: docHtml(value.summary),
+}));
+---
+
+<Rows rows={rows} caption={`Values of ${of}`} />

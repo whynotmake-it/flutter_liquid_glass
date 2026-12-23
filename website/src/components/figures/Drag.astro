@@ -1,0 +1,27 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './drag.ts';
+---
+
+<Figure caption="A finger drags a switch that is off, out and back again. Dotted is the finger, green the thumb, and the strip below is the color of the track. Amber marks the moment the switch changes its mind. The dashed line is the release.">
+  <switch-drag>
+    <svg class="wide" viewBox="0 0 640 296" role="img" aria-label="The path of a finger over time and the thumb that follows it, held back at both ends. When the finger has gone 25 points the switch flips, and flips back after 25 points the other way.">
+      <path d="M74 176h560M74 123.2h560" stroke="var(--line)" stroke-width="1.5" />
+      <text x="64" y="128" text-anchor="end">on</text>
+      <text x="64" y="181" text-anchor="end">off</text>
+      <text x="64" y="244" text-anchor="end">track</text>
+      <g data-scene set:html={draw(start)} />
+    </svg>
+    <div class="controls">
+      <label>out <output data-unit=" pt">{start.out} pt</output><input type="range" name="out" min="0" max="56" step="1" value={start.out} /></label>
+      <label>and back <output data-unit=" pt">{start.back} pt</output><input type="range" name="back" min="0" max="56" step="1" value={start.back} /></label>
+    </div>
+  </switch-drag>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+  import { draw, start } from './drag';
+
+  enliven('switch-drag', start, draw);
+</script>

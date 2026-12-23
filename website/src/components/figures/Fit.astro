@@ -1,0 +1,29 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './fit.ts';
+---
+
+<Figure caption="Rings are the thumb of a switch on an iPhone 16 Pro, in every second frame, while a finger, dotted, drags it out and back. The green line is a spring worked out on this page, which follows the same finger. Drag the dot over the map to change the spring's duration, across, and how late it hears of the finger, down, from 0 to 40 ms. The stronger the blue, the smaller the error over the whole recording.">
+  <spring-fit>
+    <svg class="wide" viewBox="0 0 640 384" role="img" aria-label="Recorded thumb positions with a spring's curve through them, over a map of the error. The strongest part of the map is a slanted valley from 0.38 seconds without delay to 0.26 seconds with 35 milliseconds.">
+      <path d="M44 148h596M44 82h596" stroke="var(--line)" stroke-width="1.5" />
+      <text x="34" y="87" text-anchor="end">on</text>
+      <text x="34" y="153" text-anchor="end">off</text>
+      <g data-scene set:html={draw(start)} />
+      <text x="34" y="266" text-anchor="end">0</text>
+      <text x="34" y="354" text-anchor="end">40</text>
+      <text x="44" y="378">0.1 s</text>
+      <text x="640" y="378" text-anchor="end">0.6 s</text>
+      <g data-handle="mx my" data-within="44 254 640 354" transform={`translate(${start.mx} ${start.my})`} tabindex="0" role="button" aria-label="The spring's duration and its delay. Drag it, or move it with the arrow keys">
+        <circle r="22" fill="transparent" />
+        <circle class="grip" r="9" fill="var(--ground)" stroke="var(--edge)" stroke-width="4" />
+      </g>
+    </svg>
+  </spring-fit>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+
+  import('./fit').then(({ draw, start }) => enliven('spring-fit', start, draw));
+</script>

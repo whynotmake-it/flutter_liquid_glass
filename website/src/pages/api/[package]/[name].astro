@@ -1,0 +1,11 @@
+---
+import LibraryPage from '../../../components/api/LibraryPage.astro';
+import SymbolPage from '../../../components/api/SymbolPage.astro';
+import { libraryPaths, symbolPaths } from '../../../components/api/paths.mjs';
+
+export const getStaticPaths = () => [...libraryPaths(), ...symbolPaths()];
+
+const { symbol, library, package: owner } = Astro.props;
+---
+
+{symbol ? <SymbolPage symbol={symbol} /> : <LibraryPage library={library} package={owner} />}

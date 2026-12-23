@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Live demos</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 40px auto;
+        max-width: 760px;
+        font: 15px system-ui;
+        color-scheme: light dark;
+        background: light-dark(#fff, #0c1412);
+      }
+      .demo {
+        margin: 8px auto 40px;
+        border-radius: 24px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      import { mountDemo } from './embed.js';
+
+      const query = new URLSearchParams(location.search);
+      const theme = query.get('theme') ?? 'light';
+      const renderer = query.get('renderer') ?? undefined;
+      document.documentElement.style.colorScheme = theme;
+      const list = await (await fetch('demos.json')).json();
+      const asked = query.get('ids')?.split(',');
+      window.views = {};
+      for (const { id, width, height } of list) {
+        if (asked && !asked.includes(id)) continue;
+        const name = document.createElement('code');
+        name.textContent = id;
+        const element = document.createElement('div');
+        element.className = 'demo';
+        element.style = `max-width: ${width}px; height: ${height}px`;
+        document.body.append(name, element);
+        const start = performance.now();
+        window.views[id] = await mountDemo(element, {
+          id,
+          theme,
+          renderer,
+          onReady: () => {
+            element.dataset.ready = Math.round(performance.now() - start);
+          },
+        });
+      }
+    </script>
+  </body>
+</html>

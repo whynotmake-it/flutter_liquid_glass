@@ -1,0 +1,9 @@
+{
+  "extends": "astro/tsconfigs/strict",
+  "include": [".astro/types.d.ts", "src/**/*"],
+  "exclude": ["dist", "demos", "public", "glass-webgl"],
+  "compilerOptions": {
+    "allowJs": true,
+    "paths": { "~/*": ["./src/*"] }
+  }
+}

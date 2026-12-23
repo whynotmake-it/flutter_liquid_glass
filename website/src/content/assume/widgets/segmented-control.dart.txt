@@ -1,0 +1,15 @@
+enum Period { day, week, month }
+
+enum Seat { window, aisle }
+
+Period period = Period.day;
+Seat? seat;
+int mode = 0;
+const icons = <IconData>[];
+
+class VisitsPage extends StatelessWidget {
+  const VisitsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Material lab</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --ink: #16181d;
+    --soft: #6b7079;
+    --page: #f3f2ee;
+    --line: #dcdad3;
+    --mark: #d9532c;
+    font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif;
+  }
+  :root[data-look="dark"] {
+    --ink: #eceae4;
+    --soft: #9a9ca3;
+    --page: #141518;
+    --line: #2c2e34;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    min-height: 100vh;
+  }
+  main { padding: 20px 0 20px 20px; }
+  #frame {
+    height: calc(100vh - 40px);
+    min-height: 420px;
+    border-radius: 18px;
+    overflow: hidden;
+    position: relative;
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: default; }
+  canvas.over { cursor: grab; }
+  canvas.held { cursor: grabbing; }
+  aside { padding: 20px; overflow-y: auto; max-height: 100vh; }
+  h1 { font-size: 20px; margin: 0 0 16px; letter-spacing: -0.01em; }
+  fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 14px 0; }
+  legend { float: left; width: 100%; padding: 0; font-weight: 600; margin-bottom: 8px; }
+  legend + * { clear: both; }
+  label { display: grid; grid-template-columns: 1fr auto; row-gap: 2px; margin-bottom: 10px; }
+  label output { color: var(--soft); font-variant-numeric: tabular-nums; }
+  label input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--mark); margin: 0; }
+  .choices { display: flex; flex-wrap: wrap; gap: 6px; }
+  button {
+    font: inherit; color: inherit; background: none; cursor: pointer;
+    border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px;
+  }
+  button[aria-pressed="true"] { background: var(--ink); color: var(--page); border-color: var(--ink); }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; }
+    main { padding: 12px 12px 0; }
+    #frame { height: 60vh; min-height: 360px; }
+    aside { max-height: none; }
+  }
+</style>
+</head>
+<body>
+<main><div id="frame"><canvas id="stage"></canvas></div></main>
+<aside>
+  <h1>Material lab</h1>
+  <fieldset>
+    <legend>Backdrop</legend>
+    <div class="choices" id="backdrops"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Theme</legend>
+    <div class="choices" id="looks"></div>
+  </fieldset>
+  <fieldset>
+    <legend>Lens</legend>
+    <div class="choices" id="lenses"></div>
+  </fieldset>
+  <fieldset id="custom">
+    <legend>Panel, custom glass</legend>
+  </fieldset>
+</aside>
+<script type="module">
+  import { LiquidGlassStage } from './dist/liquid-glass.js';
+
+  const canvas = document.getElementById('stage');
+  const frame = document.getElementById('frame');
+  const query = new URLSearchParams(location.search);
+  const pictures = '../../packages/apple_liquid_glass/example/assets/backdrops';
+
+  const stage = new LiquidGlassStage(canvas, {
+    width: frame.clientWidth,
+    height: frame.clientHeight,
+  });
+
+  const custom = {
+    refractionHeight: 20, refractionAmount: 60, blur: 4,
+    saturation: 1.3, transmissionGamma: 1, vibrancy: 0.2,
+    glintStrength: 1, contourStrength: 0.5,
+    pull: 0, pullDepth: 24, aberration: 0, aberrationDepth: 16, dispersion: 0,
+    tint: 0,
+  };
+  const ranges = {
+    refractionHeight: [0, 80], refractionAmount: [0, 160], blur: [0, 24],
+    saturation: [0, 2], transmissionGamma: [0.4, 2], vibrancy: [0, 1],
+    glintStrength: [0, 2], contourStrength: [0, 2],
+    pull: [0, 40], pullDepth: [1, 60], aberration: [0, 24], aberrationDepth: [1, 60],
+    dispersion: [0, 1], tint: [0, 1],
+  };
+
+  const settingsOfCustom = () => ({
+    kind: 'custom',
+    refractionHeight: custom.refractionHeight,
+    refractionAmount: custom.refractionAmount,
+    blur: custom.blur,
+    colorModel: {
+      kind: 'direct',
+      saturation: custom.saturation,
+      transmissionGamma: custom.transmissionGamma,
+      vibrancy: custom.vibrancy,
+      glintStrength: custom.glintStrength,
+      contourStrength: custom.contourStrength,
+    },
+    lens: {
+      pull: custom.pull, pullDepth: custom.pullDepth,
+      aberration: custom.aberration, aberrationDepth: custom.aberrationDepth,
+      dispersion: custom.dispersion,
+    },
+    shadows: [{ color: [0, 0, 0, 0.22], y: 10, blurRadius: 36 }],
+  });
+
+  const middle = stage.width / 2;
+  const panelWidth = Math.min(340, stage.width - 32);
+  const panel = stage.add({
+    settings: settingsOfCustom(),
+    shapes: [{
+      x: middle - panelWidth / 2, y: stage.height * 0.46,
+      width: panelWidth, height: Math.min(230, stage.height * 0.4),
+      shape: 'superellipse', radius: 40,
+    }],
+  });
+  const pill = stage.add({
+    settings: { kind: 'regular' },
+    shapes: [{ x: middle - 130, y: 44, width: 260, height: 58 }],
+  });
+  const lens = stage.add({
+    settings: { kind: 'lens' },
+    shapes: [{ x: middle + 20, y: stage.height * 0.24, width: 116, height: 116, shape: 'oval' }],
+  });
+
+  function textBackdrop() {
+    const page = document.createElement('canvas');
+    const ratio = stage.devicePixelRatio;
+    page.width = canvas.width;
+    page.height = canvas.height;
+    const paint = page.getContext('2d');
+    const dark = stage.theme.brightness === 'dark';
+    paint.scale(ratio, ratio);
+    paint.fillStyle = dark ? '#101114' : '#fbfaf7';
+    paint.fillRect(0, 0, stage.width, stage.height);
+    paint.fillStyle = dark ? '#f1efe9' : '#17181c';
+    paint.font = '500 19px ui-sans-serif, -apple-system, sans-serif';
+    const line = 'Glass bends what lies under it, and the page never knows. ';
+    for (let row = 0; row * 28 < stage.height; row++) {
+      paint.fillText(line.repeat(6).slice((row * 7) % line.length), 20, 34 + row * 28);
+    }
+    return page;
+  }
+
+  let backdrop;
+  async function show(name) {
+    backdrop = name;
+    if (name === 'text') {
+      stage.setBackground(textBackdrop(), { fit: 'fill' });
+      return;
+    }
+    const image = new Image();
+    image.src = `${pictures}/${name}.webp`;
+    await image.decode();
+    if (backdrop === name) stage.setBackground(image, { fit: 'cover' });
+  }
+
+  function choices(id, names, chosen, choose) {
+    const box = document.getElementById(id);
+    for (const name of names) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = name;
+      button.setAttribute('aria-pressed', String(name === chosen));
+      button.addEventListener('click', () => {
+        for (const other of box.children) {
+          other.setAttribute('aria-pressed', String(other === button));
+        }
+        choose(name);
+      });
+      box.append(button);
+    }
+  }
+
+  const look = (name) => {
+    document.documentElement.dataset.look = name;
+    stage.setTheme({ brightness: name });
+    if (backdrop === 'text') show('text');
+  };
+  const firstLook = query.get('look') ?? 'light';
+  const firstBackdrop = query.get('backdrop') ?? 'coast';
+  choices('backdrops', ['coast', 'city', 'alpine', 'dunes', 'bloom', 'aurora', 'text'], firstBackdrop, show);
+  choices('looks', ['light', 'dark'], firstLook, look);
+  choices('lenses', ['lens', 'loupe', 'switchThumb', 'sliderThumb', 'clear'], 'lens', (kind) =>
+    lens.update({ settings: { kind } }),
+  );
+  look(firstLook);
+  await show(firstBackdrop);
+
+  const fields = document.getElementById('custom');
+  for (const [name, [min, max]] of Object.entries(ranges)) {
+    const label = document.createElement('label');
+    const title = document.createElement('span');
+    title.textContent = name;
+    const value = document.createElement('output');
+    const input = document.createElement('input');
+    Object.assign(input, { type: 'range', min, max, step: (max - min) / 200 });
+    input.value = custom[name];
+    value.textContent = custom[name];
+    input.addEventListener('input', () => {
+      custom[name] = Number(input.value);
+      value.textContent = Number(input.value).toFixed(2);
+      panel.update({
+        settings: settingsOfCustom(),
+        shapes: [{ ...panel.shapes[0], tint: [0.1, 0.45, 1, custom.tint] }],
+      });
+    });
+    label.append(title, value, input);
+    fields.append(label);
+  }
+
+  const at = (event) => {
+    const box = canvas.getBoundingClientRect();
+    return [event.clientX - box.left, event.clientY - box.top];
+  };
+  const held = new Map();
+  canvas.addEventListener('pointerdown', (event) => {
+    const [x, y] = at(event);
+    const pane = stage.paneAt(x, y);
+    if (!pane) return;
+    canvas.setPointerCapture(event.pointerId);
+    canvas.classList.add('held');
+    held.set(event.pointerId, { pane, x, y });
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    const [x, y] = at(event);
+    const drag = held.get(event.pointerId);
+    if (!drag) {
+      canvas.classList.toggle('over', stage.paneAt(x, y) !== undefined);
+      return;
+    }
+    drag.pane.moveBy(x - drag.x, y - drag.y);
+    Object.assign(drag, { x, y });
+  });
+  for (const end of ['pointerup', 'pointercancel']) {
+    canvas.addEventListener(end, (event) => {
+      held.delete(event.pointerId);
+      canvas.classList.toggle('held', held.size > 0);
+    });
+  }
+
+  new ResizeObserver(() => {
+    stage.resize(frame.clientWidth, frame.clientHeight, devicePixelRatio);
+    if (backdrop === 'text') show('text');
+  }).observe(frame);
+
+  window.lab = { stage, panel, pill, lens };
+</script>
+</body>
+</html>

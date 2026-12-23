@@ -1,0 +1,286 @@
+---
+title: Containers and islands
+description: Pieces of glass that know each other. They fuse when they come close, grow out of one another, split in two and reshape from a button into a panel.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="containers/panel"
+  region="look"
+  alt="A tap on a capsule that shows a kitchen timer opens it into a panel with three timers, and two buttons grow out of its lower edge. Done folds it all back into the capsule."
+/>
+
+A `GlassContainer` holds `GlassIsland`s, however deep in its subtree and in any layout. You change
+the layout in a `setState`, and the container works out what each piece of glass does: slide,
+reshape, grow out of a neighbor or run back into one. There is no animation code in the demo above.
+
+- `GlassIsland.id` says which island is which across a rebuild. The capsule and the panel are one
+  island under one id, so one piece of glass becomes the other. An island without an id fades in and
+  out on its own and never grows out of a neighbor.
+- `GlassContainer.spacing` is how close two islands come before they fuse, and how far a new one
+  looks for a neighbor to grow out of.
+
+An id belongs to its container, so two containers may use the same ones. All the islands read what
+lies behind them once, which makes one container cheaper than as many surfaces. An island outside
+every container fuses with nothing, and comes and goes without a transition.
+
+## Let them fuse
+
+<Demo
+  id="containers/spacing"
+  region="look"
+  alt="A slider moves two round pieces of glass toward each other. A neck forms between them before they touch, and they become one body."
+/>
+
+With `spacing: 32` the two begin to reach for each other about 32 points apart. Without a spacing
+islands never fuse, and a new one fades in instead of growing out of its neighbor.
+
+Lay islands out farther apart than the spacing if they should rest as separate pieces. Regular
+islands fuse with regular ones and clear with clear.
+
+<Aside type="note" title="Fusing takes liquid glass">
+  Fake and flat glass draw each island by itself. The islands still slide, grow and reshape, so lay
+  them out to look right without a neck between them.
+</Aside>
+
+## Bring one in, take one out
+
+<Demo
+  id="containers/transitions"
+  region="look"
+  alt="Three pairs of round buttons. As the second of each leaves, the matched one shrinks into its neighbor, the materialized one blurs and fades where it stands, and the one named identity is gone at once."
+/>
+
+An island that comes or goes without another one to take its place follows its `transition`:
+
+<Values of="GlassIslandTransition" />
+
+The neighbor a matched island grows out of swells once as it gives way. One that covers a third of
+the new island's area or less is passed over, so a wide panel never comes out of a small dot.
+
+The islands of the first frame stand in place, without a transition. A leaving island takes its
+content along as a picture of its last frame. If a video or a counter should go on running until it
+is gone, lay the islands out in a [`MotionLayout`](/motion/layout/).
+
+## Split a row in two
+
+<Demo
+  id="containers/tools"
+  region="look"
+  alt="A capsule of five drawing tools. A tap on the brush breaks the capsule there: the brush stands alone in orange, with the tools before and after it in capsules of their own. Another tool does the same, and a second tap closes the row."
+/>
+
+Islands with the same `union` draw one body around them all, however many there are. The body takes
+the shape and glass of the first to join. Change the union of some and the body splits; give them
+the same one again and it heals. In the demo the tools before and after the chosen one are a union
+each, and the chosen one has none.
+
+A touch on an `interactive` member lifts the whole body, as a capsule of buttons does in a bar. As on
+an [interactive surface](/glass/surface/#let-a-touch-lift-it), a `GlassButton` inside an island takes
+the finger for itself, so it lifts alone and the island stays still.
+
+## Fly from place to place
+
+When an island leaves and another with its `id` comes in during the same build, the glass flies from
+one to the other and takes the new shape and size on the way. The new content rides along; the old
+content is gone at once. Give the two different keys, so Flutter takes one down and builds the
+other:
+
+```dart
+GlassContainer(
+  spacing: 16,
+  child: Stack(
+    children: [
+      if (saved)
+        const Align(
+          alignment: Alignment.bottomRight,
+          child: GlassIsland(key: ValueKey('saved'), id: 'trip', child: SavedPill()),
+        )
+      else
+        const Align(
+          alignment: Alignment.topLeft,
+          child: GlassIsland(key: ValueKey('save'), id: 'trip', child: SaveButton()),
+        ),
+    ],
+  ),
+)
+```
+
+iOS cuts here. The flight is this package's own.
+
+Give `namespace` a `MotionNamespace` when two parts of a container use the same ids for different
+things.
+
+### Content that stays put
+
+Content rides its glass, centered on it. A page of text or a message field reads better if it holds
+still while the glass uncovers it: set `carriesChild: false`.
+
+## Set the pace
+
+A plain `setState` runs the container's own `variant`, a [spring](/motion/springs/) from
+`GlassContainerVariant`:
+
+| Variant | Response, damping | For |
+| --- | --- | --- |
+| `standard` | 0.5 s, 0.7 | anything on a page |
+| `toolbar` | 0.416 s, 0.75 | what a bar does |
+| `search` | 0.25 s, 0.9 | a field that opens under a finger |
+
+To set the pace of one change, say how it is made:
+
+- `withGlassContainerAnimation` runs the container's animation and takes everything else in the
+  change along, so a `MotionLayout` around the islands moves in step with them. It moves on the
+  `standard` spring unless the change names a variant, so name the one your container has.
+- `withSpring` moves the islands on your spring, without the swell and the stagger.
+- `withoutAnimation` cuts.
+
+```dart
+withGlassContainerAnimation(
+  () => setState(() => open = true),
+  change: const GlassContainerChange(variant: GlassContainerVariant.toolbar),
+);
+```
+
+<Fields of="GlassContainerChange" />
+
+`GlassContainerVariant` has a constructor for a pace of your own, and
+[Bars, islands and pages](/motion/laws-bars/) explains its numbers.
+
+Scrolling moves no island on its own, and neither does a keyboard that pushes the container up. An
+island animates where a change moved it.
+
+## Drive one from outside
+
+A `GlassIslandController` lets another part of the screen press an island and follow its glass:
+
+```dart
+InputRegion(
+  interactions: [FollowInteraction(island.press)],
+  child: GlassContainer(
+    child: Row(
+      children: [
+        GlassIsland(controller: island, child: const RecordLabel()),
+        const Text('Hold anywhere on this row'),
+      ],
+    ),
+  ),
+)
+```
+
+- `GlassIslandController.press` is a `PointerFollower`. The glass lifts and leans toward the finger
+  wherever the region is.
+- `GlassIslandController.frame` is the glass as it is drawn, frame by frame. Read its `rect` to move
+  a handle along the edge of a panel that grows.
+- `GlassIslandController.bodyRect` is the same body on the screen, for a menu that opens from it.
+- `GlassIslandController.lift` is how a pressed union carries what lies on it, for a label you draw
+  over the glass instead of in it.
+
+One controller drives one island at a time.
+
+### Glass with a motion of its own
+
+`GlassIsland.live` takes the frames of a control, so a button can be an island and keep its press:
+
+```dart
+RawGlassButton(
+  onPressed: compose,
+  semanticLabel: 'Compose',
+  builder: (context, details) => GlassIsland.live(
+    id: 'compose',
+    frame: details.body,
+    states: details.statesListenable,
+    child: details.label,
+  ),
+  child: const Icon(CupertinoIcons.square_pencil),
+)
+```
+
+## Trade places with the tab bar
+
+A page that covers the tab bar can take over its glass. The bar parts into the page's islands as the
+page comes in, and closes again when it goes. Both containers name the same `slot`:
+
+```dart
+GlassContainer(
+  slot: GlassTabBar.maybeSlotOf(context),
+  spacing: TabBarLayout.circleGap,
+  child: const Row(
+    children: [
+      Expanded(child: GlassIsland(id: 'field', child: MessageField())),
+      SizedBox(width: TabBarLayout.circleGap),
+      GlassIsland(id: 'send', interactive: true, child: SendIcon()),
+    ],
+  ),
+)
+```
+
+Put it in a page whose `GlassPageScaffold.hidesTabBar` is true, at the bottom, where the bar was. As
+the `bar` of a `GlassKeyboardBar` it also stays above the keyboard. The tabs and the round button
+beside them each become the island nearest to them. An island takes part if it has an `id`, is made
+of regular glass and keeps the `matched` transition. Any other comes in by itself.
+
+`GlassTabBar.maybeSlotOf` is the one place a `GlassContainerSlot` comes from, and it is null where no
+tab bar floats over the page. The container then works as any other.
+
+## When the islands come out of a layout
+
+A toolbar decides in its layout which buttons fit, too late for a transaction around the change. A
+`GlassContainerController` runs the changes of one container by themselves and leaves the rest of the
+frame alone:
+
+- `GlassContainerController.animate` runs them on the container's animation, or on one you pass.
+- `GlassContainerController.cut` puts the islands in their places at once.
+- `GlassContainerController.carry` moves all the glass by an offset in this frame, as a bar that
+  rides on the keyboard does.
+- `GlassContainerController.leavesAtOnce` holds the ids of islands that go without a transition,
+  because something else draws their glass from here on.
+
+## Surfaces without ids
+
+`GlassGroup` is what a container builds on: surfaces on one layer that read the screen once.
+`GlassMerge.spacing` fuses them and `GlassMerge.none` keeps them apart. Reach for it when you move
+the bodies yourself with `GlassSurface.live`, as the drops of [GlassSurface](/glass/surface/) do, or
+when you write a [renderer](/glass/custom-renderer/).
+
+## Accessibility
+
+- **Reduce Motion.** Nothing swells or overshoots. Islands slide at their full size, and one that
+  materializes only fades.
+- **Taps and names.** An island is glass and nothing more, `interactive` or not. The tap, the role
+  and the label come from its child, or from a control around a `GlassIsland.live`.
+
+## Test it
+
+`tester.settleMotion` from `apple_liquid_glass_test` waits until the glass rests:
+
+```dart
+testWidgets('the timer opens', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: TimerPage()));
+  await tester.tap(find.text('Rice'));
+  await tester.settleMotion();
+  expect(find.text('Done'), findsOneWidget);
+});
+```
+
+`GlassContainer.debugDrawn` gives every body a container draws at that moment, as a
+`GlassContainerDrawing`: the islands by their context, the unions and the ones on their way out. It
+is empty in a release build.
+
+## Reference
+
+### GlassContainer
+
+<Params of="GlassContainer" />
+
+### GlassIsland
+
+<Params of="GlassIsland" />
+
+<ApiIndex />

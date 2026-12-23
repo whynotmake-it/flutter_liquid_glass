@@ -1,0 +1,158 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:glass_docs_demos/demos/testing_overview/beds.dart' as demo;
+
+class BedsPage extends StatelessWidget {
+  const BedsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => const demo.BedsPage();
+}
+
+enum Soil { sand, loam, clay }
+
+class SchedulePage extends StatefulWidget {
+  const SchedulePage({super.key});
+
+  @override
+  State<SchedulePage> createState() => _SchedulePageState();
+}
+
+class _SchedulePageState extends State<SchedulePage> {
+  var _litres = 2.0;
+  var _times = 1.0;
+  Soil? _soil = Soil.loam;
+  var _from = DateTime(2027, 2, 14);
+
+  @override
+  Widget build(BuildContext context) => GlassPageScaffold(
+    child: ListView(
+      children: [
+        Text(
+          '${_litres.round()} litres, ${_times.round()} times a day, '
+          '${_soil!.name}, from ${_from.month}/${_from.day}',
+        ),
+        GlassSlider(
+          value: _litres,
+          max: 10,
+          onChanged: (litres) => setState(() => _litres = litres),
+        ),
+        Center(
+          child: GlassStepper(
+            value: _times,
+            onChanged: (times) => setState(() => _times = times),
+          ),
+        ),
+        GlassSegmentedControl<Soil>(
+          segments: [
+            for (final soil in Soil.values)
+              GlassSegment(value: soil, label: Text(soil.name)),
+          ],
+          groupValue: _soil,
+          onChanged: (soil) => setState(() => _soil = soil),
+        ),
+        GlassDatePicker(
+          value: _from,
+          onChanged: (day) => setState(() => _from = day),
+        ),
+      ],
+    ),
+  );
+}
+
+class GardenApp extends StatelessWidget {
+  const GardenApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => WidgetsApp(
+    color: brand,
+    builder: (context, child) => GlassScope(child: child!),
+    pageRouteBuilder: <T>(settings, builder) =>
+        GlassPageRoute<T>(settings: settings, builder: builder),
+    home: GlassTabScaffold(
+      tabs: [
+        GlassTab(
+          id: 'beds',
+          icon: const Icon(CupertinoIcons.square_grid_2x2),
+          label: const Text('Beds'),
+          builder: (context) => const BedsPage(),
+        ),
+        GlassTab(
+          id: 'plants',
+          icon: const Icon(CupertinoIcons.tree),
+          label: const Text('Plants'),
+          builder: (context) => const PlantsPage(),
+        ),
+      ],
+    ),
+  );
+}
+
+class PlantsPage extends StatefulWidget {
+  const PlantsPage({super.key});
+
+  @override
+  State<PlantsPage> createState() => _PlantsPageState();
+}
+
+class _PlantsPageState extends State<PlantsPage> {
+  var _plants = ['Fern', 'Mint', 'Basil'];
+
+  @override
+  Widget build(BuildContext context) => GlassPageScaffold(
+    navigationBar: GlassNavigationBar(
+      title: const Text('Plants'),
+      trailing: [
+        GlassBarItem(
+          key: const ValueKey('sort'),
+          icon: const Icon(CupertinoIcons.arrow_up_arrow_down),
+          semanticLabel: 'Sort',
+          menuChildren: [
+            GlassSubmenu(
+              title: 'Sort by',
+              children: [
+                GlassMenuItem(
+                  title: 'Name',
+                  onPressed: () => setState(() => _plants = [..._plants]..sort()),
+                ),
+                GlassMenuItem(
+                  title: 'Light',
+                  onPressed: () =>
+                      setState(() => _plants = ['Basil', 'Mint', 'Fern']),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    ),
+    child: ListView(
+      children: [
+        GlassListSection(
+          ids: _plants,
+          children: [
+            for (final plant in _plants)
+              GlassListRow(
+                title: Text(plant),
+                onPressed: () => Navigator.push(
+                  context,
+                  GlassPageRoute<void>(builder: (context) => PlantPage(plant)),
+                ),
+              ),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+class PlantPage extends StatelessWidget {
+  const PlantPage(this.plant, {super.key});
+
+  final String plant;
+
+  @override
+  Widget build(BuildContext context) => GlassPageScaffold(
+    navigationBar: GlassNavigationBar(title: Text(plant)),
+    child: ListView(),
+  );
+}

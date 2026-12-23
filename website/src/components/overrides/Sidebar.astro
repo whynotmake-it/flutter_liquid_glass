@@ -1,0 +1,74 @@
+---
+import MobileMenuFooter from 'virtual:starlight/components/MobileMenuFooter';
+import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
+
+const { sidebar } = Astro.locals.starlightRoute;
+---
+
+<div class="md:sl-hidden"><MobileMenuFooter /></div>
+
+<SidebarPersister>
+  <div class="tree">
+    {
+      sidebar.map((entry) =>
+        entry.type === 'group' ? (
+          <section>
+            <h2>{entry.label}</h2>
+            <ul>
+              {entry.entries.map(
+                (link) =>
+                  link.type === 'link' && (
+                    <li>
+                      <a href={link.href} aria-current={link.isCurrent ? 'page' : undefined} {...link.attrs}>
+                        {link.label}
+                      </a>
+                    </li>
+                  ),
+              )}
+            </ul>
+          </section>
+        ) : (
+          <a class="alone" href={entry.href} aria-current={entry.isCurrent ? 'page' : undefined}>
+            {entry.label}
+          </a>
+        ),
+      )
+    }
+  </div>
+</SidebarPersister>
+
+<style>
+  .tree { display: grid; gap: 1.6rem; padding: 0.75rem 0 2.5rem; }
+  h2 {
+    margin: 0 0 0.4rem;
+    padding-inline-start: 0.85rem;
+    font-size: 0.9rem;
+    font-weight: 640;
+    font-stretch: 108%;
+    letter-spacing: 0;
+    color: var(--ink);
+  }
+  ul { list-style: none; margin: 0; padding: 0; }
+  a {
+    position: relative;
+    display: block;
+    padding: 0.3rem 0.5rem 0.3rem 0.85rem;
+    border-radius: 0.35rem;
+    color: var(--quiet);
+    font-size: 0.93rem;
+    line-height: 1.35;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  a:hover { color: var(--ink); }
+  a[aria-current='page'] { color: var(--ink); font-weight: 600; }
+  a[aria-current='page']::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.32rem;
+    inset-inline-start: 0;
+    width: 3px;
+    border-radius: 2px;
+    background: var(--dispersion);
+  }
+</style>

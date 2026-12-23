@@ -1,0 +1,6 @@
+late List<Widget> notes;
+late ScrollController scroll;
+
+class NotesPage extends _AppPage {
+  const NotesPage({super.key});
+}

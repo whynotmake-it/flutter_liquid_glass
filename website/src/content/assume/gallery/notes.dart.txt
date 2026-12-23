@@ -1,0 +1,10 @@
+class Note {
+  int get id => 0;
+}
+
+late List<Note> notes;
+late Note note;
+
+Widget rowOf(Note note) => const SizedBox();
+
+void delete(Note note) {}

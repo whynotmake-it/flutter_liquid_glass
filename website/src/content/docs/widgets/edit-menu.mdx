@@ -1,0 +1,185 @@
+---
+title: Edit menu and loupe
+description: What selecting text brings up. Handles and a glass loupe under a finger, and the platform's own menu to cut, copy and paste.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="edit_menu/loupe"
+  alt="A finger held on a line of white text over a photo of the coast raises a glass loupe, which magnifies the text and follows the finger to the right."
+/>
+
+## Use it
+
+You get all of this without asking: `GlassTextField`, `GlassSearchField`, `GlassTextView` and the
+fields of an alert come with selection, handles, the loupe and the edit menu. This page says what a
+finger does, what each platform shows, and how to put your own in its place.
+
+The handles, the loupe and the menu stand in an `Overlay`, which any navigator gives. A field with
+no overlay above it still types, and shows none of them.
+
+## Hold the text
+
+Touch and hold on the text and the loupe comes up: 115 x 85 points, 75 above the line, with the text
+1.25 times as large. It follows the finger and sinks back into the text when you let go.
+
+On iOS the hold moves the cursor. It slides under the finger and settles between two letters when you
+let go. The hold takes half a second, or 0.07 seconds when the finger lands within 40 points of the
+cursor, so you can pick the cursor up and carry it. A field without the focus takes it on the way.
+
+On Android, and in a read-only field on iOS, the hold selects the word under the finger, and sliding
+on adds words, as in Flutter's own fields. A mouse raises no loupe anywhere.
+
+## Select
+
+<Demo
+  id="edit_menu/selection"
+  region="look"
+  alt="A double tap selects a word of a recipe between two round handles. A handle is dragged to the right under the loupe, and the selection grows with it."
+/>
+
+A double tap selects a word. A finger then finds two handles to drag, each with the loupe above it;
+a mouse selects by dragging and gets none.
+
+To select from code, set the controller's selection. The text is highlighted, but the handles belong to
+a touch and may stay away:
+
+```dart
+controller.selection = TextSelection(
+  baseOffset: 0,
+  extentOffset: controller.text.length,
+);
+```
+
+## The menu each platform shows
+
+The package never draws the menu. It shows the system's:
+
+| Platform | Menu |
+| --- | --- |
+| iOS 16 and later | UIKit's edit menu, with the actions iOS adds, such as Look Up and Live Text. Its Paste asks for no permission. |
+| iOS before 16 | None |
+| Android | The floating text toolbar, which follows the text as it scrolls |
+| macOS | A native context menu at the pointer, on a secondary click |
+| Windows | A native context menu at the pointer, on a secondary click |
+| Linux | A GTK menu at the pointer, on a secondary click |
+| Web | The browser's own menu |
+
+On iOS a read-only field gets the system's menu too, where Flutter's `SystemContextMenu` alone would
+show nothing.
+
+iOS, Android and Linux name their own actions in the reader's language. On macOS and Windows the
+words come from your app's `WidgetsLocalizations`, which are English until you add
+`flutter_localizations`.
+
+<Aside type="note" title="An open menu holds timers up on macOS">
+  While a menu is open on macOS, frames go on but timers and platform messages wait until it closes.
+</Aside>
+
+## Add your own action
+
+Text fields and search fields take a `contextMenuBuilder`. Return a `GlassEditMenu.editableText` with
+the items you want, and the platform still draws the menu:
+
+```dart {4-13}
+GlassTextField(
+  contextMenuBuilder: (context, field) => GlassEditMenu.editableText(
+    editableTextState: field,
+    buttonItems: [
+      ...field.contextMenuButtonItems,
+      ContextMenuButtonItem(
+        label: 'Define',
+        onPressed: () {
+          field.hideToolbar();
+          define(field.textEditingValue);
+        },
+      ),
+    ],
+  ),
+)
+```
+
+`contextMenuButtonItems` holds what applies right now: no Paste with an empty clipboard, no Copy
+without a selection. Leave an item out to take the action away. An item whose `onPressed` is null is
+not shown.
+
+Call `EditableTextState.hideToolbar` in your action, as above: Android's toolbar stays up after an
+item of yours. A `GlassTextView` has no `contextMenuBuilder`; use a text field that
+[fills a box](/widgets/text-view/#ask-for-a-placeholder-or-a-limit).
+
+To give a field no menu at all, return `const SizedBox.shrink()`. Null won't do it: where Flutter's
+own fields then show no menu, these show the platform's.
+
+## Draw a menu of your own
+
+`contextMenuBuilder` may return any widget, laid out over the whole overlay. Flutter's
+`TextSelectionToolbarLayoutDelegate` places it by the selection:
+
+<Demo
+  id="edit_menu/own_menu"
+  region="look"
+  alt="A double tap on a word brings up a glass bar with three colored dots and Copy. A tap on the yellow dot highlights the word."
+/>
+
+You give up more than the look. Only the system's Paste reads the clipboard without asking on iOS,
+and only its menu carries the actions of the system. A menu of your own suits a field nobody pastes
+into, like a page to read.
+
+Close it yourself with `EditableTextState.hideToolbar` once an action ran.
+
+`GlassEditMenu.isShownFor` says whether the platform has a menu for a field, to decide between the
+two. On the web the browser's menu wins over yours until you call
+`BrowserContextMenu.disableContextMenu`.
+
+## Change the loupe
+
+The stock fields always raise the stock loupe. In a look of your own, `details.text` takes a
+`loupeBuilder`: `GlassTextLoupe.builder` for the same one, null for none, or yours.
+
+<Demo
+  id="edit_menu/own_loupe"
+  region="look"
+  alt="A finger held on a catalog number raises a clear loupe with a thick brass rim."
+/>
+
+A `GlassTextLoupeBuilder` fills the overlay and gets a `GlassTextLoupeDetails`:
+
+<Fields of="GlassTextLoupeDetails" />
+
+Lay the `GlassMagnifier` first and draw over it, since it magnifies what was painted before it. Both
+`frame` and `lens` change every frame, and the builder does not run for them: paint from `frame`, as
+the brass rim does with `repaint`, or hand it to `GlassSurface.live`.
+
+## Accessibility
+
+- **Screen reader.** On iOS and Android cut, copy and paste are also actions of the focused field, so
+  nobody has to raise the menu for them. The loupe is silent.
+- **Keys.** The platform's shortcuts for select all, cut, copy, paste and undo work in every field.
+- **Reduce Motion.** The loupe follows the finger without stretching.
+
+## Test it
+
+No edit menu shows in a widget test, on any platform, so test the callback of your item instead. The
+loupe needs a touch platform:
+
+```dart
+testWidgets('the loupe comes up', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: CaptionPage()));
+  final finger = await tester.raiseGlassLoupe(find.byType(GlassTextField));
+  expect(find.byType(GlassTextLoupe), findsOneWidget);
+  await finger.up();
+  await tester.settleMotion();
+  expect(find.byType(GlassTextLoupe), findsNothing);
+}, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+```
+
+## Reference
+
+<Params of="GlassEditMenu.editableText" />
+
+<ApiIndex />

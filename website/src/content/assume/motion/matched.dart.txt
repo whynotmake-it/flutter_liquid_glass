@@ -1,0 +1,7 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+late Widget thumbnail;
+
+final class CardMotion extends Motion {
+  void place(Rect? rect, BorderRadius? corners) {}
+}

@@ -1,0 +1,5 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final offset = MotionValue(Offset.zero);
+final shown = MotionValue<double>(0);
+late Widget card;

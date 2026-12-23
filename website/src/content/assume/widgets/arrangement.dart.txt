@@ -1,0 +1,20 @@
+import 'package:apple_liquid_glass/motion_laws.dart';
+
+class Player extends StatelessWidget {
+  const Player({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class UpNext extends StatelessWidget {
+  const UpNext({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+late Widget list;
+late Widget detail;
+late Size window;
+late Rect frame;

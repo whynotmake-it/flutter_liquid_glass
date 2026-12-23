@@ -1,0 +1,5 @@
+late ({
+  double glassSlider,
+  bool reduceTransparency,
+  bool prefersReducedResourceUsage,
+}) system;

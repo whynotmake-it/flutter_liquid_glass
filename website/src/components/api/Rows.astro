@@ -1,0 +1,49 @@
+---
+import './api.css';
+import { shortValue } from './model.mjs';
+import { typeHtml, valueHtml } from './text.mjs';
+
+export interface Row {
+  name: string;
+  href: string;
+  id?: string;
+  type?: unknown;
+  value?: string;
+  word?: string;
+  required?: boolean;
+  deprecated?: boolean;
+  html: string;
+}
+interface Props {
+  rows: Row[];
+  caption: string;
+  names?: boolean;
+}
+const { rows, caption, names = false } = Astro.props;
+const kindOf = (row: Row) =>
+  `${row.type ? typeHtml(row.type) : ''}${shortValue(row.value) === undefined ? '' : `<i> = ${valueHtml(row.value)}</i>`}`;
+---
+
+<div class="api-rows-box">
+  <table class:list={['api-rows', names && 'is-names']}>
+    <caption class="sr-only" data-pagefind-ignore>{caption}</caption>
+    <colgroup><col /><col /></colgroup>
+    <thead class="sr-only" data-pagefind-ignore><tr><th scope="col">Name</th><th scope="col">What it is</th></tr></thead>
+    <tbody>
+      {
+        rows.map((row) => (
+          <tr>
+            <th scope="row">
+              <a class="api-name" href={row.href} data-api={row.id}>{row.name}</a>
+              {row.required && <span data-pagefind-ignore class="api-word is-required">required</span>}
+              {row.deprecated && <span data-pagefind-ignore class="api-word is-deprecated">deprecated</span>}
+              {row.word && <span data-pagefind-ignore class="api-word">{row.word}</span>}
+              {kindOf(row) && <code class="api-type" data-pagefind-ignore set:html={kindOf(row)} />}
+            </th>
+            <td set:html={row.html} />
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

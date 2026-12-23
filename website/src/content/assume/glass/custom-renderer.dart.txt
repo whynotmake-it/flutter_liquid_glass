@@ -1,0 +1,7 @@
+final class const HouseRenderer(final Color tint) extends LiquidGlassRenderer {}
+
+final class const InkRenderer() extends GlassRenderer {
+  @override
+  Widget buildSurface(BuildContext context, GlassSurfaceDetails details) =>
+      FlatGlassSurface(details: details);
+}

@@ -1,0 +1,21 @@
+Widget get panel => const SizedBox();
+class PlainPoster extends StatelessWidget {
+  const PlainPoster({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class NightPoster extends StatelessWidget {
+  const NightPoster({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class DayPoster extends StatelessWidget {
+  const DayPoster({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

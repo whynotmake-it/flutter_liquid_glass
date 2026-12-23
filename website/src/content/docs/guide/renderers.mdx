@@ -1,0 +1,176 @@
+---
+title: Renderers
+description: Components say where glass goes and a renderer draws it. Liquid, fake and flat glass, the adaptive renderer that picks one for the device, and how it decides.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Subtypes from '~/components/Subtypes.astro';
+import Values from '~/components/Values.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="renderers/side_by_side"
+  region="look"
+  alt="The same round button and label over the same photo, four times: liquid, fake, flat and adaptive. A finger drags the photos sideways. Liquid glass bends the city at its rim, fake glass only blurs it, flat glass is a plain fill."
+/>
+
+No component in this package draws glass itself. A button describes a body, its shape, its tint and
+how far a finger has lifted it, and hands that to the renderer above it. Change the renderer and
+every button, bar, menu and sheet below it is drawn another way. Their size, their touch and their
+state stay as they are.
+
+| Renderer | Draws | Costs |
+| --- | --- | --- |
+| `LiquidGlassRenderer` | Glass that blurs, bends and lights what lies under it | A read of what lies under it, and the glass shader over every body |
+| `FakeGlassRenderer` | Glass that blurs and lights, without bending | The same reads, drawn more cheaply |
+| `FlatGlassRenderer` | A translucent fill, a hairline and a soft shadow | No read of what lies under it |
+| `AdaptiveGlassRenderer` | One of the others, picked for the device | What that one costs |
+
+[GlassScope](/guide/scope/) uses the adaptive one unless you name another. Most apps never do.
+
+## How the adaptive renderer decides
+
+It has two renderers to pick from: `capable`, liquid glass by default, and `fallback`, fake glass by
+default. It goes through these in order and stops at the first that is true:
+
+1. **The system asks for less, or your app does.** The fallback. The system says so through
+   `GlassTraits.prefersReducedResourceUsage`, your app with the policy `LiquidGlassFallback.always`.
+   Full glass isn't even loaded.
+2. **Full glass is still loading.** The capable one, which draws fake glass by itself until its
+   shaders are there.
+3. **The policy allows full glass on this GPU.** The capable one.
+4. **Everything else.** The fallback.
+
+The policy in the third step is a `LiquidGlassFallback`: where fake glass takes over. The default is
+`whereWeak`, and `whereUnavailable` lets the weaker GPUs draw full glass as well:
+
+| Device | `whereWeak` | `whereUnavailable` |
+| --- | --- | --- |
+| iPhone and iPad from the A13, a Mac | capable | capable |
+| Android on Vulkan | capable | capable |
+| Android on Impeller's OpenGL ES | fallback | capable |
+| iPhone and iPad before the A13, the iOS Simulator | fallback | capable |
+| Windows and Linux on Impeller | capable | capable |
+| The web, or any app on Skia | fallback | fallback |
+| Flutter GPU is not enabled in the app | fallback | fallback |
+
+The last row is the usual reason for fake glass on a new phone. The log then has a Flutter error
+"while loading liquid glass shaders". Each platform has one line that turns Flutter GPU on;
+[Install](/guide/install/#turn-on-flutter-gpu) has them. The simulator is the usual reason on a Mac:
+its GPU looks like one before the A13, so what you see there is fake glass.
+
+The policy is set above the glass, and above the `GlassScope` is fine. It belongs to the renderer
+package, so add `liquid_glass_renderer` to your pubspec and import it:
+
+```dart
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+
+Widget build(BuildContext context) => LiquidGlassTheme.merge(
+  fallback: LiquidGlassFallback.whereUnavailable,
+  child: child,
+);
+```
+
+### Load it before the first frame
+
+The first adaptive surface starts loading the shaders, and until they are there the app shows fake
+glass. Wait for `precacheGlass` ahead of `runApp` and it's there from the
+first frame:
+
+```dart
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await precacheGlass();
+  runApp(const MyApp());
+}
+```
+
+With `warmUp: true` it also draws each shader once off the screen, which moves the first frame's
+pipeline work ahead of it. The system keeps those pipelines on disk, so that helps the first launch
+after an install and costs a little on every one. It is off by default. A failure is reported
+through `FlutterError`, and the app draws fake glass.
+
+### What this device can do
+
+`precacheGlass` returns a `LiquidGlassSupport`, and `liquidGlassSupport` is a listenable with the
+same value. Read it to choose something the renderer can't choose for you, such as a page with fewer
+glass bodies. `liquidGlassSupport` comes from `liquid_glass_renderer` as well:
+
+```dart
+ValueListenableBuilder<LiquidGlassSupport>(
+  valueListenable: liquidGlassSupport,
+  builder: (context, support, _) => switch (support) {
+    LiquidGlassAvailableSupport(deviceClass: LiquidGlassDeviceClass.capable) =>
+      const MapPage(),
+    _ => const PlainMapPage(),
+  },
+)
+```
+
+<Subtypes of="LiquidGlassSupport" />
+
+<Values of="LiquidGlassDeviceClass" />
+
+## Name one yourself
+
+Give the scope a renderer to take the choice away:
+
+```dart
+GlassScope(renderer: const FakeGlassRenderer(), child: app)
+```
+
+A `LiquidGlassRenderer` named this way draws full glass on the weaker GPUs too, whatever the policy.
+It still draws fake glass while its shaders load, where full glass can't draw at all, and while the
+system asks for less.
+
+The renderer can change while the app runs. A glass setting in your app is a value in a `State` and
+nothing more. Every control keeps what it was doing:
+
+<Demo
+  id="renderers/choice"
+  region="look"
+  alt="A panel with a slider and a segmented control over a photo of dunes. Taps switch it between liquid, blurred and flat, and the slider keeps its value and still drags."
+/>
+
+`GlassRendererScope` changes the renderer for one part of the tree. Use it where one place draws too
+much glass for its worth, such as a grid of cards that scrolls, and leave the bars above it liquid.
+A sheet or a menu shown from that part uses its renderer too.
+
+`GlassRendererScope.of` gives you the renderer at a place. With no scope at all it is the flat one,
+which is why a control tested by itself draws flat.
+
+<Params of="GlassRendererScope" />
+
+## What each one leaves out
+
+**Liquid.** Members of a group share one layer, and bodies near each other can melt together. A
+track is a plain fill, as on iOS, and a thumb is an opaque platter until a finger lifts it; only
+then is it glass. A body with [an outline of its own](/glass/outlines/) draws flat inside a group.
+
+**Fake.** The same as liquid with the bending off: the same tint, light, shadows and lifts. It is
+the best glass the web can draw.
+
+**Flat.** The fill stands in for the glass and is not measured from iOS: white at 85 percent, or
+0x2C2C2E at 72 percent in the dark, and 25 percent of either for clear glass. Bars have no shadow. A
+finger raises no glow. With Reduce Transparency on, controls, panels and bars are opaque. One thing
+still reads what lies under it: the magnifier over a text selection.
+
+All three follow the reader's settings. Reduce Transparency turns liquid and fake glass into a wide
+blur under a flat face. Show Borders draws a line around every body.
+
+<Aside type="tip" title="A fallback without a blur">
+  `AdaptiveGlassRenderer(fallback: FlatGlassRenderer())` draws liquid glass where it runs well and
+  nothing that reads the backdrop where it doesn't.
+</Aside>
+
+To draw glass your own way, extend `GlassRenderer`:
+[A renderer of your own](/glass/custom-renderer/). `FlatGlassSurface` is there for it to use where
+it has no glass to draw.
+
+## Reference
+
+<Params of="AdaptiveGlassRenderer" />
+
+<ApiIndex />

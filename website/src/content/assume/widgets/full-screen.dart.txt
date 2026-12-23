@@ -1,0 +1,26 @@
+final MotionSource source = MotionSource();
+
+bool zoomedIn = false;
+
+bool saved = false;
+
+class BoardingPass extends StatelessWidget {
+  const BoardingPass({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class RidePage extends StatelessWidget {
+  const RidePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class PhotoPage extends StatelessWidget {
+  const PhotoPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

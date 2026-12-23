@@ -1,0 +1,4 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final shade = MotionValue<double>(0);
+final open = MotionValue<double>(0);

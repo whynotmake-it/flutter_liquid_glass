@@ -1,0 +1,449 @@
+---
+title: Testing an app
+description: Drive a screen the way a finger does, wait until its springs rest, and check what a user would see.
+---
+
+import Demo from '~/components/Demo.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import Rows from '~/components/api/Rows.astro';
+import { linkTo } from '~/components/api/model.mjs';
+import { docHtml } from '~/components/api/text.mjs';
+
+export const rowsOf = (owner, entries) =>
+  Object.entries(entries).map(([name, text]) => {
+    const id = `apple_liquid_glass_test/${owner}#${name}`;
+    return { name, id, href: linkTo(id), html: docHtml(text) };
+  });
+
+`apple_liquid_glass_test` helps you write widget tests for an app on `apple_liquid_glass`. It taps,
+drags and swipes the widgets as a finger does, waits until their springs have come to rest, and finds
+the parts they draw themselves.
+
+<Demo
+  id="testing_overview/beds"
+  code="closed"
+  alt="A finger turns on the switch of the Basil row, swipes the Mint row open, taps Remove, and removes the row in the alert that asks."
+  caption="The page most tests here run on. Its code is what they test."
+/>
+
+## Write a first test
+
+The package goes beside `flutter_test`. It is not on pub.dev yet, so it comes from Git, and if your
+`pubspec.yaml` is the one from [Install](/guide/install/#add-the-packages), it is there already:
+
+```yaml title="pubspec.yaml"
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  apple_liquid_glass_test: any
+
+dependency_overrides:
+  apple_liquid_glass_test:
+    git:
+      url: https://github.com/Tembeon/flutter_liquid_glass.git
+      ref: main
+      path: packages/apple_liquid_glass_test
+```
+
+The override stands beside the two for `apple_liquid_glass` and `liquid_glass_renderer`. Give all three
+the same `ref`.
+
+This test does what the recording does, and `flutter test` runs it with no flags. Only a test that
+draws [liquid glass](/testing/goldens/#pick-the-glass) needs two:
+
+```dart title="test/beds_test.dart" {6,9-10,12-14}
+import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:apple_liquid_glass_test/apple_liquid_glass_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  setUp(MotionClock.debugReset);
+
+  testWidgets('a bed goes once the alert agrees', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+
+    await tester.toggleGlassSwitch(find.byType(GlassSwitch).at(1));
+    await tester.pickGlassSwipeAction(find.glassListRow('Mint'), 'Remove');
+    await tester.pickGlassAlertAction('Remove');
+
+    expect(find.glassListRow('Mint'), findsNothing);
+  });
+}
+```
+
+- `setUp(MotionClock.debugReset)` starts each test on a fresh motion clock. The clock belongs to the
+  process. Without the reset, a spring that is still moving or the end of a toast's stay carries over
+  from the test before.
+- `GlassTestWindows.iPhone` lays the view out as an iPhone, safe areas included. Without it a test
+  runs in flutter_test's 800 x 600 box, which no phone has. [Every setting, every
+  window](/testing/accessibility/#windows) lists the others.
+- `GlassTestApp` is a small app around the page. [Choose the shell](#choose-the-shell) says what is in
+  it.
+- Each action waits until the screen rests, so there is no `pump` between them.
+
+To reset the clock for every file at once, put it in the package's test configuration:
+
+```dart title="test/flutter_test_config.dart"
+import 'dart:async';
+
+import 'package:apple_liquid_glass/apple_liquid_glass.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Future<void> testExecutable(FutureOr<void> Function() testMain) async {
+  setUp(MotionClock.debugReset);
+  await testMain();
+}
+```
+
+## Choose the shell
+
+`GlassTestApp` is a small app around one page: a `WidgetsApp` that pushes every route as a
+`GlassPageRoute`, under a `GlassTestScope`, which is a `GlassScope` that draws its glass flat. Flat
+glass reads nothing of the GPU, so the pixels are the same on every machine. Layout, motion, input
+and semantics are those of any app.
+
+<Params of="GlassTestApp" />
+
+`builder` wraps every page under the scope and above the navigator, so a sheet or a menu the page
+shows takes the wrap too. A page that shows toasts needs a `GlassToaster` there, since `showGlassToast`
+throws without one:
+
+```dart
+await tester.pumpWidget(
+  GlassTestApp(
+    builder: (context, page) => GlassToaster(child: page!),
+    home: const BedsPage(),
+  ),
+);
+```
+
+`GlassTestApp` lists no localization delegates, so the widgets in it speak English. Pump your own
+app where the test is about its routes, its languages or its `GlassScope`:
+
+```dart
+testWidgets('the app opens on its beds', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GardenApp());
+  await tester.settleMotion();
+
+  await tester.selectGlassTab('Plants');
+  expect(find.byType(PlantsPage), findsOneWidget);
+});
+```
+
+`GardenApp` stands for your app here. It has two tabs, Beds and Plants, under a plain `GlassScope`.
+
+Under `flutter test` a `GlassScope` reads none of the machine's settings. It takes the traits you give
+it and the defaults of a fresh phone for the rest.
+
+## Act as a finger
+
+`GlassTester` adds an action to `WidgetTester` for nearly everything a user does to the widgets. An
+action finds its target where the screen shows it, sends the touches of a finger, and waits with
+[`settleMotion`](/testing/motion/). When the target is missing, it fails with a sentence, such as `The menu
+shows no entry Weekdays.`
+
+`tap(find.text(...))` works on a `GlassButton`, and stops working in these places:
+
+- **The same title stands twice.** While the alert is up, `Remove` is the title of the row's action
+  and of the alert's. `pickGlassAlertAction` looks inside the topmost dialog.
+- **Something else takes the touch.** A bar draws its items itself and hears their taps, a menu draws
+  its entries as one.
+- **The gesture has a shape.** A slider ignores the first points of a drag, a menu that a finger
+  holds open picks nothing until the finger has left the button, and a sheet reads the speed you let
+  go at.
+
+The actions follow three verbs: `select` chooses among stops, `set` gives a continuous value, `pick`
+performs an entry.
+
+### Controls
+
+The page under this test holds one of each control, and a line of text that says what they are set to:
+
+```dart
+testWidgets('basil gets a schedule of its own', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: SchedulePage()));
+
+  await tester.setGlassSlider(find.byType(GlassSlider), 6);
+  await tester.stepGlassStepper(find.byType(GlassStepper));
+  await tester.selectGlassSegment(
+    find.byType(GlassSegmentedControl<Soil>),
+    Soil.clay,
+  );
+  await tester.selectGlassDate(
+    find.byType(GlassDatePicker),
+    DateTime(2027, 3, 8),
+  );
+
+  expect(find.text('6 litres, 2 times a day, clay, from 3/8'), findsOneWidget);
+});
+```
+
+The first argument finds the control or a widget around it. A control shows what your app passes
+back, so an action that repeats itself until the value is right fails when `onChanged` never reaches
+the value.
+
+<Rows
+  caption="Actions on controls"
+  rows={rowsOf('GlassTester', {
+    toggleGlassSwitch: 'Taps the switch.',
+    setGlassSlider:
+      'Drags the thumb from where it stands to the value, then holds still before it lifts, so the thumb does not glide on. A slider with ticks takes the nearest one.',
+    stepGlassStepper:
+      'Taps the plus half, or the minus half with `GlassStepperHalf.decrement`. In right to left the halves trade sides, and the action follows.',
+    selectGlassSegment:
+      'Taps the segment of a value. It counts the segments as a screen reader reads them, so two segments that show the same icon are told apart. Fails when no segment has the value.',
+    selectGlassSelectorItem:
+      'Taps an item of a `RawGlassSelector` by its index. Fails on a tab bar that has collapsed into its circle, which offers one item.',
+    selectGlassPage:
+      'Taps a page control on the side the page lies, one page a tap. Fails when its `page` does not follow `onChanged`.',
+    selectGlassWheelRow:
+      'Drags a wheel or a picker slowly onto a row; a looping wheel turns the shorter way. Fails when four drags do not get there.',
+    selectGlassDate:
+      'Taps the month arrows of a calendar until the month shows, then the day. It stays on the calendar you name, so a second one on screen is left alone. Tap a `GlassCompactDatePicker` open first, and name the `RawGlassDatePicker` that shows.',
+    showGlassTooltip:
+      'Rests a mouse on a child until the `GlassTooltip` around it shows its hint, and returns the mouse. `at` picks a point where a child names several regions. A test has one mouse: remove one you added yourself first.',
+  })}
+/>
+
+### Text and search
+
+```dart
+testWidgets('a new bed joins the list', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+
+  await tester.tapGlassBarItem(const ValueKey('add'));
+  await tester.submitGlassText(find.byType(GlassTextField), 'Rosemary');
+
+  expect(find.glassListRow('Rosemary'), findsOneWidget);
+});
+```
+
+<Rows
+  caption="Actions on text and search"
+  rows={rowsOf('GlassTester', {
+    enterGlassText: 'Taps the field and replaces its text.',
+    submitGlassText:
+      "Enters the text, then sends the keyboard's action key: the field's own, or Done. In a field of several lines that key is a new line, which submits nothing.",
+    clearGlassField:
+      'Taps the clear button, found by what a screen reader reads for it. Fails when the field shows none.',
+    raiseGlassLoupe:
+      'Focuses the field, holds a long press on its text until the loupe rests over the caret, and returns the finger. Move it to move the caret, lift it to send the loupe away. The loupe shows where the test runs as iOS or Android.',
+    openGlassSearch:
+      'Taps the search field, or the search tab of a tab bar, which has no field until it opens. Where several searches show, pass a finder of the one to open.',
+    closeGlassSearch:
+      "Taps the close button and waits for the query to clear. A tab bar's close button only ends the typing, as on iOS, so there the action also taps the circle beside the field.",
+  })}
+/>
+
+### Lists
+
+```dart
+testWidgets('a swiped row closes and keeps its bed', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BedsPage()));
+  final mint = find.glassListRow('Mint');
+
+  await tester.swipeGlassRow(mint);
+  expect(find.text('Remove').hitTestable(), findsOneWidget);
+
+  await tester.closeGlassSwipeActions(mint);
+  expect(find.text('Remove').hitTestable(), findsNothing);
+  expect(mint, findsOneWidget);
+});
+```
+
+A row may be named by anything in it, such as its title. The controls a list shows while it edits are
+there only under a `GlassListEditing` that is on, and the actions on them say so when they are
+missing.
+
+<Rows
+  caption="Actions on lists"
+  rows={rowsOf('GlassTester', {
+    swipeGlassRow:
+      'Swipes a row open on its trailing actions, or on `GlassSwipeSide.leading`, and lets go short of a full swipe.',
+    pickGlassSwipeAction: 'Swipes the row open and taps the action with a title.',
+    closeGlassSwipeActions:
+      "Taps an open row's content, which closes it and presses nothing. Fails on a row that is closed.",
+    deleteGlassRow:
+      'Taps the minus of a row that edits, then the Delete action it opens. Fails without a `GlassListAccessory.delete`.',
+    insertGlassRow: 'Taps the plus of a row that edits with a `GlassListAccessory.insert`.',
+    selectGlassRow:
+      'Taps a row of a list that edits and selects. Fails where the list does not, because the same tap would press the row there.',
+    reorderGlassRow:
+      'Drags a row by its reorder control: down by a positive number of points, up by a negative one. One row height moves it one place.',
+    toggleGlassOutlineRow: "Taps an outline row's chevron, which expands or collapses it.",
+    tapGlassRowDetail:
+      "Taps a row's info button. Fails on an outline row, whose chevron stands in the same place.",
+    pickGlassIndexTitle:
+      'Touches a title on a section index and checks that the index picked that one.',
+    scrollGlassContent:
+      'Drags the content by some points, toward its end where positive, and holds still so that nothing glides. This is how a test collapses a large title or minimizes a tab bar. Fails when the content stops short.',
+    pullGlassRefresh:
+      "Pulls down until the refresh starts and waits until it ends. The refresh's future has to complete within `timeout`, 10 s of test time.",
+  })}
+/>
+
+### Bars, tabs and pages
+
+```dart
+testWidgets('a plant opens, and a swipe goes back', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GardenApp());
+  await tester.selectGlassTab('plants');
+
+  await tester.tap(find.glassListRow('Basil'));
+  await tester.settleMotion();
+  expect(find.byType(PlantPage), findsOneWidget);
+
+  await tester.swipeGlassPageBack();
+  expect(find.byType(PlantPage), findsNothing);
+});
+```
+
+A plain `tap` starts the push here, so the test waits by itself. A test that taps and expects at once
+finds the page still on its way in.
+
+<Rows
+  caption="Actions on bars, tabs and pages"
+  rows={rowsOf('GlassTester', {
+    tapGlassBarItem: 'Taps the item of a navigation bar or toolbar by its `GlassBarItem.key`, where the bar draws it.',
+    selectGlassTab:
+      'Taps a tab by its id or its title. Where the tabs hide behind a sidebar button it opens the sidebar first, and out of an open search it leaves the search first.',
+    toggleGlassSidebar:
+      'Taps the button that shows or hides a sidebar or the list column of a split view. Where several shells show one, pass the shell.',
+    popGlassPage: 'Taps the back button. Fails unless exactly one shows.',
+    swipeGlassPageBack: 'Swipes the topmost page away from its leading edge.',
+    startGlassPageBackSwipe:
+      'Swipes the page part of the way, holds it there and returns the finger, for a look at the middle of the way back.',
+  })}
+/>
+
+### Menus, alerts and sheets
+
+```dart
+testWidgets('the plants sort by light', (tester) async {
+  GlassTestWindows.iPhone.apply(tester);
+  await tester.pumpWidget(const GlassTestApp(home: PlantsPage()));
+
+  await tester.pickGlassMenuItem(
+    find.glassBarItem(const ValueKey('sort')),
+    'Light',
+    submenus: ['Sort by'],
+  );
+
+  final basil = tester.getTopLeft(find.glassListRow('Basil'));
+  final mint = tester.getTopLeft(find.glassListRow('Mint'));
+  expect(basil.dy, lessThan(mint.dy));
+});
+```
+
+<Rows
+  caption="Actions on menus, alerts and sheets"
+  rows={rowsOf('GlassTester', {
+    pickGlassMenuItem:
+      'Taps the anchor, picks the entry with a title and waits for the menu to close. `submenus` are the submenus on the way, outermost first.',
+    openGlassContextMenu:
+      'Holds a finger on the target until its menu shows, then lifts it, which leaves the menu open. Fails when none shows within 3 s.',
+    pickGlassContextMenuItem: 'Opens the context menu, then picks an entry.',
+    holdAndSlideGlassMenu:
+      'Holds the anchor, slides the finger onto the entry and lifts it there: a pick in one touch, through submenus too.',
+    pickGlassAlertAction:
+      'Taps an action of the topmost alert or action sheet by its title. An action sheet that shows as a popover draws no cancel: `dismissGlassPresentation` chooses it.',
+    dismissGlassPresentation:
+      'Dismisses what a tap outside dismisses: a popover, a menu, an action sheet, a compact picker\'s calendar, or a sheet over dimming. It acts on the dimming as a screen reader does.',
+    selectGlassSheetDetent: "Taps the sheet's drag handle until it rests at a detent, one of the heights it stops at.",
+    dragGlassSheet:
+      'Drags the sheet by some points, down where positive, and holds still, so it settles on the detent nearest to where it was let go. Let go low enough, it leaves.',
+    flingGlassSheet: 'Throws the sheet at a speed in points a second, down where positive.',
+    dragGlassSheetAway:
+      'Drags the sheet down by its height and waits for it to go. Fails when it springs back, as one with `isDismissible` false does.',
+    dragGlassZoomClosed:
+      'Drags a page or sheet that zoomed out of a source down until it zooms back. Fails when something under the finger keeps the drag, and names it.',
+    closeGlassFullScreen:
+      "Sends Android's Back, which closes a full screen. A `PopScope` may veto it. Fails when the app takes no Back.",
+    dismissGlassToast: 'Swipes a toast up and away.',
+  })}
+/>
+
+The finder of a sheet action names anything inside the sheet, such as its title.
+
+## Find what the widgets draw
+
+The same word often stands in several places: a tab's title is also the title of its page. These
+finders ask for the part.
+
+<Rows
+  caption="Finders"
+  rows={[
+    ...rowsOf('GlassFinders', {
+      glassListRow: "`find.glassListRow('Basil')`: a row by its id, or by the text of its title.",
+      glassTab:
+        "`find.glassTab('plants')`: a tab by its id, its semantic label or its title, in a tab bar or in a sidebar. Rows of your own `rowBuilder` are not found.",
+      glassBarItem:
+        "`find.glassBarItem(ValueKey('sort'))`: an item of a navigation bar or toolbar by its key, where the bar draws it.",
+      glassSidebarButton:
+        '`find.glassSidebarButton()`: the button that shows or hides a sidebar. It reads labels, so call `tester.ensureSemantics()` first, or it throws.',
+    }),
+    ...rowsOf('GlassSemanticsFinders', {
+      glassMenuItem:
+        "`find.semantics.glassMenuItem('Light')`: an entry of an open menu. A menu draws its entries together, so this one looks in the semantics tree and goes with `findsOne`.",
+    }),
+  ]}
+/>
+
+## Look inside a glass container
+
+The islands of a `GlassContainer` hand their glass to it, and it draws them apart, as one body, or
+still fading out. `GlassContainerProbing.probeGlassContainer` lists the bodies it draws now:
+
+```dart
+testWidgets('water and light share one body of glass', (tester) async {
+  await tester.pumpWidget(
+    const GlassTestApp(
+      home: Center(
+        child: GlassContainer(
+          key: ValueKey('care'),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlassIsland(id: 'water', union: 'care', child: Text('Water')),
+              GlassIsland(id: 'light', union: 'care', child: Text('Light')),
+              SizedBox(width: 24),
+              GlassIsland(id: 'more', child: Text('More')),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.settleMotion();
+
+  final probe = tester.probeGlassContainer(
+    find.byKey(const ValueKey('care')),
+  );
+  expect(probe.unions, hasLength(1));
+  expect(probe.islands.map((body) => body.id), ['more']);
+});
+```
+
+A probe is the container at one moment, so make another after a pump. It reads what the container
+means to draw: a clip or an opacity above it is not in there. The bars of a page hold their items in
+containers too, so name yours with a key. `GlassContainerProbing.probeGlassContainers` takes every
+container the finder finds.
+`GlassContainerProbe.island` gives the body of one island, or null while a union draws it.
+
+<Fields of="GlassContainerProbe" />
+
+Each `GlassContainerBody` says where it is and how far it has come:
+
+<Fields of="GlassContainerBody" />
+
+Its `kind` is a `GlassContainerBodyKind`: `island`, `union`, or `leaving` for an island that is gone
+from the tree and still fades out where it was.
+
+## Reference
+
+<ApiIndex />

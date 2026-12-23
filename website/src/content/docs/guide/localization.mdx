@@ -1,0 +1,125 @@
+---
+title: Localization
+description: The widgets speak English until you give them another language. How to do that in one class, and what else changes with the locale.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="localization/calendar"
+  region="strings"
+  alt="A calendar changes from English to Dutch: the month is spelled in Dutch, the weekdays too, and the week starts on Monday."
+/>
+
+## What the widgets say by themselves
+
+Most text on a screen is yours. A few things the widgets have to say on their own: the names of months
+in a calendar, "Loading..." in a menu that waits for its rows, and above all what a screen reader
+reads where you gave no text, such as "Dismiss sheet".
+
+All of it comes from `GlassLocalizations`, and the package brings one language, English. An app in
+another language that sets nothing keeps working, and prints one line in a debug build that says for
+which locale the strings are missing.
+
+## Add a language
+
+Extend `DefaultGlassLocalizations` and override what your app shows. What you leave out stays English,
+so you can start with the calendar and go on from there. The class above is the start of a Dutch one.
+
+Then write the delegate that loads it:
+
+<Source path="website/demos/lib/demos/localization/calendar.dart" region="delegate" title="The delegate" />
+
+And list it in your app, beside the delegates you already have:
+
+```dart
+WidgetsApp(
+  color: brand,
+  pageRouteBuilder: <T>(settings, builder) =>
+      GlassPageRoute<T>(settings: settings, builder: builder),
+  supportedLocales: const [Locale('en'), Locale('nl')],
+  localizationsDelegates: const [
+    DefaultGlassLocalizations.delegate,
+    DutchGlassDelegate(),
+  ],
+  builder: (context, child) => GlassScope(child: child!),
+  home: const HomePage(),
+)
+```
+
+`DefaultGlassLocalizations.delegate` answers for English alone. Flutter takes the first delegate that
+supports the locale, so the order of the two does not matter.
+
+<Aside type="tip" title="With gen_l10n or another tool">
+Keep the translations where the rest of yours are, and let the overrides read them. The constructor of
+your class can take the generated `AppLocalizations`, and the delegate's `load` can wait for it.
+</Aside>
+
+## Dates, times and numbers
+
+The package does not depend on `intl`, so the formats are methods too. If your app has `intl`, hand
+them on:
+
+```dart
+class IntlGlassLocalizations extends DefaultGlassLocalizations {
+  const IntlGlassLocalizations(this.locale);
+
+  final String locale;
+
+  @override
+  String monthName(int month) => DateFormat.MMMM(locale).format(DateTime(2026, month));
+
+  @override
+  String monthYear(DateTime month) => DateFormat.yMMMM(locale).format(month);
+
+  @override
+  String compactDate(DateTime date) => DateFormat.yMMMd(locale).format(date);
+
+  @override
+  String formatDecimal(int number) => NumberFormat.decimalPattern(locale).format(number);
+}
+```
+
+Three of them change more than words:
+
+- `GlassLocalizations.firstDayOfWeek` turns the calendar's columns. It is Sunday by default. A
+  `GlassDatePicker.firstDayOfWeek` wins over it.
+- `GlassLocalizations.compactTime` and the time wheels follow the system's 24-hour setting, which
+  Flutter reports as `MediaQuery.alwaysUse24HourFormatOf`. The method gets it as `use24HourFormat`.
+- `GlassLocalizations.formatDecimal` writes the number in a badge.
+
+## Right to left
+
+The reading direction is Flutter's `Directionality`, and it does not come from this package's strings.
+For Arabic or Hebrew list `GlobalWidgetsLocalizations.delegate` of `flutter_localizations` among your
+delegates. Without it Flutter lays every locale out from left to right.
+
+The widgets then follow it: bars and rows mirror, a switch turns on toward the left, a slider fills from
+the right, a pushed page comes in from the left and the swipe back starts at the right edge. Give your
+own paddings and alignments the directional kind, such as `EdgeInsetsDirectional`, and they mirror
+along.
+
+## Every string
+
+The defaults are the English ones. A string that only a screen reader says is still worth
+translating: for the person who hears it, it is the whole button.
+
+<Fields of="GlassLocalizations" />
+
+To use the strings in a widget of your own, read them with `GlassLocalizations.of`:
+
+```dart
+Semantics(
+  button: true,
+  label: GlassLocalizations.of(context).closeButtonLabel,
+  child: const CloseMark(),
+)
+```
+
+## Reference
+
+<ApiIndex />

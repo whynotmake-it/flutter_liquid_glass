@@ -1,0 +1,37 @@
+---
+import Rows from './api/Rows.astro';
+import { grouped, href, kindWord, linkTo, symbolsOfPage } from './api/model.mjs';
+import { docHtml } from './api/text.mjs';
+
+interface Props {
+  /** The slug of the page in nav.mjs, by default this page's. */
+  page?: string;
+}
+const base = href('/');
+const slug = (Astro.props.page ?? Astro.url.pathname.slice(base.length)).replace(/^\/+|\/+$/g, '');
+const symbols = symbolsOfPage(slug);
+if (symbols.length === 0) {
+  console.warn(`[docs] ${Astro.url.pathname}: <ApiIndex> finds no public names; nav.mjs gives ${slug} no source files with any`);
+}
+const groups = grouped(symbols);
+---
+
+{
+  groups.map((group) => (
+    <section class="api-index" data-pagefind-ignore>
+      {groups.length > 1 && <h3>{group.title}</h3>}
+      <Rows
+        names
+        caption={group.title}
+        rows={group.symbols.map((symbol) => ({
+          name: symbol.name,
+          id: symbol.id,
+          href: linkTo(symbol.id),
+          word: group.title.toLowerCase().startsWith(kindWord(symbol)) ? undefined : kindWord(symbol),
+          deprecated: symbol.deprecated !== undefined,
+          html: docHtml(symbol.summary),
+        }))}
+      />
+    </section>
+  ))
+}

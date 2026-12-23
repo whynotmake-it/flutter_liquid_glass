@@ -1,0 +1,227 @@
+---
+/** The glass lab: the renderer's own shader over a page of the reader's choice, every setting of it, and its Dart. */
+import '../styles/glass-controls.css';
+import { Image } from 'astro:assets';
+import alpine from '../../../packages/apple_liquid_glass/example/assets/backdrops/alpine.webp';
+import aurora from '../../../packages/apple_liquid_glass/example/assets/backdrops/aurora.webp';
+import bloom from '../../../packages/apple_liquid_glass/example/assets/backdrops/bloom.webp';
+import city from '../../../packages/apple_liquid_glass/example/assets/backdrops/city.webp';
+import coast from '../../../packages/apple_liquid_glass/example/assets/backdrops/coast.webp';
+import dunes from '../../../packages/apple_liquid_glass/example/assets/backdrops/dunes.webp';
+import { backdrops } from '../lib/glass/lab.ts';
+import { presets } from '../lib/glass/presets.ts';
+import { href } from '../site.mjs';
+
+/** Where the guide explains each part and group of the inspector. */
+const guides = [
+  ['shape', 'layers/#pick-a-shape', 'shapes'],
+  ['layer', 'settings/', 'the kinds of glass'],
+  ['system', 'theme/#see-what-each-one-does', "the system's settings"],
+  ['bevel', 'refraction/#shape-the-bevel', 'refraction'],
+  ['blur', 'settings/#set-the-blur', 'blur'],
+  ['face', 'color/#choose-a-face', 'color'],
+  ['lens', 'refraction/#add-a-lens', 'lenses'],
+  ['shadow', 'light/#give-it-a-shadow', 'shadows'],
+] as const;
+const photos = { alpine, aurora, bloom, city, coast, dunes };
+const nameOf = (backdrop: string) => backdrop[0]!.toUpperCase() + backdrop.slice(1);
+---
+
+<glass-lab class="not-content">
+  <template>
+    {guides.map(([key, page, subject]) => <a class="about" data-about={key} href={href(`/renderer/${page}`)}>About {subject}</a>)}
+  </template>
+  <div class="presets" role="group" aria-label="Start from">
+    {
+      presets.map(({ title }, index) => (
+        <button type="button" data-preset={index}>
+          <canvas width="360" height="172" aria-hidden="true" />
+          <span>{title}</span>
+        </button>
+      ))
+    }
+  </div>
+
+  <div class="bench">
+    <div class="left">
+      <div class="stage" role="group" aria-label="The stage. Drag the glass, or drop a picture of your own">
+        <div class="grips"></div>
+        <p class="drop">Drop it here. The picture stays in this tab.</p>
+        <noscript><p class="unsupported" style="display: grid">The lab draws its glass in your browser, so it needs JavaScript.</p></noscript>
+        <p class="unsupported">
+          The lab needs WebGL2, which your browser does not offer here. The code below still follows the controls.
+        </p>
+      </div>
+      <div class="bar">
+        <button type="button" data-do="shape">Add a shape</button>
+        <button type="button" data-do="layer">Add a layer</button>
+        <button type="button" data-do="double">Duplicate</button>
+        <button type="button" data-do="remove">Remove</button>
+        <span class="gap"></span>
+        <button type="button" data-do="picture">Save picture</button>
+        <button type="button" class="main" data-do="link">Copy a link to it</button>
+      </div>
+      <div class="backdrops" role="group" aria-label="What lies under the glass">
+        {
+          backdrops.map((backdrop) => (
+            <button type="button" data-backdrop={backdrop} aria-pressed="false">
+              {backdrop in photos ? (
+                <Image src={photos[backdrop as keyof typeof photos]} width={360} height={360} alt="" loading="eager" />
+              ) : (
+                <i class={backdrop} aria-hidden="true">{backdrop === 'type' ? 'Aa' : ''}</i>
+              )}
+              <span>{nameOf(backdrop)}</span>
+            </button>
+          ))
+        }
+        <label class="own">
+          <input type="file" accept="image/*" />
+          <i aria-hidden="true">+</i>
+          <span>Yours</span>
+        </label>
+      </div>
+      <p class="told" role="status"></p>
+    </div>
+    <div class="inspector" role="group" aria-label="The settings of the chosen glass"><div></div></div>
+  </div>
+
+  <div class="out">
+    <div class="code">
+      <h2>Its Dart</h2>
+      <div class="frame">
+        <pre tabindex="0"><code></code></pre>
+        <button type="button" class="copy" data-do="code">Copy</button>
+      </div>
+    </div>
+    <div>
+      <h2>What it costs</h2>
+      <div class="cost" role="status" aria-live="off"></div>
+    </div>
+  </div>
+</glass-lab>
+
+<style is:global>
+  :root:has(glass-lab) { --sl-content-width: 96rem; }
+
+  glass-lab { display: block; margin-block: 1.6rem 3.5rem; font-family: var(--font-text); }
+  glass-lab h2 { margin: 0; font-size: 1rem; font-weight: 640; font-stretch: 108%; color: var(--ink); }
+
+  glass-lab .presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.6rem; margin-bottom: 0.9rem; }
+  glass-lab .presets button { display: block; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink-2); font: 500 0.88rem/1.3 var(--font-text); text-align: start; cursor: pointer; }
+  glass-lab .presets canvas { display: block; width: 100%; height: auto; aspect-ratio: 360 / 172; border-radius: 0.6rem; background: var(--pane-2); }
+  glass-lab .presets span { display: block; margin-top: 0.4rem; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  glass-lab .presets button:hover { color: var(--ink); }
+  glass-lab .presets button:focus-visible { outline: none; }
+  glass-lab .presets button:focus-visible canvas { outline: 2px solid var(--edge); outline-offset: 2px; }
+
+  glass-lab .bench { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 1.1rem; }
+  glass-lab .left { min-width: 0; }
+  glass-lab .stage { position: relative; height: clamp(24rem, calc(100vh - 25rem), 44rem); overflow: hidden; border-radius: 0.9rem; background: var(--pane-2); isolation: isolate; }
+  glass-lab .stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  glass-lab .grips { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; transform-origin: 0 0; visibility: hidden; }
+  glass-lab[data-ready] .grips { visibility: visible; }
+  glass-lab .grip {
+    position: absolute;
+    inset: 0 auto auto 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  glass-lab .grip:active { cursor: grabbing; }
+  glass-lab .stage .grip:focus-visible { outline: 2px solid var(--edge); outline-offset: 3px; }
+  glass-lab .grip .label { font: 600 17px/1.3 system-ui, sans-serif; text-align: center; white-space: pre-wrap; pointer-events: none; }
+  glass-lab .size { display: none; position: absolute; inset: auto -7px -7px auto; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%; background: #08704f; cursor: nwse-resize; }
+  glass-lab .size::before { content: ''; position: absolute; inset: -12px; }
+  glass-lab .stage:hover .chosen { outline: 1.5px solid #fff; outline-offset: 2px; }
+  glass-lab .stage:hover .beside { outline: 1.5px dashed rgb(255 255 255 / 0.6); outline-offset: 2px; }
+  glass-lab .stage:hover .chosen .size, glass-lab .grip:focus .size { display: block; }
+  @media (hover: none) { glass-lab .chosen .size { display: block; } }
+  glass-lab .drop, glass-lab .unsupported { position: absolute; inset: 0; display: none; place-content: center; margin: 0; padding: 2rem; text-align: center; color: var(--ink); }
+  glass-lab .drop { background: var(--edge-wash); font-size: 1.15rem; font-weight: 600; pointer-events: none; }
+  glass-lab .over .drop, glass-lab[data-unsupported] .unsupported { display: grid; }
+
+  glass-lab .bar { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.7rem; }
+  glass-lab .bar .gap { flex: 1; }
+  glass-lab .bar button { padding: 0.45rem 0.8rem; border: 0; border-radius: 0.5rem; background: var(--pane); color: var(--ink); font: 500 0.88rem/1.35 var(--font-text); cursor: pointer; }
+  glass-lab .bar button:hover { background: var(--pane-2); }
+  glass-lab .bar button:disabled { color: var(--quiet); background: none; cursor: default; }
+  glass-lab .bar .main { background: var(--edge); color: var(--edge-ink); }
+  glass-lab .bar .main:hover { background: color-mix(in srgb, var(--edge) 88%, var(--ink)); }
+
+  glass-lab .backdrops { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 0.5rem; margin-top: 0.9rem; }
+  glass-lab .backdrops > * { position: relative; min-width: 0; padding: 0; border: 0; background: none; color: var(--quiet); font: 500 0.78rem/1.3 var(--font-text); text-align: start; cursor: pointer; }
+  glass-lab .backdrops :is(img, i) { display: grid; place-items: center; width: 100%; height: 2.7rem; border-radius: 0.5rem; object-fit: cover; font-style: normal; }
+  glass-lab .backdrops i { background: var(--pane-2); color: var(--ink); font-size: 1.15rem; font-weight: 640; }
+  glass-lab .backdrops .grid { background: linear-gradient(var(--line-strong) 1px, transparent 1px) 0 5px / 12px 12px, linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 5px 0 / 12px 12px, var(--pane-2); }
+  glass-lab .backdrops .own i { background: none; border: 1.5px dashed var(--line-strong); font-weight: 400; }
+  glass-lab .backdrops .own input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
+  glass-lab .backdrops span { display: block; margin-top: 0.25rem; overflow: hidden; text-overflow: ellipsis; }
+  glass-lab .backdrops :is([aria-pressed='true'], [data-on]) { color: var(--ink); }
+  glass-lab .backdrops :is([aria-pressed='true'], [data-on]) > :is(img, i) { outline: 2px solid var(--edge); outline-offset: 2px; }
+  glass-lab .backdrops .own:focus-within i { outline: 2px solid var(--edge); }
+  glass-lab .told { margin: 0.6rem 0 0; font-size: 0.88rem; color: var(--quiet); }
+  glass-lab .told:empty { display: none; }
+
+  glass-lab .inspector { position: relative; min-height: 30rem; border-radius: 0.9rem; background: var(--pane); }
+  glass-lab .inspector > div { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; padding: 0 1.05rem; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  glass-lab .inspector section { display: grid; gap: 0.75rem; padding: 1rem 0 1.15rem; }
+  glass-lab .inspector section + section { border-top: 1px solid var(--line); }
+  glass-lab .inspector h2 { display: flex; align-items: baseline; justify-content: space-between; }
+  glass-lab .inspector small { font-size: 0.8rem; font-weight: 400; font-stretch: 100%; color: var(--quiet); }
+  glass-lab .inspector details > div { display: grid; gap: 0.75rem; padding: 0.6rem 0 0.5rem; }
+  glass-lab .inspector summary { font: 500 0.88rem/1.4 var(--font-text); color: var(--ink-2); cursor: pointer; list-style: none; }
+  glass-lab .inspector summary::-webkit-details-marker { display: none; }
+  glass-lab .inspector summary::before { content: '+'; display: inline-block; width: 1.05em; font-family: var(--font-code); color: var(--quiet); }
+  glass-lab .inspector details[open] > summary::before { content: '-'; }
+  glass-lab .inspector summary:hover { color: var(--ink); }
+  glass-lab .inspector .about { justify-self: start; font: 500 0.84rem/1.4 var(--font-text); color: var(--quiet); text-decoration-color: var(--line-strong); text-underline-offset: 0.2em; }
+  glass-lab .inspector .about:hover { color: var(--ink); }
+
+  glass-lab .out { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 2.4rem; margin-top: 2.4rem; }
+  glass-lab .out .frame { position: relative; margin-top: 0.7rem; border-radius: 0.6rem; background: var(--pane); }
+  glass-lab .out pre { max-height: 34rem; overflow: auto; }
+  glass-lab .cost { margin-top: 0.7rem; font-size: 0.95rem; line-height: 1.55; color: var(--ink-2); }
+  glass-lab .cost b { font-weight: 640; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  glass-lab .cost p { margin: 0; }
+  glass-lab .cost .total { font-size: 1.08rem; }
+  glass-lab .cost ol { margin: 0; padding: 0; list-style: none; }
+  glass-lab .cost li { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+  glass-lab .cost h3 { margin: 0 0 0.2rem; font-size: 0.95rem; font-weight: 640; color: var(--ink); }
+  glass-lab .cost .tip { margin-top: 0.5rem; padding: 0.55rem 0.75rem; border-radius: 0.5rem; background: var(--edge-wash); }
+
+  @media (max-width: 80rem) {
+    glass-lab .bench { grid-template-columns: minmax(0, 1fr) 17.5rem; }
+  }
+  @media (max-width: 72rem) {
+    glass-lab .bench { display: block; }
+    glass-lab .left { display: contents; }
+    glass-lab .stage { position: sticky; top: calc(var(--sl-nav-height) + 0.5rem); z-index: 2; height: 44vh; box-shadow: 0 -0.75rem 0 var(--ground); }
+    glass-lab .inspector { min-height: 0; margin-top: 1.2rem; }
+    glass-lab .inspector > div { position: static; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 1.6rem; align-items: start; }
+    glass-lab .inspector section + section { border-top: 0; }
+  }
+  @media (max-width: 60rem) {
+    glass-lab .out { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 45rem) {
+    glass-lab .presets { display: flex; margin-inline: calc(var(--sl-content-pad-x) * -1); padding-inline: var(--sl-content-pad-x); overflow-x: auto; scrollbar-width: none; }
+    glass-lab .presets button { flex: 0 0 8.5rem; }
+    glass-lab .bar .gap { display: none; }
+    glass-lab .backdrops { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    glass-lab .inspector > div { grid-template-columns: minmax(0, 1fr); }
+    glass-lab .inspector section + section { border-top: 1px solid var(--line); }
+    glass-lab .out { gap: 1.8rem; }
+  }
+</style>
+
+<script>
+  import { GlassLab } from '../scripts/glass/lab';
+
+  if (!customElements.get('glass-lab')) customElements.define('glass-lab', GlassLab);
+</script>

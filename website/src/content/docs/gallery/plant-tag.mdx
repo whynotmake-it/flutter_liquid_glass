@@ -1,0 +1,58 @@
+---
+title: Plant tag
+description: A tooltip as the wooden tag of a plant, its point toward the thing it names. No glass anywhere.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/plant_tag"
+  code="none"
+  alt="Three glass buttons in a row: a drop, scissors, a camera. Under each in turn a wooden tag appears with its point toward the button: Water, Prune the dry leaves, Add to the diary, each with its key."
+/>
+
+Nothing in this library has to be made of glass. The tag is light wood with dark ink, the same in
+light and dark, and all of it is one painter behind two texts.
+
+`GlassTooltip` waits until a mouse has rested on a control for half a second, then shows the hint under
+it. In the clip a mouse goes from button to button. A touch shows none. `GlassTooltipStyle.builder`
+gets the message and the shortcut, and returns what to show:
+
+```dart
+GlassTooltip(
+  message: 'Prune the dry leaves',
+  shortcut: const Text('P'),
+  style: GlassTooltipStyle(
+    builder: (context, details) => PlantTag(details: details),
+  ),
+  child: button,
+)
+```
+
+## Worth taking
+
+**Make room for the point in the padding.** The tag is 12 points taller at the top than its text
+needs, and the point is painted there. The tooltip measures one box and needs no word about arrows.
+
+**Put the shapes in one path.** The board and the point overlap by a point in the same `Path`, so
+they get one shadow with no seam where they meet:
+
+```dart
+canvas
+  ..drawShadow(tag, const Color(0xFF000000), 3, false)
+  ..drawPath(tag, Paint()..color = const Color(0xFFEBCB98));
+```
+
+**Style the shortcut from outside.** The app passes it as a widget. A `DefaultTextStyle` around it
+sets the size and the color, and whatever the app gave still draws.
+
+The point faces up from the middle because a tooltip stands centered under its control. With no room
+below, the tooltip goes over the control, and near a side edge of the window it slides inward.
+`GlassTooltipDetails` says neither, so keep this tag for controls with space around them, and for a few
+words: its text stays on one line.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/plant_tag.dart" />
+
+See also: [Tooltip](/widgets/tooltip/), [Seed packets](/gallery/seed-packets/), also made without
+glass.

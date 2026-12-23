@@ -1,0 +1,7 @@
+const cardShape = LiquidRoundedSuperellipse(radius: 26);
+
+class TrackTile extends _AppPage {
+  const TrackTile({super.key});
+}
+
+double played = 120;

@@ -1,0 +1,216 @@
+---
+title: Swipe actions
+description: Buttons behind a row that a sideways swipe uncovers. A longer swipe runs the first one.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="swipe_actions/basic"
+  alt="A letter in an inbox is swiped left and shows Flag and Delete, a tap closes it, and a long swipe to the right marks it read, then unread."
+/>
+
+## Use it
+
+Wrap a row in `GlassSwipeActions` and list the actions of each side. The first of a list stands at the
+edge of the row, and a full swipe runs it.
+
+- `trailing` shows on a swipe to the left. Delete, archive and flag live here.
+- `leading` shows on a swipe to the right. It suits a toggle, such as read and unread.
+
+`trailing` is required: a row with leading actions alone passes `trailing: const []`. In a
+right-to-left language the sides swap.
+
+A `GlassSwipeAction` has a `title`, which a screen reader reads even when `showsTitle` hides it, and
+an `onPressed`. `destructive` makes it red and asks for a longer full swipe. A row with no actions on
+a side does not move that way.
+
+The row follows the finger after 25 points. Let go while it moves faster than 50 points a second and
+it settles the way it was going. Let go slower and it opens when more than half of the buttons show. A
+tap on the open row, a touch elsewhere or a scroll closes it.
+
+Every [list section](/widgets/list/) keeps one of its rows open at a time. Rows that stand elsewhere
+get the same from a `SwipeGroup` around them.
+
+<Aside type="caution" title="On a card, add a RepaintBoundary">
+  While the row moves by itself, as it opens after a release or springs back, it is drawn past the
+  edges of its card today. A `RepaintBoundary` around the row, inside `GlassSwipeActions`, keeps it on
+  the card, as in the inbox above. In a list as wide as the screen there is nothing to see.
+</Aside>
+
+## Decide what a full swipe does
+
+A finger that keeps going past the buttons stretches the first action over the others. The phone
+ticks, and letting go now runs it. Pulled back, it ticks again, and letting go opens or closes the row
+as usual.
+
+A full swipe is a pull over about half of the row, and over most of it for a destructive action.
+
+<Demo
+  id="swipe_actions/full_swipe"
+  region="look"
+  alt="A finger pulls a grocery row all the way to the left. The red Delete stretches across it, the finger lets go, and the row leaves the list."
+/>
+
+A `destructive` action on the trailing side sweeps the row away, because your app is about to remove
+it. Take its id out of the section's `ids` inside `withSpring`, and the rows below close the gap. After
+any other action, a flag for one, the row springs home by itself, and so it does after every action on
+the leading side.
+
+A quick flick only opens the row, however fast it is: the full swipe is reached by a finger that
+stays down. Set `trailingFullSwipe` or `leadingFullSwipe` to false for a side whose first action
+should always take a tap.
+
+## Ask before it happens
+
+`confirm` runs before `onPressed` and answers with a `Future<bool>`. The row waits as the finger left
+it, and takes no touch meanwhile.
+
+<Demo
+  id="swipe_actions/confirm"
+  region="look"
+  alt="A long swipe on a diary entry opens an alert that asks whether to delete it. Keep closes the alert and the row slides back."
+/>
+
+True runs the action. False closes the row, and so does an error, which goes to
+`FlutterError.reportError`.
+
+## Give an action an icon
+
+<Demo
+  id="swipe_actions/looks"
+  region="look"
+  alt="Four open rows: an action with a title, one with an icon and a title, one with an icon alone, and a tall row whose icon stands above its title."
+/>
+
+The buttons of a side share one shape:
+
+- When every action has an icon, they are capsules, up to 50 points tall. With `showsTitle: false`
+  only the icon shows.
+- When one of them is a title alone, they are all rounded rectangles that grow with the row, up to 80
+  points tall.
+- When every action shows an icon and a title and the row is tall enough, as one with a subtitle is,
+  the titles go under the icons.
+
+They share one width too, while the row has room for that. In a narrow row each takes its own, and
+then an action with an icon drops its title.
+
+`backgroundColor` gives an action its own fill. Its label turns black or white, whichever reads on
+that color, unless you set `foregroundColor`.
+
+## Open a row from code
+
+A `GlassSwipeActionsController` opens and closes the row it is given to, and tells its listeners which
+side is open:
+
+```dart
+GlassSwipeActions(
+  controller: controller,
+  trailing: [GlassSwipeAction(title: 'Archive', onPressed: () {})],
+  child: GlassListRow(
+    title: const Text('Harbor Library'),
+    accessories: [
+      GlassListAccessory.custom(
+        GlassButton(
+          semanticLabel: 'More',
+          onPressed: controller.open,
+          child: const Icon(CupertinoIcons.ellipsis),
+        ),
+      ),
+    ],
+  ),
+)
+```
+
+`GlassSwipeActionsController.open` takes a `GlassSwipeSide` and opens the trailing side without one.
+It does nothing on a side without actions, and it fails an assert while no row has the controller.
+`openSide` is null while the row is closed or closing. The app owns the controller and disposes it.
+
+<Aside type="tip" title="In editing, use the minus">
+  A list with an Edit button shows its deletes behind a red minus, which opens the same Delete. Give
+  the row a `GlassListAccessory.delete` for that, see [Editing, moving and selecting
+  rows](/widgets/list-editing/).
+</Aside>
+
+## Make it yours
+
+<Levels
+  stock="swipe_actions/basic"
+  style="swipe_actions/style"
+  parts="swipe_actions/parts"
+  raw="swipe_actions/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Colors and text, for every row under a theme',
+    parts: 'Buttons of your own in the stock row',
+    raw: 'No row and no button, only the swipe',
+  }}
+/>
+
+`GlassSwipeActionsStyle` has the colors of the row and its buttons:
+
+<Fields of="GlassSwipeActionsStyle" />
+
+`revealColor` is the page behind the open row. A list section sets it to the color of its own page,
+so set it yourself only where the page has another one.
+
+A `builder` is a `GlassSwipeActionBuilder` and draws each action. It gets a
+`GlassSwipeActionDetails`:
+
+<Fields of="GlassSwipeActionDetails" />
+
+Your widget fills the room of the action, and its natural width decides how wide the side opens. The
+row handles the tap, so don't put a button inside. `fullSwiped`, `compact` and `states` change without
+a rebuild: listen to them. To keep the stock button for some actions, return a
+`GlassSwipeActionButton` with the same details.
+
+`RawGlassSwipeActions` is the swipe without a look. Its `swipedColor` and `revealColor` paint nothing
+until you set them, so it can stand over a photo, as the albums do.
+
+## Accessibility
+
+- **Screen reader.** The actions are custom actions of the row, by their titles, without a swipe.
+  That is also how Full Keyboard Access on iOS reaches them.
+- **Keys.** The buttons of an open row are Tab stops before the row itself, and Space or Enter presses
+  them. Those of a closed row are not.
+- **Text size.** Titles grow with the text, up to 17 points. At the accessibility sizes a row is tall
+  enough for an icon with its title below it.
+- **Haptics.** The full swipe plays a light impact as it takes hold and a selection tick as it lets
+  go. A `MotionHapticScope` turns both off.
+
+An action that is only behind a swipe is easy to miss. Offer it on the page the row opens too, or in
+[a context menu](/widgets/context-menu/).
+
+## Test it
+
+```dart
+testWidgets('a letter is deleted', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: InboxPage()));
+  await tester.pickGlassSwipeAction(find.glassListRow('Tomas'), 'Delete');
+  expect(find.text('Tomas'), findsNothing);
+});
+```
+
+`pickGlassSwipeAction` swipes the row open and taps the action. `swipeGlassRow` only opens it, and
+`closeGlassSwipeActions` closes it. The first two take a `side`, trailing by default.
+
+## Reference
+
+### GlassSwipeActions
+
+<Params of="GlassSwipeActions" />
+
+### GlassSwipeAction
+
+<Params of="GlassSwipeAction" />
+
+### RawGlassSwipeActions
+
+<Params of="RawGlassSwipeActions" />
+
+<ApiIndex />

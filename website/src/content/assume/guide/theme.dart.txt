@@ -1,0 +1,8 @@
+const harvest = GlassThemeData();
+
+class SaunaPage extends StatelessWidget {
+  const SaunaPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

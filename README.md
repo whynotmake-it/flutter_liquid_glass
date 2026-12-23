@@ -16,3 +16,8 @@ Flutter Liquid Glass Workspace
 
 
 ---
+
+## Documentation
+
+[website](./website) holds the documentation site: guides, a page for every widget, how the renderer
+works, and the API reference. Every sample and demo on it is compiled against the packages.

@@ -1,0 +1,6 @@
+class BackupPage extends StatelessWidget {
+  const BackupPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

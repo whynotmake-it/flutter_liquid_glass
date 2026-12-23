@@ -1,0 +1,6 @@
+dist/
+.build/
+dart/.dart_tool/
+dart/build/
+.compare/
+dart/lab_check/

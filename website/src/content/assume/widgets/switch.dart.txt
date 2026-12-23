@@ -1,0 +1,6 @@
+class PumpPage extends StatelessWidget {
+  const PumpPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -1,0 +1,32 @@
+---
+import Figure from './Figure.astro';
+
+const x = (points: number) => 80 + points * 9;
+const bars = [
+  { label: 'smooth outline, 1 pixel of an iPhone', from: 78.5, to: 81.5, opacity: 1 },
+  { label: 'highlight, 1 point', from: 80, to: x(1), opacity: 1 },
+  { label: 'its glow, 8 points', from: 80, to: x(8), opacity: 0.7 },
+  { label: 'bend, up to 20 points', from: 80, to: x(20), opacity: 0.5 },
+  { label: 'ring of shadow, 22 points', from: 80, to: x(22), opacity: 0.4 },
+  { label: 'blur, to the middle', from: 80, to: 640, opacity: 0.25 },
+];
+---
+
+<Figure caption="How far in from the edge each effect of a large panel of iOS 27 regular glass reaches. Past 22 points a pixel needs the distance only to know how much to blur.">
+  <svg class="wide" viewBox="0 0 640 304" role="img" aria-label="A ruler from outside the glass to 60 points inside it, with a bar for each effect that reads the distance.">
+    <rect x="80" y="0" width="560" height="268" fill="var(--pane)" />
+    {bars.map(({ label, from, to, opacity }, row) => (
+      <>
+        <rect x={from} y={14 + row * 42} width={to - from} height="24" fill="var(--edge)" opacity={opacity} />
+        <text x={to === 640 ? 92 : to + 14} y={32 + row * 42}>{label}</text>
+      </>
+    ))}
+    <path d="M80 0V274" stroke="var(--ink)" stroke-width="2" />
+    <path d={[10, 20, 30, 40, 50].map((at) => `M${x(at)} 268v7`).join('')} stroke="var(--line-strong)" />
+    <g text-anchor="middle">
+      <text x="80" y="298">edge</text>
+      <text x={x(20)} y="298">20</text>
+      <text x={x(40)} y="298">40 points in</text>
+    </g>
+  </svg>
+</Figure>

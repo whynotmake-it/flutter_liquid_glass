@@ -1,0 +1,234 @@
+---
+import Clip from './Clip.astro';
+import Demo from '../Demo.astro';
+import Tune from '../Tune.astro';
+import { samples } from '../../lib/data.mjs';
+import { href, site } from '../../site.mjs';
+
+const apps = [
+  { slug: 'now-playing', title: 'Now playing', alt: 'A mini player opens into the full screen of a song' },
+  { slug: 'map-sheet', title: 'Map', alt: 'A sheet is dragged up over a map and the map buttons follow it' },
+  { slug: 'camera', title: 'Camera', alt: 'A lens slides between the modes of a camera' },
+  { slug: 'chat', title: 'Chat', alt: 'A message is held and a menu with reactions grows out of it' },
+  { slug: 'weather', title: 'Weather', alt: 'Glass panels collapse under their headers over a photo of the sky' },
+  { slug: 'timer', title: 'Timer', alt: 'A dial is turned to set a timer, which starts to count down' },
+  { slug: 'photo-editor', title: 'Photo editor', alt: 'A ruler dial adjusts the light of a photo' },
+  { slug: 'reader', title: 'Reader', alt: 'The toolbar of a book shrinks as its text scrolls' },
+];
+
+const levels = [
+  { id: 'switch/basic', title: 'Stock', text: 'Drawn as iOS 27 draws it, down to the lens under your finger.' },
+  { id: 'switch/style', title: 'Style', text: 'Your colors, sizes and shape, for one control or the whole app.' },
+  { id: 'switch/parts', title: 'Parts', text: 'Your own track or thumb, painted from the progress of the control.' },
+  { id: 'switch/raw', title: 'Raw', text: 'Only the behavior: touch, keys, springs, semantics. You draw all of it.' },
+];
+
+const looks = [
+  { slug: 'hold-button', title: 'Hold to confirm', alt: 'A button fills while a finger holds it' },
+  { slug: 'sky-track', title: 'Sky track', alt: 'A switch whose track turns from a night sky into day' },
+  { slug: 'season-bar', title: 'Season tab bar', alt: 'A tab bar with a color for each season' },
+  { slug: 'water-tube', title: 'Water tube', alt: 'A tube of glass fills with water' },
+  { slug: 'pulled-drop', title: 'Pulled drop', alt: 'A drop of glass is pulled off another' },
+  { slug: 'lamp-switch', title: 'Lamp switch', alt: 'A lamp turns on as a switch' },
+];
+const snake = (slug: string) => slug.replaceAll('-', '_');
+const lines = samples().demos['home/app']?.code.text.trim().split('\n').length;
+
+const doors = [
+  {
+    title: 'Widgets',
+    text: 'Buttons, sliders, lists, bars, tabs, menus, sheets and alerts, each as iOS 27 has it and each open to change.',
+    link: 'widgets/',
+    code: 'apple_liquid_glass/apple_liquid_glass.dart',
+  },
+  {
+    title: 'Motion',
+    text: 'The springs, gestures and transitions under the widgets, for controls of your own. It needs no glass at all.',
+    link: 'motion/overview/',
+    code: 'apple_liquid_glass/motion.dart',
+  },
+  {
+    title: 'Renderer',
+    text: 'Glass as a layer in any widget tree: shapes that bend light, fuse and carry a tint. It knows nothing about iOS controls.',
+    link: 'renderer/overview/',
+    code: 'liquid_glass_renderer/liquid_glass_renderer.dart',
+  },
+];
+---
+
+<section class="apps" aria-labelledby="apps">
+  <header>
+    <h2 id="apps">Small apps, one file each</h2>
+    <p>Copy one and change it. Every recording on this site is the real renderer, made from the code beside it.</p>
+  </header>
+  <ul>
+    {
+      apps.map(({ slug, title, alt }) => (
+        <li>
+          <a href={href(`/gallery/${slug}/`)}>
+            <Clip id={`apps/${snake(slug)}`} alt={alt} />
+            <strong>{title}</strong>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<section class="levels" aria-labelledby="levels">
+  <header>
+    <h2 id="levels">Take as much of iOS as you want</h2>
+    <p>
+      Every control comes at four levels, and you can go down one at a time. What a finger, a keyboard or a screen
+      reader does with it stays the same at all of them. <a href={href('/guide/customization/')}>How to choose a level</a>
+    </p>
+  </header>
+  <ol>
+    {
+      levels.map(({ id, title, text }) => (
+        <li>
+          <Clip id={id} alt={`A switch: ${title.toLowerCase()}`} />
+          <h3>{title}</h3>
+          <p>{text}</p>
+        </li>
+      ))
+    }
+  </ol>
+</section>
+
+<section class="app" aria-labelledby="app">
+  <header>
+    <h2 id="app">Tabs, titles and a sheet in {lines ?? 'a few'} lines</h2>
+    <p>
+      The large title folds into its bar, the lens of the tab bar follows a finger, and the sheet comes out of its
+      button. None of that is in the code, because you get it by default.{' '}
+      <a href={href('/guide/first-app/')}>Build your first app</a>
+    </p>
+  </header>
+  <Demo id="home/app" alt="Photos scroll under a large title, a lens is dragged between tabs, and a sheet opens and closes" layout="side" />
+</section>
+
+<section class="renderer" aria-labelledby="renderer">
+  <header>
+    <h2 id="renderer">Glass for shapes of your own</h2>
+    <p>
+      The renderer is a package by itself. It bends what lies under a shape, splits light at its edges and lets nearby
+      shapes run together. Drag these two, or change how far they reach for each other.{' '}
+      <a href={href('/renderer/lab/')}>Open the glass lab</a>
+    </p>
+  </header>
+  <Tune
+    backdrop="type"
+    height={420}
+    settings={{ kind: 'clear' }}
+    shapes={[
+      { shape: 'capsule', width: 280, height: 130, x: -96, y: 4 },
+      { shape: 'oval', width: 144, height: 144, x: 130, y: -10 },
+    ]}
+    blend={48}
+    vary={['blend']}
+    alt="Two drops of clear glass over large type; near each other they run together"
+  />
+</section>
+
+<section class="looks" aria-labelledby="looks">
+  <header>
+    <h2 id="looks">It doesn't have to look like iOS</h2>
+    <p>
+      These share their behavior with the stock controls and not one pixel. Each is a file of about a hundred lines, with
+      its code on its page. <a href={href('/gallery/')}>All of the gallery</a>
+    </p>
+  </header>
+  <ul>
+    {
+      looks.map(({ slug, title, alt }) => (
+        <li>
+          <a href={href(`/gallery/${slug}/`)}>
+            <Clip id={`looks/${snake(slug)}`} alt={alt} />
+            <strong>{title}</strong>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<section class="doors" aria-labelledby="doors">
+  <h2 id="doors">Three places to start</h2>
+  <ul>
+    {
+      doors.map(({ title, text, link, code }) => (
+        <li>
+          <h3>
+            <a href={href(`/${link}`)}>{title}</a>
+          </h3>
+          <p>{text}</p>
+          <code>package:{code.split('/')[0]}/<wbr />{code.split('/')[1]}</code>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="true">
+    The code on these pages compiles against the packages in every build, and the reference is read out of the source, so
+    neither can fall behind. <a href={href('/inside/docs/')}>How this site stays true</a>
+  </p>
+  <p class="true">
+    All of it is open source under the Apache License 2.0. <a href={site.repo}>The code is on GitHub</a>
+  </p>
+</section>
+
+<style>
+  section { padding: clamp(4.5rem, 9vw, 8rem) var(--edge-pad) 0; }
+  header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem 4rem; align-items: end; margin-bottom: clamp(1.6rem, 3vw, 2.6rem); }
+  h2 { margin: 0; font-size: clamp(1.9rem, 1.1rem + 2.9vw, 3.6rem); font-weight: 680; font-stretch: 118%; line-height: 1.02; letter-spacing: -0.03em; color: var(--ink); text-wrap: balance; }
+  header p { margin: 0; max-width: 36rem; font-size: 1.08rem; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+  header a, .true a { color: var(--edge); text-underline-offset: 0.22em; text-decoration-thickness: 1px; }
+  ul, ol { margin: 0; padding: 0; list-style: none; }
+  li a { display: grid; gap: 0.8rem; color: var(--ink); text-decoration: none; }
+  strong { font-weight: 620; font-size: 1.05rem; }
+  li a:hover strong { color: var(--edge); }
+
+  .apps ul {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: clamp(14rem, 21vw, 19rem);
+    gap: clamp(1rem, 2vw, 1.8rem);
+    margin-inline: calc(var(--edge-pad) * -1);
+    padding: 0 var(--edge-pad) 0.8rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: var(--edge-pad);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  .apps li { scroll-snap-align: start; }
+
+  .levels ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; }
+  .levels ol :global(.clip) { aspect-ratio: 4 / 3; }
+  .levels h3, .doors h3 { margin: 1rem 0 0.25rem; font-size: 1.2rem; font-weight: 640; color: var(--ink); }
+  .levels li p, .doors li p { margin: 0; color: var(--ink-2); line-height: 1.5; text-wrap: pretty; }
+
+  .looks ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 1.6rem; }
+  .looks ul :global(.clip) { aspect-ratio: 2.3; }
+
+  .doors { padding-bottom: clamp(3rem, 6vw, 5rem); }
+  .doors ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem 3rem; margin-top: 1.4rem; }
+  .doors h3 a { color: var(--edge); font-size: 1.5rem; text-decoration: none; }
+  .doors h3 a:hover { text-decoration: underline; text-underline-offset: 0.2em; text-decoration-thickness: 2px; }
+  .doors code { display: block; margin-top: 0.9rem; font-size: 0.82rem; color: var(--quiet); }
+  .true { margin: 3.5rem 0 0; max-width: 43rem; color: var(--quiet); line-height: 1.55; }
+
+  .true + .true { margin-top: 0.8rem; }
+
+  @media (max-width: 62rem) {
+    .levels ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 50rem) {
+    header { grid-template-columns: minmax(0, 1fr); }
+    .looks ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem 1rem; }
+    .doors ul { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 30rem) {
+    .levels ol { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

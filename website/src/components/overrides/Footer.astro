@@ -1,0 +1,33 @@
+---
+import EditLink from 'virtual:starlight/components/EditLink';
+
+const { entry, pagination } = Astro.locals.starlightRoute;
+const { prev, next } = pagination;
+const written = entry.filePath?.endsWith('.mdx');
+---
+
+<footer>
+  {
+    (prev || next) && (
+      <nav aria-label="Beside this page">
+        {prev && <a href={prev.href} rel="prev"><span>Previous</span>{prev.label}</a>}
+        {next && <a href={next.href} rel="next"><span>Next</span>{next.label}</a>}
+      </nav>
+    )
+  }
+  <div class="meta">
+    <EditLink />
+    {written && <a href={`${Astro.url.pathname.replace(/\/?$/, '/')}index.md`}>This page as Markdown</a>}
+  </div>
+</footer>
+
+<style>
+  footer { display: grid; gap: 1.5rem; margin-top: 3.5rem; padding-bottom: 2rem; }
+  .meta { display: flex; flex-wrap: wrap; gap: 0.5rem 1.8rem; font-size: 0.9rem; color: var(--quiet); }
+  .meta :global(a) { color: var(--quiet); }
+  nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem 2rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+  nav a { color: var(--ink); font-size: 1.3rem; font-weight: 640; font-stretch: 112%; line-height: 1.3; text-decoration: none; }
+  nav a:hover { color: var(--edge); }
+  nav a[rel='next'] { margin-inline-start: auto; text-align: end; }
+  nav span { display: block; font-size: 0.9rem; font-weight: 400; font-stretch: 100%; color: var(--quiet); }
+</style>

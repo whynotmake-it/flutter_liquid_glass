@@ -1,0 +1,14 @@
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+
+const harvest = GlassThemeData();
+
+final navigatorKey = GlobalKey<NavigatorState>();
+
+class PreviewPage extends StatelessWidget {
+  const PreviewPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+final messages = ListView();

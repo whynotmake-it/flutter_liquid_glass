@@ -1,0 +1,419 @@
+---
+title: Button
+description: Runs an action. A glass body that lifts toward the finger, leans after it and glows under it, in eight kinds from clear glass to plain text.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="button/basic"
+  alt="A finger holds a glass Shuffle button, which swells and leans after it as it drags away. On release the button springs back, Play turns into Pause, and a tap turns it back."
+/>
+
+## Use it
+
+- `onPressed` runs when the finger leaves. Leave it null and the button is disabled.
+- `child` is the label, a `Text` or an `Icon`. The button gives it its font, size and color.
+- `semanticLabel` is what a screen reader says. A text label reads itself, an icon needs one.
+
+The glass needs a [`GlassScope`](/guide/scope/) above. Without one the button draws a flat translucent
+fill and otherwise works the same.
+
+The button is as wide as its label. Give it a width from outside, and it takes that:
+
+```dart
+SizedBox(
+  width: double.infinity,
+  child: GlassButton.prominent(
+    onPressed: () {},
+    child: const Text('Start trip'),
+  ),
+)
+```
+
+## Pick a kind
+
+Each kind is a constructor, and all of them take the same parameters.
+
+### On glass
+
+<Demo
+  id="button/kinds"
+  region="look"
+  alt="Four glass buttons over a photo of sand dunes: regular, prominent in blue, clear, and clear under a gray. Each swells as a finger holds it."
+/>
+
+| Constructor | Its glass | For |
+| --- | --- | --- |
+| `GlassButton` | Regular, blurs what is behind it | Any action over content |
+| `GlassButton.prominent` | Regular, tinted with the theme's primary color | The main action of a screen |
+| `GlassButton.clear` | Clear, shows what is behind it | A photo, a map, a video |
+| `GlassButton.prominentClear` | Clear under a gray | The main action over those |
+
+The label of a prominent button is white or black, whichever reads on its tint. Clear glass gives the
+label no such help: it stays the label color of the theme, which may be lost in the picture. Set a
+`foregroundColor` that reads on your picture, as the demo does.
+
+### Without glass
+
+<Demo
+  id="button/flat"
+  region="look"
+  alt="Plain, gray, tinted and filled buttons in a row, and the same four disabled below."
+/>
+
+`GlassButton.plain`, `GlassButton.gray`, `GlassButton.tinted` and `GlassButton.filled` draw no glass.
+Use them inside content: in a list, on a card, or on something that is glass already. Under a finger
+they dim and stay where they are.
+
+## Show an icon
+
+<Demo
+  id="button/icons"
+  region="look"
+  alt="Three round glass buttons over a city at night: previous, play and next. A tap turns play into pause, and the next button leans after a finger."
+/>
+
+An `Icon` draws at 22 points in the color of the label. In the default padding it makes a capsule
+46 points wide. For a circle, drop the padding and give the button a square `minimumSize`: the glass
+is a capsule, and a capsule as wide as it is high is a circle.
+
+An icon beside a text goes into a `Row` that is no wider than it has to be:
+
+```dart
+GlassButton(
+  onPressed: () {},
+  style: GlassButton.styleFrom(iconSize: 18),
+  child: const Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [Icon(CupertinoIcons.share), Text('Share')],
+  ),
+)
+```
+
+## Change its size
+
+<Demo
+  id="button/sizes"
+  region="look"
+  alt="The same glass button in three sizes, small, medium and large."
+/>
+
+A `GlassControlSize` sets the text and the space around it, as on iOS:
+
+| Size | Height | Text | Corner without glass |
+| --- | --- | --- | --- |
+| `GlassControlSize.small` | 28 | 15 | 14 |
+| `GlassControlSize.medium` | 34.33 | 17 | 17 |
+| `GlassControlSize.large` | 50.33 | 17 | 25 |
+
+Medium is the default. The heights are for one line at the default text size. A larger text size
+grows the label, and the button grows around it.
+
+To size every button of a card or a screen, set the size in a theme around it:
+
+```dart
+GlassTheme(
+  data: GlassThemeData(
+    styles: [GlassButton.styleFrom(controlSize: GlassControlSize.small)],
+  ),
+  child: child,
+)
+```
+
+### A second line
+
+<Demo
+  id="button/subtitle"
+  region="look"
+  alt="Two buttons side by side. The prominent one has a bold title and a smaller second line about the price."
+/>
+
+`subtitle` puts a 13 point line under the title. `role: GlassButtonRole.primary` draws the title
+semibold, which is how iOS marks the button people are most likely to want. The role changes nothing
+else: the tint is the constructor's.
+
+<Aside type="note" title="There is no destructive role">
+On iOS a destructive button looks like any other, so this one has no such role. Red belongs to a
+`GlassMenuItem` with `destructive`, or to a `GlassAlertAction.destructive` in the alert that asks
+first. To tint the button itself, pass `GlassColors.systemRed` as its `backgroundColor`.
+</Aside>
+
+## What a finger can do
+
+A touch lifts the glass before anything is decided. The body swells, by 16 points along the longer
+side of a small button and by less as buttons get larger, a glow follows the finger, and a drag
+stretches the button toward it. All of it springs back when the finger leaves.
+
+- **Slide away.** A release within 70 points of the button still presses it. Farther out it presses
+  nothing, unless the finger comes back first.
+- **Small buttons.** A finger takes the button anywhere in the 44 x 44 points around it, as far as
+  the parent leaves that room.
+- **In a scroll view.** The glass lifts at once. A finger that starts to scroll within 0.15 seconds
+  takes the list along, and the button presses nothing. After that the touch is the button's, and the
+  list stays where it is.
+- **Disabled under a finger.** The press ends and `onPressed` is not called.
+
+The button plays no haptic. If yours should, call one in `onPressed`.
+
+### Repeat while held
+
+<Demo
+  id="button/repeat"
+  region="look"
+  alt="A finger holds a plus 30 seconds button, and the time beside it climbs from 1:30, every half second and then faster."
+/>
+
+With `autorepeat`, a held button runs `onPressed` every half second. After six times it goes ten
+times a second, and from the twentieth on twenty times. The release that ends a repeat adds nothing.
+A quick tap still counts as one.
+
+Slide the finger away and the repeat pauses. When the finger is back, it goes on at half a second. To
+count up and down, [`GlassStepper`](/widgets/stepper/) does both.
+
+## Disable it, or show that it works
+
+Without `onPressed` the button takes no touch, key or focus, and its label turns gray. A glass button
+keeps its glass, a prominent one trades its tint for gray.
+
+<Demo
+  id="button/loading"
+  region="look"
+  alt="A tap on Sync now puts a spinner in front of the label, which says Syncing for two seconds."
+/>
+
+`loading` puts a spinner before the text, and the button grows by its width. When the `child` is an
+`Icon`, the spinner stands in its place.
+
+A loading button still takes taps. Return early from the callback, as the demo does, and the button
+keeps its color. Pass a null `onPressed` instead, and it turns gray as every disabled button does.
+
+## Turn something on and off
+
+<Demo
+  id="button/toggle"
+  region="look"
+  alt="Bold and italic buttons under a line of text. Each tap changes the line and fills or empties the button."
+/>
+
+`isSelected` makes the button a toggle: true and false are its two states, and null, the default, is
+a button that only acts. The button does not flip it. Your `onPressed` does.
+
+While selected, a glass button takes the primary color as its tint, plain and gray ones look like a
+tinted one, and a tinted one looks filled. Clear, filled and prominent buttons look the same either
+way, so tell the states apart by the icon.
+
+## Open a menu
+
+<Demo
+  id="button/menu"
+  region="look"
+  alt="A tap on Sort trips grows a menu out of the button's glass. A tap on a row closes it back into the button."
+/>
+
+A `GlassMenuAnchor` around the button gives it a menu. The menu grows out of the button's own glass
+and takes its tint and label along. [Menu](/widgets/menu/) has the rest.
+
+## Share one glass
+
+<Demo
+  id="button/group"
+  region="look"
+  alt="One glass capsule over a coast with three icons: zoom out, zoom in and location. A tapped icon dims, and a tap on the location fills it with a pale blue until the next one."
+/>
+
+Buttons that belong together stand in one body: put plain buttons in a
+[`GlassSurface`](/glass/surface/). Each dims under a finger, and the glass holds still. A
+`GlassSurface.interactive` holds still under its buttons too, and lifts only for a touch beside them.
+Plain labels are in the primary color, so the demo gives them the label color and leaves the selected
+one its own.
+
+In a bar this is done for you: the buttons of a [toolbar](/widgets/toolbar/) that stand together share
+a capsule, which lifts as one.
+
+Glass buttons that stay apart but close to each other go into a `GlassContainer`:
+
+```dart
+GlassContainer(
+  child: Row(
+    spacing: 12,
+    children: [
+      GlassButton(onPressed: () {}, child: const Text('Reply')),
+      GlassButton(onPressed: () {}, child: const Text('Archive')),
+    ],
+  ),
+)
+```
+
+The container draws its buttons on one layer of glass, which reads what is behind them once. Give it
+a `spacing`, and buttons that come closer than that flow into each other, where the device draws
+liquid glass. [Containers and islands](/glass/containers/) shows what else it does.
+
+## Clear or remove
+
+<Demo
+  id="button/clear_button"
+  region="look"
+  alt="Two glass tokens, Low light and Pet safe, each with a small round cross at its end."
+/>
+
+`GlassClearButton` is the cross iOS draws in a text field, for a field or a token of your own.
+`GlassTextField` and `GlassSearchField` bring theirs along.
+
+- `GlassClearButton.textField` is a disc that the cross is cut out of. It follows the `fontSize` you
+  give it, and is 17 points across at the default 17.
+- `GlassClearButton.searchField` is the cross of a search field in a 20 point box, in the `fill` and
+  `cross` colors you give it.
+
+Both take a finger in 44 x 44 points and read as "Clear text" in the app's language. When they clear
+something else, say what in `semanticLabel`. A null `onPressed` disables them.
+
+## Change its colors and shape
+
+`GlassButton.styleFrom` builds a `GlassButtonStyle` from plain values. What you leave out comes from
+the theme, then from iOS.
+
+<Demo
+  id="button/style"
+  region="look"
+  alt="A dark green glass button with rounded corners and a bold label leans after a finger."
+/>
+
+`backgroundColor` tints glass and fills a button without any. `shape` replaces the capsule, and the
+glass bends light along the new edge.
+
+In a `GlassButtonStyle` itself the fill, the label and icon colors, the text, the icon size, the
+padding and the smallest size are a `WidgetStateProperty`, so one style can answer for each state. A
+state it gives null for falls through to the theme, then to the default:
+
+```dart
+GlassButtonStyle(
+  backgroundColor: WidgetStateProperty.resolveWith(
+    (states) => states.contains(WidgetState.error) ? GlassColors.systemRed : null,
+  ),
+)
+```
+
+The button writes the states it knows into its `statesController`: `disabled`, `pressed`, `hovered`,
+`focused` and `selected`. One you add yourself, such as `error` above, stays until you take it out.
+
+For every button of an app, put the style in the theme:
+
+```dart
+GlassScope(
+  theme: GlassThemeData(
+    primaryColor: brand,
+    styles: [
+      GlassButton.styleFrom(
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    ],
+  ),
+  child: app,
+)
+```
+
+A theme has one button style for all eight kinds. Leave `backgroundColor` out of it, or your regular
+buttons take the tint that only prominent ones had. `primaryColor` reaches the kinds that use it.
+
+## Make it yours
+
+Each level below keeps the touch, the keys, the lift and the screen reader of the one before it.
+
+<Levels
+  stock="button/basic"
+  style="button/style"
+  parts="button/parts"
+  raw="button/raw"
+  notes={{
+    stock: 'Nothing to set',
+    style: 'Tint, text, shape and space',
+    parts: 'Painted water between the glass and the label',
+    raw: 'No look of its own, only the press',
+  }}
+/>
+
+`GlassButtonStyle.builder` replaces the look inside a `GlassButton`, so it can live in the theme. The
+style's `shape` still shapes `body`. The other fields, the kind and `loading` describe the stock look,
+and nothing draws them for a builder of your own. `RawGlassButton` has no look and asks you for one.
+Both call the same `GlassButtonBuilder` with a `GlassButtonDetails`:
+
+<Fields of="GlassButtonDetails" />
+
+`body` changes every frame of a press and the builder does not run for it. Hand it to
+`GlassSurface.live`, which draws the glass where the press has it. A look that draws no glass can
+leave it alone and read `states` instead: the builder runs again when they change.
+
+The stock look is made of two parts, and your builder may keep either:
+
+- `GlassButtonLabel` lays the label out: the text style, icon size, padding and smallest size, and
+  the spinner with `loading`.
+- `GlassButtonFill` is the flat fill of a gray, tinted or filled button. Its `opacity` dims the fill
+  and leaves the label as it is.
+
+A button drawn without glass at all is then a fill, a label and the states:
+
+```dart
+RawGlassButton(
+  onPressed: () {},
+  builder: (context, details) {
+    final dim = details.states.contains(WidgetState.pressed) ? 0.6 : 1.0;
+    return GlassButtonFill(
+      color: brand,
+      opacity: dim,
+      shape: const LiquidRoundedSuperellipse(radius: 10),
+      child: GlassButtonLabel(
+        foregroundColor: ink.withValues(alpha: dim),
+        child: details.label,
+      ),
+    );
+  },
+  child: const Text('Save'),
+)
+```
+
+## Accessibility
+
+- **Screen reader.** The button is one node that reads its label and that it is a button, over
+  everything a finger can hit. A toggle also reads whether it is selected.
+- **Keys.** Space and Enter press it under a `WidgetsApp`, through the app's `ActivateIntent`. Focus
+  from a keyboard draws a ring around the button in `focusColor`: by default a shade of the tint, or
+  of blue where there is none.
+- **Mouse.** Hovering lights the glass half as much as a press, and dims a button without glass half
+  as much. A `hoverColor` washes over the button instead.
+- **Text size.** The label grows along iOS's curve for its text style, and the button with it.
+- **Reduce Motion.** The glass glows under a finger and holds still.
+- **Reduce Transparency and Increase Contrast.** The glass follows both, as every
+  [`GlassSurface`](/glass/surface/) does.
+
+## Test it
+
+A button takes a plain `tap`. `settleMotion` then waits until the glass rests:
+
+```dart
+testWidgets('a tap starts the trip', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: TripPage()));
+  await tester.tap(find.text('Start trip'));
+  await tester.settleMotion();
+  expect(find.text('On the way'), findsOneWidget);
+});
+```
+
+A spinner never rests, so on a screen with a loading button `settleMotion` fails after ten seconds.
+Move it on by hand there: `tester.pumpMotionFrames(30)` runs 30 frames.
+
+## Reference
+
+<Params of="GlassButton" />
+
+What `GlassButtonStyle` holds:
+
+<Fields of="GlassButtonStyle" />
+
+<ApiIndex />

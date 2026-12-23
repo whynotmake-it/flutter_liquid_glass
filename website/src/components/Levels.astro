@@ -1,0 +1,117 @@
+---
+/**
+ * One control at the four levels of customization, side by side.
+ *
+ * <Levels stock="switch/basic" style="switch/style" parts="switch/thumb-builder" raw="switch/raw" />
+ */
+import { fail, mediaOf, missingMedia, sampleOf } from '../lib/demos';
+import { href } from '../site.mjs';
+import { Code } from '@astrojs/starlight/components';
+
+interface Props {
+  stock?: string;
+  style?: string;
+  parts?: string;
+  raw?: string;
+  /** What each level changes here, in one sentence. */
+  notes?: Partial<Record<'stock' | 'style' | 'parts' | 'raw', string>>;
+}
+
+const { notes = {}, ...ids } = Astro.props;
+const names = { stock: 'Stock', style: 'Style', parts: 'Parts', raw: 'Raw' } as const;
+const levels = (Object.keys(names) as (keyof typeof names)[])
+  .filter((level) => ids[level])
+  .map((level) => {
+    const id = ids[level]!;
+    const media = mediaOf(id);
+    const sample = sampleOf(id);
+    if (!sample) fail(Astro.url.pathname, `no demo "${id}"`);
+    if (!media) missingMedia(Astro.url.pathname, id);
+    return { level, id, media, sample, name: names[level], note: notes[level] };
+  });
+const ratios = levels.flatMap(({ media }) => (media ? [media.width / media.height] : [])).sort((a, b) => a - b);
+const ratio = Math.min(2.4, Math.max(0.64, ratios[Math.floor(ratios.length / 2)] ?? 4 / 3));
+const apart = (media: { width: number; height: number }) =>
+  Math.max(media.width / media.height / ratio, (ratio * media.height) / media.width) > 1.7;
+const uid = levels.map(({ id }) => id).join('-').replaceAll('/', '-');
+---
+
+<glass-levels class="levels not-content" style={`--ratio:${ratio.toFixed(3)}`}>
+  <div class="tabs" role="tablist" aria-label="Level of customization">
+    {
+      levels.map(({ name, note, media, id }, index) => (
+        <button role="tab" type="button" id={`${uid}-tab-${index}`} aria-controls={`${uid}-panel-${index}`} aria-selected={index === 0 ? 'true' : 'false'} tabindex={index === 0 ? 0 : -1}>
+          {media && (
+            <span class:list={['shot', { whole: apart(media) }]}>
+              <img class="on-light" src={href(`/media/${id}.${media.themes.includes('light') ? 'light' : media.themes[0]}.webp?${media.digest.slice(0, 8)}`)} alt="" loading="lazy" />
+              <img class="on-dark" src={href(`/media/${id}.${media.themes.includes('dark') ? 'dark' : media.themes[0]}.webp?${media.digest.slice(0, 8)}`)} alt="" loading="lazy" />
+            </span>
+          )}
+          <strong>{name}</strong>
+          {note && <span class="note">{note}</span>}
+        </button>
+      ))
+    }
+  </div>
+  {
+    levels.map(({ sample, name }, index) => (
+      <div role="tabpanel" id={`${uid}-panel-${index}`} aria-labelledby={`${uid}-tab-${index}`} hidden={index !== 0} data-name={name}>
+        {sample && <Code code={(sample.regions.look ?? sample.code).text} lang="dart" />}
+      </div>
+    ))
+  }
+</glass-levels>
+
+<style>
+  .levels { display: block; margin: 1.9rem 0 2.2rem; }
+  .tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 0.9rem; margin-bottom: 0.9rem; }
+  button {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2rem;
+    padding: 0 0 0.6rem;
+    border: 0;
+    background: none;
+    color: var(--quiet);
+    font: 400 0.9rem/1.4 var(--font-text);
+    text-align: start;
+    cursor: pointer;
+    position: relative;
+  }
+  .shot { position: relative; display: block; aspect-ratio: var(--ratio); border-radius: 0.7rem; overflow: hidden; background: var(--pane); margin-bottom: 0.45rem; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; }
+  .shot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--line) 70%, transparent); }
+  .shot.whole { padding: 0.5rem; }
+  .shot.whole img { object-fit: contain; border-radius: 0.4rem; }
+  :global([data-theme='light']) .on-dark, :global([data-theme='dark']) .on-light { display: none; }
+  strong { font-weight: 600; color: var(--ink); font-size: 0.95rem; }
+  button[aria-selected='true']::after { content: ''; position: absolute; inset-inline: 0; bottom: 0; height: 3px; border-radius: 2px; background: var(--dispersion-x); }
+</style>
+
+<script>
+  class GlassLevels extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+      const panels = [...this.querySelectorAll<HTMLElement>('[role=tabpanel]')];
+      const select = (index: number, focus = false) => {
+        tabs.forEach((tab, i) => {
+          tab.setAttribute('aria-selected', String(i === index));
+          tab.tabIndex = i === index ? 0 : -1;
+          panels[i].hidden = i !== index;
+        });
+        if (focus) tabs[index].focus();
+      };
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => select(index));
+        tab.addEventListener('keydown', (event) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+          if (!step) return;
+          event.preventDefault();
+          select((index + step + tabs.length) % tabs.length, true);
+        });
+      });
+    }
+  }
+  if (!customElements.get('glass-levels')) customElements.define('glass-levels', GlassLevels);
+</script>

@@ -1,0 +1,81 @@
+---
+title: Camera
+description: A camera's screen in one file, with a zoom wheel on a raw slider, a mode selector whose lens slides, and a shutter that turns into a recording.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="apps/camera"
+  alt="A finger turns the zoom wheel and the mountains come closer. The lens of the mode selector is dragged from Photo to Video, the shutter turns red, and a tap stretches it into a capsule with a running time. A second tap stops the recording."
+/>
+
+This is the whole app but for its pictures. The viewfinder is a photo: put the
+preview of your camera plugin in its place, and an `ImageProvider` of your own wherever the code says
+`Photo`. Open `CameraPage` as a page of an app that has a `GlassScope` above its navigator, as in
+[Your first app](/guide/first-app/): without one, glass draws flat.
+
+## How it is built
+
+### The wheel is a slider
+
+`RawGlassSlider` has the touch, the haptics, the keys and the semantics of a slider, and draws
+nothing. With `showsThumb` false a finger takes it anywhere, and a taller box from
+`GlassSliderMetrics.copyWith` leaves room for a wheel. Its body is a `GlassSurface.interactive`,
+which lifts under the finger:
+
+<Source path="website/demos/lib/demos/apps/camera.dart" region="dial" title="The zoom" />
+
+A slider's value follows the finger to the right. A wheel shows the opposite: pull it left, and
+larger numbers come in from the right. `Directionality` turns the slider around, so no gesture code
+is needed.
+
+Zoom is a ratio, so the slider holds a position from 0 to 1 and the zoom is 4 to that power. The
+same pull always makes the picture larger by the same factor.
+
+The painter turns each tick to its angle on the rim, so the ticks crowd and fade toward the sides:
+
+<Source path="website/demos/lib/demos/apps/camera.dart" region="wheel" title="The wheel" />
+
+The slider reports its value in every frame of a drag and of the glide after it, and the wheel is
+painted from that. `details.track` adds what the value cannot say: pulled past an end, the track
+stretches, and the wheel leans with its middle.
+
+### The shutter is an island
+
+The three round buttons are `GlassIsland`s in one `GlassContainer`. When a recording starts, the
+middle one is built wider and red, and its glass moves there by the container's spring:
+
+<Source path="website/demos/lib/demos/apps/camera.dart" region="shutter" title="The buttons" />
+
+The face inside is plain Flutter: an `AnimatedContainer` that goes from a disc to a rounded square,
+beside a running time. The time lives in a `ValueNotifier`, so ten changes a second rebuild one
+`Text`.
+
+The `GestureDetector` stands inside the island, around its content. Around an island that is
+`interactive` it never hears a tap. The two side buttons have no action yet: give them one the same
+way.
+
+### The lens of the modes
+
+`RawGlassSelector` moves a selection between items and leaves the look to you. This one keeps the
+two parts of the stock look and changes the size, the text and the colors:
+
+<Source path="website/demos/lib/demos/apps/camera.dart" region="modes" title="The mode selector" />
+
+`GlassSelectorBody` is the glass under the names, and `details.items` lays them out with the lens you
+hand it. While a finger drags the lens, the names under it bend. The smoky tint is there for the
+names: white and amber have to read over snow and water alike.
+
+## Take it further
+
+- Catch the wheel at 1x, 2x and 4x: with `ticks: 3` and `snapsToTicks: false` the slider holds on to a
+  stop it comes near, with a haptic, and is free between them.
+- Let the last photo grow into a page: put a `GlassZoomSource` around the thumbnail, as
+  [Now playing](/gallery/now-playing/) does with its bar.
+- Add a flash button at the top whose menu opens from its glass, with a `GlassMenuAnchor`.
+
+The widgets of this page: [raw controls](/widgets/raw/), [slider](/widgets/slider/),
+[segmented control](/widgets/segmented-control/), [containers and islands](/glass/containers/) and
+[GlassSurface](/glass/surface/).

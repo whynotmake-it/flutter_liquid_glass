@@ -1,0 +1,13 @@
+import 'package:apple_liquid_glass/motion.dart';
+
+final class Lamp extends Motion {
+  void step(double dt) {}
+}
+
+class Drop {
+  Offset position = Offset.zero;
+  double radius = 40;
+}
+
+final lamp = Lamp();
+final drop = Drop();

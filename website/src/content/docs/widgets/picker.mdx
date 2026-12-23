@@ -1,0 +1,255 @@
+---
+title: Picker
+description: Wheels of rows side by side, each turned by a finger until the row you want stands in the band.
+---
+
+import Demo from '~/components/Demo.astro';
+import Levels from '~/components/Levels.astro';
+import Params from '~/components/Params.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+
+<Demo
+  id="picker/basic"
+  alt="Two wheels on a sheet of glass over dunes. A finger turns the left one from 18 to 22 grams and the right one from medium fine to medium coarse, then turns both back."
+/>
+
+## Use it
+
+A `GlassPicker` shows one wheel for each `GlassPickerColumn` you give it. A column is a control of its
+own:
+
+- `titles` are its rows, one line of text each. A column needs at least one.
+- `value` is the row it shows, counted from 0.
+- `onChanged` gets the row the wheel comes to rest on. Set `value` to it.
+- `semanticLabel` names the wheel for a screen reader. The picker shows no name, so give one to every
+  column.
+
+The picker is 216 points tall and as wide as its parent lets it be, or 320 where nothing limits it.
+It draws no ground, so stand it on a page, a sheet or a panel. The demo puts it on a `GlassSurface`.
+
+For a date, a time or a duration use the wheels that already know their rows: `GlassMonthYearPicker`,
+`GlassTimePicker` and `GlassCountDownPicker`.
+
+## Set the columns
+
+Columns share the width evenly, 5 points apart. Give one a `width` and the others share what it
+leaves. Leave at least one without a width: when every column has one, they gather at the leading
+side of the band.
+
+<Demo
+  id="picker/columns"
+  region="look"
+  alt="Three wheels: rounds, seconds of work and seconds of rest. The seconds turn past 55 to 0 and on, the rounds stop at 12."
+/>
+
+`looping` repeats the rows past the last one, which suits minutes and hours. A wheel that doesn't
+loop stops at its ends on a rubber band.
+
+A title that is wider than its column ends in an ellipsis. Keep the list of titles in a field, not
+in `build`: while it is the same list, a rebuild of your page builds none of the wheel's rows. For the
+same reason a title you change inside that list doesn't show. Give the column a new list instead.
+
+One wheel may decide the rows of another, as a brand decides its models. When the number of rows
+changes, the wheel jumps to `value`, so give the new titles and a `value` among them in the same build.
+
+## Read the choice
+
+`onChanged` runs once a turn, when the wheel rests on another row than it began on. Every row that
+passes plays a selection haptic, but calls nothing. A finger that turns the wheel and brings it back,
+or catches a fling and holds it, has chosen nothing yet, so nothing is called.
+
+The wheel jumps back to `value` if you don't take the new row. Refuse a row by leaving `value` as it
+is, or send the wheel elsewhere by setting another one:
+
+```dart
+GlassPickerColumn(
+  titles: sizes,
+  value: size,
+  onChanged: (row) => setState(() => size = soldOut.contains(row) ? 1 : row),
+  semanticLabel: 'Size',
+)
+```
+
+A `value` you set while a finger is on the wheel waits until the wheel rests. A tap on a row doesn't
+turn the wheel to it, and a column without `onChanged` doesn't turn at all. It looks the same as the
+others, so say elsewhere on the page why it stands still.
+
+## Build the rows yourself
+
+`GlassPickerColumn.builder` takes a widget for each row in place of a title. A row is 32 points tall,
+and yours sits in the middle of it at its own size.
+
+<Demo
+  id="picker/built_rows"
+  region="look"
+  alt="A wheel of means of transport on a sheet of glass, each row a colored icon and a name. A finger turns it from tram to car and back."
+/>
+
+`rowLabel` is what a screen reader says for a row, since it can't read your widget. Unlike a title, a
+built row isn't magnified in the band. Give rows that start with an icon one width, as here, and
+the icons stand in a line.
+
+## Turn a wheel from code
+
+Setting a new `value` jumps to it. To turn the wheel there, give the column a
+`FixedExtentScrollController`, animate it, and set the value when it arrives:
+
+<Demo
+  id="picker/controller"
+  region="look"
+  alt="A wheel of beats per minute over three buttons. Allegro turns the wheel from 72 to 132, Adagio turns it back."
+/>
+
+What you move is your own move: it calls no `onChanged` and plays no haptic. That is why the value
+has to follow. A picker that rebuilds puts its wheels on their `value`, so without it the wheel goes
+back to its old row. A rebuild on the way does the same and ends the turn, so don't call `setState`
+around the picker until the wheel has arrived.
+
+The wheel puts your controller on `value` when it first lays out, so `initialItem` has no effect. You
+create the controller and you dispose it. On a looping wheel the controller counts on past the last
+row: take the remainder by the number of rows to get the row.
+
+## Change its look
+
+<Demo
+  id="picker/style"
+  region="look"
+  alt="A wheel of roasts with caramel titles over a pale caramel band."
+/>
+
+`GlassPickerStyle` colors the band and the titles. Titles are 21 points and grow to 23.5 in the band.
+A `fontSize` in `textStyle` changes both in step, but the rows stay 32 points apart, so much larger
+titles need a [wheel of your own](#the-wheel).
+
+<Fields of="GlassPickerStyle" />
+
+Put it in the theme to change every picker below. A style on the widget goes over the theme's, field
+by field:
+
+```dart
+GlassScope(
+  theme: GlassThemeData(
+    styles: [
+      GlassPickerStyle(bandColor: brand.withValues(alpha: 0.12)),
+    ],
+  ),
+  child: app,
+)
+```
+
+The wheels of date and time pickers take this style too, and `GlassDatePickerStyle.wheels` goes over
+it.
+
+## Make it yours
+
+<Levels
+  stock="picker/basic"
+  style="picker/style"
+  parts="picker/frame"
+  raw="picker/raw"
+  notes={{
+    stock: 'Titles in columns',
+    style: 'Band, titles, focus and hover',
+    parts: 'Large digits in the stock band and fade',
+    raw: 'A radio dial under a clear lens',
+  }}
+/>
+
+`RawGlassWheel` is one wheel without a look: it turns, snaps, reports, plays the haptics and answers
+keys and screen readers. `GlassPicker` puts several of them in a `GlassWheelFrame`, which draws the
+band behind the selected rows and fades the wheels toward the top and bottom. Take the frame for a
+picker with other rows, or the wheel alone for anything that turns.
+
+### The frame
+
+`GlassWheelFrame` centers the band on its own height, so give it the height of the wheels inside.
+`fade` is a `GlassWheelFade`, made of `GlassWheelFadeStop` values. Each says how opaque the rows are at
+a distance above or below the middle. Rows nearer than the first stop are opaque, and rows past the last
+one keep its alpha.
+
+<Params of="GlassWheelFrame" />
+
+### The wheel
+
+`cylinder` sets how tall the wheel is and how far apart its rows are. `GlassPickerCylinder` works out
+the curve from the two:
+
+```dart
+RawGlassWheel(
+  count: 100,
+  value: size,
+  onChanged: (row) => setState(() => size = row),
+  cylinder: const GlassPickerCylinder(height: 160, row: 40),
+  animatesValue: true,
+  rowsKey: 'percent',
+  rowLabel: (row) => '$row percent',
+  rowBuilder: (context, row) => Center(child: Text('$row')),
+)
+```
+
+- `looping` is on unless you turn it off, the other way around from a picker's column.
+- `rowsKey` stands for what the rows show. While it stays equal, a rebuild keeps the rows it has.
+  Leave it out only if the rows are cheap or change with every build.
+- `animatesValue` turns the wheel to a new `value` in 0.3 seconds instead of jumping.
+- `onRowChanged` runs as each row arrives in the middle, but not for a turn from code. Its second
+  argument is 1 when a looping wheel has just gone from the last row on to the first, -1 when it has
+  come back, and 0 otherwise. Use it for what follows the wheel while it turns, such as a unit beside it.
+- `selectionBuilder` draws over the selected row, one row tall. It gets a
+  `GlassWheelSelectionDetails` whose `statesListenable` tells when the wheel is dragged, hovered or
+  focused. The raw wheel draws no focus ring, so show the focus here.
+
+The dial's lens is wider and taller than the row, which an `OverflowBox` allows, and
+`GlassSurface.states` hands it the wheel's states.
+
+## Accessibility
+
+- **Screen reader.** Each wheel is one adjustable control that reads its label and the selected row.
+  A swipe up or down steps it by a row.
+- **Keys.** Each wheel is one Tab stop. The up arrow goes to the next row and the down arrow to the one
+  before, Page Up and Page Down by a quarter of the rows, Home and End to the first and the last. The
+  focused wheel draws its ring in the band.
+- **Mouse.** Scrolling turns the wheel under the pointer. A drag turns it only where the app's
+  `ScrollBehavior.dragDevices` has the mouse, as with any Flutter scroll view.
+- **Text size.** Titles keep their size at every text size, as on iOS, because the rows can't grow
+  apart. Bold Text makes them bold. Text in rows you build scales unless you give it
+  `TextScaler.noScaling`.
+- **Right to left.** The first column stands on the right.
+
+## Test it
+
+`apple_liquid_glass_test` turns a wheel with a finger and waits until it rests. A looping wheel goes
+the shorter way:
+
+```dart
+testWidgets('a finer grind takes longer', (tester) async {
+  await tester.pumpWidget(const GlassTestApp(home: BrewPage()));
+  final grind = find.byType(RawGlassWheel).last;
+  await tester.selectGlassWheelRow(grind, 0);
+  expect(find.text('30 s'), findsOneWidget);
+});
+```
+
+It fails when the wheel doesn't stay on the row, which means the page didn't take the new value.
+
+## Reference
+
+### GlassPicker
+
+<Params of="GlassPicker" />
+
+### GlassPickerColumn
+
+<Params of="GlassPickerColumn" />
+
+### GlassPickerColumn.builder
+
+It takes these in place of `titles`:
+
+<Params of="GlassPickerColumn.builder" only={['count', 'itemBuilder', 'rowLabel']} />
+
+### RawGlassWheel
+
+<Params of="RawGlassWheel" />
+
+<ApiIndex />

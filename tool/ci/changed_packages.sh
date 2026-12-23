@@ -25,7 +25,7 @@ head=HEAD
 [ "$range" = "$base" ] || head=${range#*..}
 shown_base=$(git rev-parse --short=8 "$base^{commit}" 2>/dev/null || echo "$base")
 
-quiet='^([^/]+\.md|LICENSE|docs/.*|plans/.*|\.vscode/.*|\.github/(ISSUE_TEMPLATE/.*|PULL_REQUEST_TEMPLATE\.md|dependabot\.yaml))$'
+quiet='^([^/]+\.md|LICENSE|docs/.*|plans/.*|website/.*|\.vscode/.*|\.github/(ISSUE_TEMPLATE/.*|PULL_REQUEST_TEMPLATE\.md|dependabot\.yaml))$'
 
 if [ -z "$base" ]; then
   reason="No base to compare with, so every package runs."

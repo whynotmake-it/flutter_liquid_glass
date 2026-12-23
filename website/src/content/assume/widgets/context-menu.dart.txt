@@ -1,0 +1,9 @@
+class AlbumPage extends StatelessWidget {
+  const AlbumPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+const Widget errandList = SizedBox();
+void remove(Set<String> errands) {}

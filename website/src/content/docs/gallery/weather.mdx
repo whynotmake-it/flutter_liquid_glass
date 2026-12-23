@@ -1,0 +1,73 @@
+---
+title: Weather
+description: A weather page over a photo of the sky, with panels that fold under their titles and a lens that scrubs through the day.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="apps/weather"
+  alt="A finger drags a glass lens along a strip of hours. The mountains behind the page turn from day to dusk to a night with northern lights, and the temperature rolls down. Then the page scrolls, and each glass panel folds up under its own title."
+/>
+
+This is the whole app but for its pictures: `Photo` holds this site's, so give `Sky` two photos of
+your own, one by day and one by night. Open `WeatherPage` as a page of an app that has a `GlassScope`
+above its navigator, as in [Your first app](/guide/first-app/): without one, glass draws flat.
+
+## How it is built
+
+### One number is the time of day
+
+`_hour` is a `MotionValue` that holds the hour. The strip writes it, and the sky, the temperature
+and the line under it read it. The sky is a stack of two photos with a warm gradient between them,
+and a `MotionTransition` sets how much of each shows:
+
+<Source path="website/demos/lib/demos/apps/weather.dart" region="sky" title="The sky" />
+
+Dragging the lens rebuilds the summary and the slider. The photos are not rebuilt: only their opacity
+changes, in the layer.
+
+### The strip is a slider
+
+The lens needs a value for every move of the finger, so it is a `RawGlassSlider` with a thumb almost
+as tall as the strip. The builder draws the hours and the curve in place of a track, and puts a
+`GlassSurface.live` with `GlassRole.lens` where `details.thumb` says:
+
+<Source path="website/demos/lib/demos/apps/weather.dart" region="strip" title="The strip" />
+
+`lift: 1` keeps it a lens at rest too, where the stock thumb settles into a white capsule. The lens is
+the handle: as on the stock slider, a touch beside it does nothing. Keys and screen readers come with
+the slider: an adjustment is one hour, and `semanticFormatterCallback` reads it out as a time.
+
+`_look` is a static function, so a move of the lens does not build the hours again. A closure written
+in `build` would be a new builder each time, and every move would build the strip again.
+
+### A panel folds as it passes the line
+
+A panel is a sliver of its own. It measures its child at full height, then lays it out again as tall
+as what is still below the pinned summary, and never shorter than its title:
+
+<Source path="website/demos/lib/demos/apps/weather.dart" region="fold" title="The folding sliver" />
+
+The glass is the child's background, so it gets shorter with the child and keeps its corners round.
+Once only the title is left the panel slides on, and `presence` takes the glass out with it.
+
+### The glass fades as glass
+
+`presence` goes into the `GlassFrame` of the panel and not into an `Opacity` around it. The surface
+then fades its refraction and its light together with what is in it:
+
+<Source path="website/demos/lib/demos/apps/weather.dart" region="panel" title="The panel" />
+
+## Take it further
+
+- Feed `degreesAt` and `skyAt` from a forecast, and let a tap on a day in `Week` choose the day the
+  strip shows.
+- Put a second place beside this one in a `GlassPageView`.
+- Let the week open into a page of its own with a `GlassPageRoute`.
+
+The widgets of this page: [slider](/widgets/slider/), [raw controls](/widgets/raw/),
+[toolbar](/widgets/toolbar/), [GlassSurface](/glass/surface/),
+[lenses and magnifiers](/glass/lenses/), [MotionValue](/motion/values/) and
+[transitions](/motion/transitions/).

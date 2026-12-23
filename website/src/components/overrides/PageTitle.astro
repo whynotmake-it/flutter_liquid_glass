@@ -1,0 +1,32 @@
+---
+const { entry } = Astro.locals.starlightRoute;
+const { title, description } = entry.data;
+const reference = /^## Reference$/m.test(entry.body ?? '') && Astro.url.pathname.includes('/widgets/');
+const parts = /^\w+$/.test(title) ? title.split(/(?<=[a-z0-9])(?=[A-Z])/) : [title];
+---
+
+<h1 id="_top">{parts.map((part, index) => <>{index > 0 && <wbr />}{part}</>)}</h1>
+{description && entry.data.template !== 'splash' && <p class="lead">{description}</p>}
+{reference && <p class="skip">Know it already? <a href="#reference">Go to the reference</a></p>}
+
+<style>
+  h1 {
+    margin: 0.75rem 0 0;
+    font-size: var(--sl-text-h1);
+    font-weight: 680;
+    font-stretch: 121%;
+    letter-spacing: -0.028em;
+    line-height: 1.04;
+    color: var(--ink);
+  }
+  .lead {
+    margin: 1rem 0 0;
+    max-width: 40rem;
+    font-size: 1.2rem;
+    line-height: 1.5;
+    color: var(--quiet);
+    text-wrap: pretty;
+  }
+  .skip { margin: 0.6rem 0 0; font-size: 0.93rem; color: var(--quiet); }
+  .skip a { color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
+</style>

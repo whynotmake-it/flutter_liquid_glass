@@ -1,0 +1,4 @@
+class const InboxPage({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => app;
+}

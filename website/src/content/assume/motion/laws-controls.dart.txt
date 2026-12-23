@@ -1,0 +1,10 @@
+final handle = MotionValue<double>(0);
+void show(int index) {}
+const minutes = [0, 5, 10];
+const stops = ['Bergen', 'Voss'];
+late MotionLayoutBuilder rows;
+
+class const StopRow(final String stop, {super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Text(stop);
+}

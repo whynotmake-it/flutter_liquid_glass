@@ -1,0 +1,66 @@
+---
+title: Leaf menu
+description: A menu whose highlight is a leaf that slides from row to row, over glyphs that sit on round seeds.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="looks/leaf_menu"
+  code="none"
+  alt="A button is held and grows into a menu. The same finger slides down over the rows, and a green leaf slides with it from one to the next while the row under it turns white."
+/>
+
+Hold the button and slide without letting go. The menu opens under your finger, and the leaf rides
+along between the rows, so you always see where the choice is and where it came from.
+
+`LeafMenu` isn't a widget. It is one `GlassMenuStyle` with two builders in it, and the menu keeps its
+layout, its morph out of the button, its keys and its screen reader rows:
+
+```dart
+GlassMenuAnchor(
+  style: LeafMenu.style,
+  menuChildren: entries,
+  builder: (context, controller, child) => GlassButton(
+    onPressed: controller.open,
+    child: const Text('Olive tree'),
+  ),
+)
+```
+
+## Worth taking
+
+**Take over only what you understand.** A menu also has submenus, palettes and small cells. A pattern
+picks out the plain rows, and everything else goes back to the part the library would have drawn, so
+an entry you didn't think of looks stock:
+
+```dart
+Widget rowOf(BuildContext context, GlassMenuRowDetails details) => switch (details) {
+  GlassMenuRowDetails(
+    element: MenuPlaced(kind: MenuPlacedKind.row),
+    :final GlassMenuItem entry,
+  ) =>
+    LeafRow(details, entry),
+  _ => GlassMenuRow(details: details),
+};
+```
+
+**Stand in the menu's columns.** `GlassMenuRowDetails.element` says where the menu put the glyph and
+the title. The seed is centered on `imageCenter`, so it lines up with the stock rows around it.
+
+**One leaf, any row.** `GlassMenuHighlightDetails.rrect` is a listenable that the menu moves from row
+to row on its own spring. A painter that repaints on it needs no position, no index and no animation.
+Two round corners and two tight ones make the leaf.
+
+**A row follows its own light.** `GlassMenuRowDetails.highlighted` tells a row when the leaf reaches it.
+A `ValueListenableBuilder` swaps the colors of that row, and the rest of the menu isn't built again.
+
+This row draws a glyph and a title. It leaves out `GlassMenuItem.subtitle` and the check mark of an
+item that is on, and shows `GlassMenuItem.selectedIcon` in the seed instead. Add them if your menu
+needs them.
+
+<Source path="packages/apple_liquid_glass/example/lib/looks/leaf_menu.dart" />
+
+See also: [Menu](/widgets/menu/), [Context menu](/widgets/context-menu/),
+[Menu physics and other laws](/motion/laws-presentations/).

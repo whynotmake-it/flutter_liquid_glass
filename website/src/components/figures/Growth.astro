@@ -1,0 +1,25 @@
+---
+import Figure from './Figure.astro';
+import { draw, start } from './growth.ts';
+---
+
+<Figure caption="iOS 27 regular glass by its shorter side, with the slider at 0. None of these moves up to 64 points, and all have arrived at 160. In dark mode white has settled by 104. The blurs are sigmas. The numbers come from the renderer's own code.">
+  <glass-growth>
+    <svg class="wide" viewBox="0 0 640 290" role="img" aria-label="A pane whose shorter side follows the slider, and five bars: blur in the middle, blur 1 point in from the rim, veil, how bright white comes out, and the shadow it casts.">
+      <g data-scene set:html={draw(start)} />
+    </svg>
+    <div class="controls">
+      <label>shorter side <output data-unit=" pt">{start.side} pt</output><input type="range" name="side" min="28" max="220" step="4" value={start.side} /></label>
+      <fieldset class="choice">
+        <label><input type="radio" name="brightness:growth" value="light" checked /><span>Light</span></label>
+        <label><input type="radio" name="brightness:growth" value="dark" /><span>Dark</span></label>
+      </fieldset>
+    </div>
+  </glass-growth>
+</Figure>
+
+<script>
+  import { enliven } from './live';
+
+  import('./growth').then(({ draw, start }) => enliven('glass-growth', start, draw));
+</script>

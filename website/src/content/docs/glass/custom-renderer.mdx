@@ -1,0 +1,180 @@
+---
+title: A renderer of your own
+description: Every surface in the package is drawn by a renderer you can replace. Change one detail of the glass across an app, or draw every control in a style that isn't glass at all.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+import Fields from '~/components/Fields.astro';
+import ApiIndex from '~/components/ApiIndex.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<Demo
+  id="custom_renderer/ink"
+  region="renderer"
+  alt="Buttons, a switch, a slider and a segmented control drawn as ink on paper, with dark outlines and hard shadows. A tap on the segmented control turns all of them to glass and back. Pressed buttons still swell, and the switch's thumb still lifts."
+/>
+
+Those are the stock buttons, switch, slider and segmented control. `InkRenderer` draws their bodies
+with a pen, and nothing else changed: the press still swells, the thumb still stretches, the screen
+reader still hears the same thing. A renderer decides what a body looks like. What it does belongs to
+the control.
+
+## Change one thing
+
+Often the glass is fine and one detail should be different everywhere. Extend `LiquidGlassRenderer`,
+change the details and hand them back:
+
+<Demo
+  id="custom_renderer/house"
+  region="look"
+  alt="Two rows of the same three buttons over a city at night. The upper row is regular glass, the lower one clear glass with a warm gold tint."
+/>
+
+`HouseRenderer` turns every untinted control into clear gold glass and leaves bars, panels and
+buttons with a color of their own alone. The same few lines could make every panel clear, or every
+tint a little weaker.
+
+- **Say `final class`.** `LiquidGlassRenderer` is a `base` class, and Dart wants a class that extends
+  one to be `final`, `base` or `sealed`.
+- **Resolve your colors.** The colors in the details are resolved for the place the surface stands
+  in. A system color you add yourself needs `GlassDynamicColor.resolveFrom` with the `context` first.
+- **Compare your fields.** Glass below a scope rebuilds when its renderer is no longer equal to the
+  last one. `LiquidGlassRenderer` compares types and a plain `GlassRenderer` compares instances, so
+  give a renderer with fields an `==` of its own and make one without fields `const`.
+
+To keep fake glass on devices where liquid glass doesn't run well, hand yours to the adaptive
+renderer:
+
+```dart
+GlassScope(
+  renderer: const AdaptiveGlassRenderer(
+    capable: HouseRenderer(Color(0x66FFC24A)),
+  ),
+  child: app,
+)
+```
+
+On those devices the `fallback` draws, by default the package's fake glass without your change. Think twice
+before you pass a renderer of yours there. A `LiquidGlassRenderer` draws fake glass only where full glass
+doesn't run at all, as on the web. An old iPhone could run it, slowly, and the `fallback` is what spares it. So
+for the web alone your renderer is a good fallback:
+
+```dart
+AdaptiveGlassRenderer adaptive(GlassRenderer house) => AdaptiveGlassRenderer(
+  capable: house,
+  fallback: kIsWeb ? house : const FakeGlassRenderer(),
+);
+```
+
+## Draw a body from scratch
+
+Extend `GlassRenderer` and write `buildSurface`. It gets a `GlassSurfaceDetails` and returns a widget
+that draws the body with the child over it:
+
+<Fields of="GlassSurfaceDetails" />
+
+`buildSurface` runs when a surface rebuilds, and that is rare. A press, a drag or a morph comes
+through `frame`, up to 120 times a second, so what you return should listen to it below build. The
+ink body is one render object that repaints:
+
+<Source path="website/demos/lib/demos/custom_renderer/ink.dart" region="body" title="The ink body" fold={90} />
+
+It goes through the same steps a renderer of yours will:
+
+1. **Listen.** A listener on `details.frame` hears each frame before that frame paints. Mark
+   something dirty in it and nothing more: no `setState`.
+2. **Ask where.** `GlassBody.of` turns the frame and your size into a place. Inside
+   `GlassBody.paintIn` the canvas is in the body's coordinates, so one `GlassBody.edge` is right for
+   a resting capsule, a stretched thumb and a torn ticket.
+3. **Read the look.** The tint moves from the glass's own to the frame's by `drawnTintAmount`, and
+   `drawnOpacity` fades a body that comes or goes.
+4. **Place the child.** Clip it to `GlassBody.edgeInBox` and draw it under `GlassBody.childToBox`.
+   That is what makes a label grow with its button. Fade it by `drawnOpacity` too, or the label of a
+   button that goes stays bright until the last frame.
+
+### What a lens needs
+
+`GlassRole.lens` is the one role that has to change as it lifts. Text and icons are painted over it by
+the control, and what lies under it should come through, so go from a solid platter to something the
+eye can pass. Ink fades its paper by the lift. `GlassFrame.glassnessAt` gives the moment iOS makes the
+change: all of it in the first quarter of the lift. To bend the selected content too, see
+[Lenses](/glass/lenses/#draw-a-lens-in-your-own-renderer).
+
+A `GlassRole.track` is a groove in the page. Fill it, and leave out the shadow.
+
+<Aside type="tip" title="Start from the flat one">
+  Where you have nothing special to draw, use `FlatGlassSurface(details: details)` for the body. You
+  can take the roles over one at a time and always have an app that works.
+</Aside>
+
+## The rest of a renderer
+
+Everything but `buildSurface` has a default, and of those only the magnifier reads the screen.
+Override what your style needs:
+
+| Method | Draws | By default |
+| --- | --- | --- |
+| `GlassRenderer.buildHighlights` | focus ring and hover | Cupertino's ring, half a press |
+| `GlassRenderer.buildGroup` | surfaces that belong together | each by itself |
+| `GlassRenderer.buildScrollEdge` | content passing under a bar | a fade to the background |
+| `GlassRenderer.buildMagnifier` | a loupe's enlarged page | a backdrop filter |
+| `GlassRenderer.buildBackdropFill` | a fill that recolors what lies under it | its fallback color |
+
+**Highlights.** Nothing calls `buildHighlights` for you. Your `buildSurface` does, around whatever body
+it returns, as ink does. Without that call keyboard users can't see where they are.
+
+**Groups.** `GlassGroupDetails` holds the subtree and a `merge`. A renderer that can run bodies into
+one another draws them all from here. Ink doesn't, so its islands slide and reshape without a neck.
+
+**Scroll edges.** `GlassScrollEdgeDetails` describes the band under a bar. Lay your painter out with
+`ScrollEdgeBand`, which knows how far the band reaches, or extend `RenderScrollEdge` and add to its
+fade. [Scroll edge effect](/widgets/scroll-edge/) builds one.
+
+<Fields of="GlassScrollEdgeDetails" />
+
+## Put it to work
+
+`GlassScope.renderer` sets it for the app, and `GlassRendererScope` for a part of it. It can change at
+any time, even with a finger on a button: controls keep their state and the next frame is drawn the
+new way. That makes a renderer a good theme setting for the people who use your app.
+
+## Accessibility
+
+The controls keep their labels, actions and target sizes whatever you draw. Four things are yours:
+
+- **Focus.** Call `buildHighlights`, or draw a ring of your own from `states`.
+- **Contrast.** Read `GlassTraits.of` in `buildSurface` and give `highContrast` a stronger edge. Text
+  colors come from the theme, so check that they read on your fill in light and in dark.
+- **Reduce Transparency.** If your bodies let the page through, make them solid while
+  `reduceTransparency` is on.
+- **Show Borders** needs nothing. The surface draws that line over any renderer.
+
+## Test it
+
+Drive a real control under your renderer and hold a finger on it. That covers the three states where
+renderers go wrong, resting, moving and settled:
+
+```dart
+testWidgets('a held switch paints under ink', (tester) async {
+  await tester.pumpWidget(
+    GlassTestApp(
+      home: GlassRendererScope(
+        renderer: const InkRenderer(),
+        child: Center(child: GlassSwitch(value: true, onChanged: (_) {})),
+      ),
+    ),
+  );
+  final finger = await tester.startGesture(
+    tester.getCenter(find.byType(GlassSwitch)),
+  );
+  await tester.pump(const Duration(milliseconds: 200));
+  await finger.up();
+  await tester.settleMotion();
+  expect(tester.takeException(), isNull);
+});
+```
+
+## Reference
+
+<ApiIndex />

@@ -1,0 +1,130 @@
+---
+title: Greenhouse
+description: One screen of the example app where a leaf, a pour and a sky are controls, made from the same parts as the stock ones.
+---
+
+import Demo from '~/components/Demo.astro';
+import Source from '~/components/Source.astro';
+
+<Demo
+  id="apps/greenhouse"
+  code="none"
+  alt="A finger holds a blue button and water rises in a glass leaf over a photo of flowers. A tap on the light pill grows it into a card while the other two pills gather beside it. The switch in the card has a sky for a track, and turning it off takes the whole page into night."
+/>
+
+Greenhouse is a screen of the package's example app: a flower bed and what it needs today. Nothing
+on it looks like a settings page, and no control on it was written from the ground up. This page
+says where each piece starts.
+
+To try it, run `flutter run -t lib/gallery_main.dart` in `packages/apple_liquid_glass/example` and
+open the Greenhouse card at the top.
+
+## How it is built
+
+### A gauge in the shape of its subject
+
+The water gauge is a leaf because the number is about a plant. `GlassSurface.outline` takes a border,
+and `GlassPathBorder` makes one of any path. The glass bends and lights the edge of the leaf as it
+does a capsule's, and cuts what is inside to the same edge. The water and the veins are one painter
+that repaints on a `MotionValue`:
+
+<Source path="packages/apple_liquid_glass/example/lib/greenhouse/leaf_gauge.dart" />
+
+`level.velocity` sets the height of the waves. Water that rises fast is rough, and it calms down as
+the spring comes to rest.
+
+### Holding is an animation you can stop
+
+Hold the button and the water rises at an even pace. Let go and it stays where it is. Under the
+finger runs one linear animation to full, and the release springs to the value it had reached:
+
+```dart
+void pour({required bool held}) {
+  if (held) {
+    withAnimation(
+      TimingCurve.linear(duration: (1 - level.value) * 2.6),
+      () => level.target = 1,
+    );
+  } else {
+    withSpring(Spring.smooth, () => level.target = level.value);
+  }
+}
+```
+
+The button is a `RawGlassButton` that listens to its own `WidgetStatesController` for the hold. The
+lift, the lean and the glow of a pressed button come with it. A key or a screen reader cannot hold,
+so `onPressed` pours one glass instead:
+
+<Source path="packages/apple_liquid_glass/example/lib/greenhouse/pour_button.dart" fold={70} />
+
+`onPressed` runs for a finger too, as it lifts and while the button still counts as pressed. The page
+has to tell the two apart, or a hold would pour twice. Water on its way to full means a finger holds:
+
+```dart
+void pourAGlass() {
+  if (level.target == 1 && level.value < 1) return;
+  withSpring(
+    Spring.smooth,
+    () => level.target = (level.value + 0.15).clamp(0.0, 1.0),
+  );
+}
+```
+
+### Stock behavior, own picture
+
+The daylight switch is a `GlassSwitch` whose style draws a [sky for a track](/gallery/sky-track/).
+The air control is a `RawGlassSelector` with [tiles and a lens that takes the color of the mode
+under it](/gallery/mode-selector/). Both keep the drag, the keys and the semantics of the control
+they start from.
+
+The slider and the stepper are stock. They only set a number, and people know them on sight.
+
+### Three pills, one card
+
+Light, heat and air are each a `GlassIsland` in one `GlassContainer`. A tap changes which one is
+open, and a function gives every island its rectangle for that state. The container moves the glass
+between the two layouts, and the pills that are not open gather beside the card:
+
+```dart
+void show(Care? care) =>
+    withGlassContainerAnimation(() => setState(() => open = care));
+```
+
+The card for heat also tints its glass with the degrees, from blue over green and amber to red,
+through `GlassIsland.glass`.
+
+### Night changes the traits
+
+Daylight off fades a dark gradient over the photo and turns the brightness of a
+`GlassTraitsOverride` around the page. Every control reads its colors from there, so the bar, the
+cards and the sheet that opens over them need no night version:
+
+```dart
+GlassTraitsOverride(
+  data: GlassTraitsOverrideData(
+    brightness: night ? Brightness.dark : Brightness.light,
+  ),
+  child: page,
+)
+```
+
+### The whole screen
+
+The page takes a few things from the example app: its photos (`Wallpaper`), its white text
+(`PhotoText`), the buttons of its bar (`galleryItems`), and the sky track and the mode selector from
+above. Put your own in place of the first three. It also needs a `GlassScope` and, for its toast, a
+`GlassToaster` above the navigator, as in [Your first app](/guide/first-app/).
+
+<Source path="packages/apple_liquid_glass/example/lib/greenhouse/greenhouse_page.dart" />
+
+## Take it further
+
+- Pick the one number of your screen and draw its gauge in the shape of what it counts.
+- Start each control from its style, and go down to the raw one only when the style runs out:
+  [customization](/guide/customization/) shows the levels.
+- Look through the other looks of your own in the [gallery](/gallery/).
+
+The widgets of this page: [outlines](/glass/outlines/), [raw controls](/widgets/raw/),
+[switch](/widgets/switch/), [containers and islands](/glass/containers/),
+[MotionValue](/motion/values/), [traits](/guide/traits/), [sheet](/widgets/sheet/) and
+[toast](/widgets/toast/).

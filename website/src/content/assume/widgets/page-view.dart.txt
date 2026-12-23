@@ -1,0 +1,18 @@
+class PhotoView extends StatelessWidget {
+  const PhotoView(this.photo, {super.key});
+
+  final ImageProvider photo;
+
+  @override
+  Widget build(BuildContext context) => Image(image: photo);
+}
+
+class TourPage extends StatelessWidget {
+  const TourPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+late List<ImageProvider> photos;
+late PageController pages;

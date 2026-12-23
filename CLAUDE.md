@@ -103,6 +103,20 @@ flutter run --enable-impeller --enable-flutter-gpu
 flutter run -t lib/playground_main.dart --enable-impeller --enable-flutter-gpu
 ```
 
+### Documentation Site
+```bash
+cd website
+npm ci
+npm run webgl && npm run api && npm run dev
+# What CI holds: the API, every sample and demo compiled, a strict build, its links
+npm run check
+```
+
+`website/` documents the three packages and is checked against them: every public name belongs to a
+page of `src/nav.mjs`, a name in a page's text has to exist, and each Dart fence and demo compiles.
+So a change to the public API fails `npm run check` until the pages follow it. `website/README.md`
+says how a page is written, `website/demos/README.md` how a demo is.
+
 ## Architecture
 
 ### Rendering Pipeline
@@ -282,6 +296,7 @@ screen.
 - **main.yaml** (tier 2, every push and PR): analysis on the pinned Flutter and on 3.47, formatting, dart fix data, the agent skills, the tests, generated code and web builds, for the packages a change touches and their dependents (`tool/ci/changed_packages.sh`, through **changes.yaml**). Its header holds the table of tiers
 - **full.yaml** (tier 3; nightly, weekly, by hand, `full-ci` label): every package's tests on 3.47 and latest stable, coverage, the renderer without the composer, the OpenGL ES gallery tour, the renderer's macOS device tests
 - **goldens.yaml** (tier 4; push to main, `goldens` label): goldens and `macos_pixels` tests on the `xcode-27` runner
+- **docs.yaml**: `npm run check` of the documentation site, for changes to the public packages or the site; run by hand with `deploy`, it records the demos and publishes the site to GitHub Pages
 - **version.yaml**: Automated versioning with melos
 - **tag-release.yaml**: Creates GitHub releases from tags
 - **benchmark.yaml**: Performance benchmarking

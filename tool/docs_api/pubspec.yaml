@@ -1,0 +1,22 @@
+name: docs_api
+description: >-
+  Writes the public API and the code samples of this workspace's packages as
+  the JSON the documentation website renders.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+
+dependencies:
+  analyzer: ^14.7.0
+  api_listing:
+    path: ../api_listing
+  args: ^2.7.0
+  crypto: ^3.0.6
+  glob: ^2.1.3
+  path: ^1.9.0
+
+dev_dependencies:
+  lintervention: ^0.3.1
+  test: any

@@ -1,0 +1,13 @@
+class CabinPage extends StatelessWidget {
+  const CabinPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+class StovePage extends StatelessWidget {
+  const StovePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => child;
+}

@@ -1,0 +1,36 @@
+int tab = 0;
+int unread = 0;
+bool showsDrafts = false;
+late List<GlassTabDestination> destinations;
+late ValueChanged<int> select;
+
+class NowPlaying extends StatelessWidget {
+  const NowPlaying({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class TravelApp extends StatelessWidget {
+  const TravelApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class PlacesApp extends StatelessWidget {
+  const PlacesApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}
+
+class UploadRing extends StatelessWidget {
+  const UploadRing({required this.progress, required this.shrunk, super.key});
+
+  final double progress;
+  final ValueListenable<double> shrunk;
+
+  @override
+  Widget build(BuildContext context) => const SizedBox();
+}

@@ -1,0 +1,20 @@
+---
+import Default from '@astrojs/starlight/components/Head.astro';
+import { leadIn, mediaOf } from '../../lib/demos';
+import { href } from '../../site.mjs';
+
+const { entry } = Astro.locals.starlightRoute;
+const written = entry.filePath?.endsWith('.mdx');
+const demo = leadIn(entry.body);
+const media = demo ? mediaOf(demo) : null;
+const wide = media && media.width / media.height > 1.2;
+const picture = new URL(href(wide ? `/media/${demo}.${media.themes.at(-1)}.webp` : '/card.jpg'), Astro.site).href;
+---
+
+<Default />
+<meta property="og:image" content={picture} />
+<meta name="twitter:image" content={picture} />
+{written && <link rel="alternate" type="text/markdown" title="This page as Markdown" href={`${Astro.url.pathname.replace(/\/?$/, '/')}index.md`} />}
+<script>
+  import '../../scripts/api-cards.ts';
+</script>
