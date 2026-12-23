@@ -38,6 +38,10 @@ flat.
   `GlassTab`s. Each page is a `GlassPageScaffold` with a `GlassNavigationBar`
   and an optional `GlassToolbar`. Put the page's scroll view inside a
   `GlassContentScroll`, so the bars follow it and draw their edge effect.
+- Glass on content that scrolls costs least where the content moves by whole
+  device pixels. `GlassContentScroll` and `GlassPageView` see to it; give any
+  other scroll view, and one with physics of its own,
+  `WholePixelScrollPhysics(parent: ...)`.
 - Push inside a tab with `GlassTabStack.of(context).push(GlassPage(...))`.
 - To turn the tab bar into a pushed page's own line, as a chat's message field
   and send button, build the page with `GlassPageScaffold(hidesTabBar: true)`

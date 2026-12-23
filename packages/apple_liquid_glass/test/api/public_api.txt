@@ -10072,6 +10072,9 @@ final class TravelLimit
   overrides: ==, hashCode, toString
 enum ValueCommand (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class VisibleTickerMode (see package:apple_liquid_glass/apple_liquid_glass.dart)
+class WholePixelScrollPhysics extends ScrollPhysics
+  const WholePixelScrollPhysics({ScrollPhysics? parent})
+  overrides: ==, allowImplicitScrolling, allowUserScrolling, applyPhysicsToUserOffset, applyTo, createBallisticSimulation, hashCode
 final class WiggleSymbolEffect extends SymbolEffect
   const WiggleSymbolEffect({bool horizontal = ...})
   final bool horizontal
@@ -10353,6 +10356,7 @@ extension SourceGeometryTransform (see package:apple_liquid_glass/motion.dart)
 class SymbolEffectMotion (see package:apple_liquid_glass/motion.dart)
 enum ValueCommand (see package:apple_liquid_glass/apple_liquid_glass.dart)
 class VisibleTickerMode (see package:apple_liquid_glass/apple_liquid_glass.dart)
+class WholePixelScrollPhysics (see package:apple_liquid_glass/motion.dart)
 variable debugWarnWastedFrames (see package:apple_liquid_glass/apple_liquid_glass.dart)
 function followsMotion (see package:apple_liquid_glass/motion.dart)
 function scrollOffsetOf (see package:apple_liquid_glass/motion.dart)

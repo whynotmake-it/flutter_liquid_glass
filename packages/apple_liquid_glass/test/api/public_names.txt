@@ -811,6 +811,7 @@ TouchInput
 TravelLimit
 ValueCommand
 VisibleTickerMode
+WholePixelScrollPhysics
 WiggleSymbolEffect
 ZoomPageMotion
 ZoomPlacement

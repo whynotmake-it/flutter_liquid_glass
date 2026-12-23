@@ -53,6 +53,11 @@ export 'package:apple_liquid_glass/motion/widgets.dart' show MotionScroll;
 /// inside another keeps it within its own box, since the insets it reads
 /// are its page's, or none where a list around it took them.
 ///
+/// The scroll views inside it move by whole device pixels
+/// ([WholePixelScrollPhysics]), so the glass on their content moves along as it
+/// was drawn. One given physics of its own that answer a drag, such as
+/// [BouncingScrollPhysics], scrolls on those alone.
+///
 /// Fitted to iPhone 16 Pro frames: the edge effect's spring (bars passport,
 /// "Inline title, large title, edge effect").
 ///
@@ -534,7 +539,7 @@ final class const _IndicatorBehavior(
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      parent.getScrollPhysics(context);
+      WholePixelScrollPhysics(parent: parent.getScrollPhysics(context));
 
   @override
   ScrollViewKeyboardDismissBehavior getKeyboardDismissBehavior(

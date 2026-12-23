@@ -164,7 +164,7 @@ class _GlassPageViewState() extends State<GlassPageView> {
       controller: _controller,
       scrollDirection: widget.scrollDirection,
       pageSnapping: false,
-      physics: const GlassPageScrollPhysics(),
+      physics: const WholePixelScrollPhysics(parent: GlassPageScrollPhysics()),
       onPageChanged: _shown,
       childrenDelegate: builder == null
           ? SliverChildListDelegate([

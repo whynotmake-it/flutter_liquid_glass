@@ -23,8 +23,10 @@
 /// `NumericTextTransition`, which rolls a changing number, and
 /// `MotionSymbol`, which plays a symbol's effects; `MotionVisibility`,
 /// which shows and hides; `VisibleTickerMode`, which stops an endless
-/// animation while it is off the screen, and `debugWarnWastedFrames`, the
-/// hints a debug build prints about frames no one sees; `MotionHitPolicy` and
+/// animation while it is off the screen, `WholePixelScrollPhysics`, which
+/// scrolls so that glass moves along as it was drawn, and
+/// `debugWarnWastedFrames`, the hints a debug build prints about frames no one
+/// sees; `MotionHitPolicy` and
 /// `MotionSemanticsPolicy`, where a moving box takes touches and how it is
 /// read; `MotionHaptic` and `MotionHapticScope`, a control's haptics;
 /// `ControlledValue`, the state of a control whose parent owns its value;
@@ -129,3 +131,5 @@ export '../src/motion/widgets/transition.dart' show MotionTransition;
 export '../src/motion/widgets/visibility.dart' show MotionVisibility;
 export '../src/motion/widgets/visible_ticker_mode.dart' show VisibleTickerMode;
 export '../src/motion/widgets/wasted_frames.dart' show debugWarnWastedFrames;
+export '../src/motion/widgets/whole_pixel_scroll_physics.dart'
+    show WholePixelScrollPhysics;
