@@ -151,9 +151,7 @@ Widget _madeRow(math.Random random) {
           ),
         ],
       ),
-      // A picture says no more than the bounds of its boundary, so what
-      // paints past those is not in the row.
-      6 => const RepaintBoundary(child: _avatar),
+      6 => RepaintBoundary(child: child ?? _avatar),
       7 => Column(
         mainAxisSize: MainAxisSize.min,
         children: [Text('$size'), if (depth > 0) made(0)],

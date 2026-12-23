@@ -95,7 +95,10 @@ mixin TransformTrackingRenderObjectMixin on RenderProxyBox {
   /// this object or of the repaint boundary around it, or null where that is
   /// not to be told ([PaintedInkWalk]).
   PaintedInk? inkBefore(Layer cut, OwnPaint Function(Type type) ownPaintOf) =>
-      PaintedInkWalk(this, cut, (object) => object.layer, ownPaintOf).find();
+      PaintedInkWalk(this, cut, layerOf, ownPaintOf).find();
+
+  /// The layer [object] paints in, which only render objects may ask.
+  static Layer? layerOf(RenderObject object) => object.layer;
 
   /// The transform to the screen changed. Runs before paint when the view's
   /// glass polls, where a repaint lands in the same frame, and otherwise

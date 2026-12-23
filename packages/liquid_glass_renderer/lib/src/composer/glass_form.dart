@@ -26,6 +26,7 @@ import 'package:liquid_glass_renderer/src/rendering/glass_site.dart';
 import 'package:liquid_glass_renderer/src/rendering/ground_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
 import 'package:liquid_glass_renderer/src/rendering/opacity_pass_seed.dart';
+import 'package:liquid_glass_renderer/src/rendering/painted_ink.dart';
 import 'package:liquid_glass_renderer/src/rendering/retained_glass_clip.dart';
 import 'package:liquid_glass_renderer/src/rendering/seeded_mask_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/transform_tracking_render_object_mixin.dart';
@@ -147,6 +148,12 @@ final class GlassForm implements PlanScenery {
   int _next = 0;
   OpenNode? _owner;
 
+  // The view, which holds the outermost boundaries.
+  _Boundary? _view;
+
+  // The innermost repaint boundary round what the walk reads.
+  _Boundary? _boundary;
+
   /// Compares [root]'s tree with the last frame's, on a [screen] in logical
   /// pixels.
   void lower(ContainerLayer root, double devicePixelRatio, Rect screen) {
@@ -169,6 +176,7 @@ final class GlassForm implements PlanScenery {
     _screen = screen;
     if (!identical(root, _root) || devicePixelRatio != _dpr) {
       _root = root;
+      _view = null;
       _dpr = devicePixelRatio;
       _outside = FormWorld(
         Matrix4.diagonal3Values(1 / devicePixelRatio, 1 / devicePixelRatio, 1),
@@ -179,6 +187,10 @@ final class GlassForm implements PlanScenery {
       };
       dirty.add(0, _everywhere);
     }
+    _boundary = switch (root.owner) {
+      final RenderObject view => _view ??= _Boundary(view, _outside),
+      _ => null,
+    };
     _top!.refreshIn(this, _outside);
     _flat.length = _count;
     _volatile.length = _volatileCount;

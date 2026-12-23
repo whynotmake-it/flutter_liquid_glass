@@ -140,9 +140,24 @@ abstract class OpenNode extends FormNode {
     return world.placeCanvas(own ?? ownCanvas, freshShift(outside));
   }
 
+  _Boundary? _boundary;
+  bool _boundarySought = false;
+
   @override
   bool refreshIn(GlassForm form, FormWorld outside) {
     form._enter(this);
+    final within = form._boundary;
+    if (!_boundarySought) {
+      _boundarySought = true;
+      _boundary = within?.under(layer, world, form.frame);
+    }
+    form._boundary = _boundary ?? within;
+    final changed = _refresh(form, outside);
+    form._boundary = within;
+    return changed;
+  }
+
+  bool _refresh(GlassForm form, FormWorld outside) {
     final moved = updateWorld(outside) | _placeCanvas(outside);
     final before = bounds;
     final gone = form._goneAt.length;
@@ -346,6 +361,48 @@ FormNode _nodeOf(Layer layer) {
       return ForeignNode(layer);
     case _:
       return VolatileNode(layer, VolatileKind.unknownLayer);
+  }
+}
+
+// A repaint boundary the walk stands in.
+final class _Boundary {
+  _Boundary(this._object, this.world);
+
+  final RenderObject _object;
+
+  // What its layer gives its children.
+  final FormWorld world;
+
+  int _foundAt = -1;
+  Map<Layer, RenderObject> _under = const {};
+
+  int _pastAt = -1;
+  Rect? _past;
+
+  // The boundary [layer], new right under this one, is of, giving its children
+  // [world]; null where it is of none. The boundaries come up as this one
+  // paints, so one look for them a frame costs less than that paint did.
+  _Boundary? under(Layer layer, FormWorld world, int frame) {
+    if (layer is! OffsetLayer) return null;
+    if (_foundAt != frame) {
+      _foundAt = frame;
+      _under = boundariesUnder(
+        _object,
+        TransformTrackingRenderObjectMixin.layerOf,
+      );
+    }
+    final object = _under[layer];
+    return object == null ? null : _Boundary(object, world);
+  }
+
+  // What it paints past its bounds ([paintedPast]), read once in a [frame]
+  // that painted it.
+  Rect? pastIn(int frame) {
+    if (_pastAt != frame) {
+      _pastAt = frame;
+      _past = paintedPast(_object, ownPaintOf);
+    }
+    return _past;
   }
 }
 

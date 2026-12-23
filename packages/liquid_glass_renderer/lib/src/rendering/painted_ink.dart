@@ -131,6 +131,7 @@ final class PaintedInkWalk {
   }
 
   void _collect(RenderObject object, Matrix4 place) {
+    if (!_isLaidOut(object)) return;
     if (++_read > _most) {
       _unsure = true;
       return;
@@ -144,12 +145,11 @@ final class PaintedInkWalk {
     // Glass lies in layers of its own.
     if (_ownPaintOf(object.runtimeType) != OwnPaint.none &&
         object is! TransformTrackingRenderObjectMixin) {
-      final bounds = _boundsOf(object);
-      if (bounds == null) {
+      if (_mayPaintAnywhere(object)) {
         _unsure = true;
         return;
       }
-      _add(place, bounds);
+      _add(place, _boundsOf(object));
     }
     _collectLast(object, _childrenOf(object), place);
     _began |= layered;
@@ -157,38 +157,109 @@ final class PaintedInkWalk {
 
   void _add(Matrix4 place, Rect rect) =>
       _ink.add((MatrixUtils.transformRect(place, rect), _steps.length));
+}
 
-  // Where [object] paints of its own, or null where it may paint past its
-  // bounds by more than it says.
-  static Rect? _boundsOf(RenderObject object) {
-    switch (object) {
-      // A follower says where it draws once the scene is built, and a painter
-      // of the app's may draw past its size.
-      case RenderFollowerLayer() || RenderCustomPaint():
-        return null;
-      case RenderParagraph(:final textSize):
-        return object.paintBounds.expandToInclude(Offset.zero & textSize);
-      case RenderPhysicalModel(:final elevation) ||
-              RenderPhysicalShape(:final elevation)
-          when elevation > 0:
-        return null;
-      case RenderDecoratedBox(:final decoration):
-        final shadows = switch (decoration) {
-          BoxDecoration(:final boxShadow) => boxShadow,
-          ShapeDecoration(:final shadows) => shadows,
-          _ => null,
-        };
-        var bounds = object.paintBounds;
-        for (final shadow in shadows ?? const <BoxShadow>[]) {
-          bounds = bounds.expandToInclude(
-            object.paintBounds
-                .shift(shadow.offset)
-                .inflate(shadow.spreadRadius + shadow.blurRadius),
-          );
-        }
-        return bounds;
-      default:
-        return object.paintBounds;
+/// The repaint boundaries right under one, by their layers, which do not say
+/// whose they are.
+@internal
+Map<Layer, RenderObject> boundariesUnder(
+  RenderObject boundary,
+  Layer? Function(RenderObject object) layerOf,
+) {
+  final found = <Layer, RenderObject>{};
+  void visit(RenderObject object) {
+    if (!object.isRepaintBoundary) return object.visitChildren(visit);
+    if (layerOf(object) case final layer?) found[layer] = object;
+  }
+
+  boundary.visitChildren(visit);
+  return found;
+}
+
+/// The render objects [paintedPast] reads before it gives up.
+const int _mostInBoundary = 512;
+
+/// What the render objects of [boundary] say it paints past its bounds, which
+/// are the bounds of its pictures, as a rect in its coordinates that holds
+/// all it paints; null where it stays inside them, or holds more than
+/// [_mostInBoundary].
+///
+/// A shadow, a badge hung over a corner or a child moved by a transform
+/// paints there. A painter that draws past its own size does so untold.
+@internal
+Rect? paintedPast(
+  RenderObject boundary,
+  OwnPaint Function(Type type) ownPaintOf,
+) {
+  final canvas = boundary.paintBounds;
+  var painted = canvas;
+  var read = 0;
+  void visit(RenderObject object, Matrix4 place, Rect? clip) {
+    if (++read > _mostInBoundary || !_isLaidOut(object)) return;
+    if (ownPaintOf(object.runtimeType) != OwnPaint.none) {
+      final own = MatrixUtils.transformRect(place, _boundsOf(object));
+      final shown = clip == null ? own : own.intersect(clip);
+      if (!shown.isEmpty) painted = painted.expandToInclude(shown);
     }
+    object.visitChildren((child) {
+      if (child.isRepaintBoundary || !object.paintsChild(child)) return;
+      final cut = switch (object.describeApproximatePaintClip(child)) {
+        final cut? => MatrixUtils.transformRect(place, cut),
+        null => null,
+      };
+      final inner = place.clone();
+      object.applyPaintTransform(child, inner);
+      visit(
+        child,
+        inner,
+        cut == null || clip == null ? cut ?? clip : cut.intersect(clip),
+      );
+    });
+  }
+
+  visit(boundary, Matrix4.identity(), null);
+  return read > _mostInBoundary || painted == canvas ? null : painted;
+}
+
+// A child a parent leaves out of its layout, as an overlay does what an
+// opaque entry covers, has no bounds.
+bool _isLaidOut(RenderObject object) => switch (object) {
+  RenderBox(:final hasSize) => hasSize,
+  RenderSliver(:final geometry) => geometry != null,
+  _ => true,
+};
+
+// Whether [object] may paint past [_boundsOf]: a follower says where it draws
+// once the scene is built, a painter of the app's may draw past its size, and
+// an elevation casts a shadow of the platform's.
+bool _mayPaintAnywhere(RenderObject object) => switch (object) {
+  RenderFollowerLayer() || RenderCustomPaint() => true,
+  RenderPhysicalModel(:final elevation) ||
+  RenderPhysicalShape(:final elevation) => elevation > 0,
+  _ => false,
+};
+
+// Where [object] paints of its own, as far as it says.
+Rect _boundsOf(RenderObject object) {
+  switch (object) {
+    case RenderParagraph(:final textSize):
+      return object.paintBounds.expandToInclude(Offset.zero & textSize);
+    case RenderDecoratedBox(:final decoration):
+      final shadows = switch (decoration) {
+        BoxDecoration(:final boxShadow) => boxShadow,
+        ShapeDecoration(:final shadows) => shadows,
+        _ => null,
+      };
+      var bounds = object.paintBounds;
+      for (final shadow in shadows ?? const <BoxShadow>[]) {
+        bounds = bounds.expandToInclude(
+          object.paintBounds
+              .shift(shadow.offset)
+              .inflate(shadow.spreadRadius + shadow.blurRadius),
+        );
+      }
+      return bounds;
+    default:
+      return object.paintBounds;
   }
 }

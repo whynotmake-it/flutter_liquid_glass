@@ -61,6 +61,24 @@ final class PictureNode extends FormNode {
 
   int _seen = 0;
 
+  // What its repaint boundary paints where that is more than [local], in the
+  // coordinates of the layer it lies in.
+  Rect? _past;
+  bool _pastRead = true;
+
+  // Whether its canvas bounds may be less than what it draws.
+  bool get _mayPaintPast => true;
+
+  Rect? _readPast(GlassForm form, FormWorld world) {
+    final boundary = form._boundary;
+    final past = boundary?.pastIn(form.frame);
+    if (past == null || identical(boundary!.world, world)) return past;
+    final toLocal = world.toLocal();
+    return toLocal == null
+        ? null
+        : MatrixUtils.transformRect(toLocal, boundary.world.placing(past));
+  }
+
   @override
   Rect get extent => screen;
 
@@ -76,10 +94,21 @@ final class PictureNode extends FormNode {
       return false;
     }
     final before = screen;
-    if (!identical(drawn, picture)) contentAt = form.frame;
+    final painted = !identical(drawn, picture);
     picture = drawn;
     local = bounds;
     _seen = world.stamp;
+    if (painted) {
+      contentAt = form.frame;
+      _past = null;
+      _pastRead = !_mayPaintPast || drawn == null;
+    }
+    // A page whose bounds hold the screen shows nothing past them until it
+    // moves.
+    if (!_pastRead && !encloses(_canvasIn(world), form.screen)) {
+      _pastRead = true;
+      _past = _readPast(form, world);
+    }
     screen = drawn == null ? Rect.zero : _placeIn(world);
     changedAt = form.frame;
     form._log(order, _union(before, screen));
@@ -140,8 +169,14 @@ final class PictureNode extends FormNode {
   }
 
   // Where it lies on the screen under [world].
-  Rect _placeIn(FormWorld world) =>
+  Rect _canvasIn(FormWorld world) =>
       world.reaching(local.shift(world.canvasShift));
+
+  Rect _placeIn(FormWorld world) {
+    final canvas = _canvasIn(world);
+    final past = _past;
+    return past == null ? canvas : _union(canvas, world.reaching(past));
+  }
 }
 
 /// An opaque ground.
@@ -152,6 +187,9 @@ final class GroundNode extends PictureNode implements PlanGround {
 
   /// The color it fills with.
   Color get color => (layer as LiquidGlassGroundLayer).color;
+
+  @override
+  bool get _mayPaintPast => false;
 
   Rect _hides = Rect.zero;
   bool _opaque = false;
