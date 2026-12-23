@@ -92,48 +92,53 @@ void main() {
     }, skip: skipProperGlassTests);
   }
 
-  testWidgets('glass in a frost that stops reading a copy moves to its pass in '
-      'that frame', (tester) async {
-    useView(tester, _view);
-    debugLiquidGlassReadsCopies = true;
-    Widget page({required bool filtered}) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: Stack(
-        children: [
-          const Positioned.fill(child: ColoredBox(color: Color(0xFF204080))),
-          BackdropFilter(
-            enabled: filtered,
-            filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
-              child: ClipRect(
-                child: LiquidGlassBackdropFilter(
-                  effect: const LiquidGlassFilterEffect.frost(sigma: 4),
-                  child: Stack(
-                    children: [
-                      const Positioned.fill(
-                        child: ColoredBox(color: Color(0x40F0C040)),
-                      ),
-                      glassButton(60, 40),
-                    ],
+  testWidgets(
+    'glass in a frost that stops reading a copy moves to its pass in '
+    'that frame',
+    (tester) async {
+      useView(tester, _view);
+      debugLiquidGlassReadsCopies = true;
+      Widget page({required bool filtered}) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: ColoredBox(color: Color(0xFF204080))),
+            BackdropFilter(
+              enabled: filtered,
+              filter: ImageFilter.blur(sigmaX: 2, sigmaY: 2),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(40, 60, 0, 0),
+                child: ClipRect(
+                  child: LiquidGlassBackdropFilter(
+                    effect: const LiquidGlassFilterEffect.frost(sigma: 4),
+                    child: Stack(
+                      children: [
+                        const Positioned.fill(
+                          child: ColoredBox(color: Color(0x40F0C040)),
+                        ),
+                        glassButton(60, 40),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-    );
-    await tester.pumpWidget(page(filtered: false));
-    await tester.pump();
-    final glass = glassLayerOf(tester);
-    expect(glass.planned, SiteReads.copy);
+          ],
+        ),
+      );
+      await tester.pumpWidget(page(filtered: false));
+      await tester.pump();
+      final glass = glassLayerOf(tester);
+      expect(glass.planned, SiteReads.copy);
 
-    await tester.pumpWidget(page(filtered: true));
-    expect(glass.planned, SiteReads.backdrop);
-    final first = glass.debugBackdropDraw;
-    glass.markNeedsPaint();
-    await tester.pump();
-    expect(glass.debugBackdropDraw, first);
-  }, skip: skipProperGlassTests);
+      await tester.pumpWidget(page(filtered: true));
+      expect(glass.planned, SiteReads.backdrop);
+      final first = glass.debugBackdropDraw;
+      glass.markNeedsPaint();
+      await tester.pump();
+      expect(glass.debugBackdropDraw, first);
+    },
+    skip: skipProperGlassTests,
+    tags: 'composer',
+  );
 }
