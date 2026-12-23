@@ -1,7 +1,7 @@
 # Example tooling
 
-Run everything from the `example/` directory with Flutter 3.47.1 (Impeller
-only).
+Run everything from the `example/` directory with the Flutter version the
+repository's `.fvmrc` names (Impeller only).
 
 | Path | What it is |
 | --- | --- |
@@ -11,7 +11,6 @@ only).
 | `android_ab_bench.py` | Android A/B runner: installed arms interleaved, analyzed by `android_ab_analyze.py`. |
 | `bench_analyze.sh` | One analyzer entry point for either runner's result directory. |
 | `ios_power/` | iPhone Instruments power/Metal traces of an installed build. |
-| `apple_match/` | Visual matching against iOS 27 references ([README](apple_match/README.md)). |
 | `results/` | Committed benchmark and matching write-ups. |
 | `RENDERER_REVIEW_GUIDE.md` | Renderer invariants and how to run the device suites. |
 

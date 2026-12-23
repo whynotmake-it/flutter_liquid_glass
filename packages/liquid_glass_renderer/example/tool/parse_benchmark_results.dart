@@ -1,8 +1,3 @@
-// The parser emits Markdown tables and diagnostic strings whose source form is
-// clearer when kept intact; bracketed metric names are prose, not Dart links.
-// ignore_for_file: cascade_invocations, comment_references
-// ignore_for_file: lines_longer_than_80_chars, no_adjacent_strings_in_list
-
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -28,9 +23,7 @@ void main(List<String> arguments) {
       .where((scenario) => scenario.isNotEmpty)
       .toSet()
       .toList();
-  if (reports.isEmpty &&
-      failedRuns.isEmpty &&
-      expectedScenarios.isEmpty) {
+  if (reports.isEmpty && failedRuns.isEmpty && expectedScenarios.isEmpty) {
     throw StateError('No benchmark scenario reports found.');
   }
 
@@ -280,8 +273,8 @@ double? _memoryMb(Object? value, String key) {
 }
 
 /// Outcome of reading the in-process command-buffer GPU channel from a run's
-/// JSON report. [metrics] is null for older artifacts (no channel at all) or
-/// when the payload is degenerate; [unavailableReason] is set when the app
+/// JSON report. `metrics` is null for older artifacts (no channel at all) or
+/// when the payload is degenerate; `unavailableReason` is set when the app
 /// reported the channel explicitly unavailable (for example no Metal device
 /// or a failed interpose).
 typedef _InProcessGpuResult = ({
@@ -323,8 +316,8 @@ _InProcessGpuResult _readInProcessGpu(Object? json, {required int frameCount}) {
   );
 }
 
-/// Outcome of reading a Metal GPU interval table. [metrics] is null whenever
-/// no sound measurement exists; [unavailableReason] is set when intervals and
+/// Outcome of reading a Metal GPU interval table. `metrics` is null whenever
+/// no sound measurement exists; `unavailableReason` is set when intervals and
 /// frame-counted windows were captured but the capture itself failed the
 /// uniformity check, which distinguishes a rejected capture from a missing
 /// trace (the latter stays a hard failure for required scenarios).
@@ -360,7 +353,9 @@ _GpuReadResult _readGpuIntervals(
   if (measurementWindows.isEmpty) {
     return (
       metrics: null,
-      unavailableReason: 'capture unavailable: no validated measurement window overlapped the retained trace',
+      unavailableReason:
+          'capture unavailable: no validated measurement window overlapped '
+          'the retained trace',
     );
   }
   final xml = file.readAsStringSync();
@@ -426,7 +421,9 @@ _GpuReadResult _readGpuIntervals(
   if (measuredIntervals.isEmpty) {
     return (
       metrics: null,
-      unavailableReason: 'capture unavailable: no GPU intervals overlapped the validated measurement windows',
+      unavailableReason:
+          'capture unavailable: no GPU intervals overlapped the validated '
+          'measurement windows',
     );
   }
   final rejection = _captureUniformityRejection(intervals, measurementWindows);
@@ -636,11 +633,13 @@ List<_MeasurementWindow> _readSignpostMeasurementWindows(
   }
   // Degenerate intervals synthesized while the Metal stream lazily
   // initializes are noise; keep only plausible workload windows.
-  windows.removeWhere((window) {
-    final durationSeconds = (window.endNanos - window.startNanos) / 1000000000;
-    return durationSeconds < .45 || durationSeconds > expectedSeconds * 1.1;
-  });
-  windows.sort((a, b) => a.startNanos.compareTo(b.startNanos));
+  windows
+    ..removeWhere((window) {
+      final durationSeconds =
+          (window.endNanos - window.startNanos) / 1000000000;
+      return durationSeconds < .45 || durationSeconds > expectedSeconds * 1.1;
+    })
+    ..sort((a, b) => a.startNanos.compareTo(b.startNanos));
   return windows;
 }
 
@@ -902,7 +901,10 @@ String _markdown(
     ..writeln('## Liquid Glass native performance')
     ..writeln()
     ..writeln(
-      '| Scenario | Frames | Raster p95 / p99 | Total p95 | GPU busy / per-frame (in-process) | Traced GPU busy / per-frame / interval p95 | Metal alloc/free / allocated | Footprint peak | Peak over pre | Settled − pre | Max sample step |',
+      '| Scenario | Frames | Raster p95 / p99 | Total p95 | GPU busy / '
+      'per-frame (in-process) | Traced GPU busy / per-frame / interval p95 | '
+      'Metal alloc/free / allocated | Footprint peak | Peak over pre | Settled '
+      '− pre | Max sample step |',
     )
     ..writeln('|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|');
   for (final report in reports) {
@@ -946,11 +948,23 @@ String _markdown(
           (report) => report.gpu != null || report.gpuUnavailableReason != null,
         )
         .length;
+    final gpuMedian = gpu.isEmpty ? 'unavailable' : _percent(_median(gpu));
+    final gpuCv = gpu.isEmpty
+        ? 'unavailable'
+        : _percent(_coefficientOfVariation(gpu) * 100);
     final gpuSummary = rejectedRuns == 0
-        ? 'traced GPU busy median ${gpu.isEmpty ? 'unavailable' : '${_median(gpu).toStringAsFixed(1)}%'}, CV ${gpu.isEmpty ? 'unavailable' : '${(_coefficientOfVariation(gpu) * 100).toStringAsFixed(1)}%'}'
-        : 'traced GPU unavailable (capture rejected in $rejectedRuns/${entry.value.length} runs)';
+        ? 'traced GPU busy median $gpuMedian, CV $gpuCv'
+        : 'traced GPU unavailable (capture rejected in '
+              '$rejectedRuns/${entry.value.length} runs)';
+    final rasterCv = _percent(_coefficientOfVariation(raster) * 100);
+    final footprintCv = _percent(_coefficientOfVariation(footprint) * 100);
+    final tracedSummary = tracedRuns == 0 ? '' : '; $gpuSummary';
     out.writeln(
-      '- `${entry.key}` (${entry.value.length} runs): raster p95 median ${_ms(_median(raster))}, CV ${(_coefficientOfVariation(raster) * 100).toStringAsFixed(1)}%; $inProcessGpuSummary; footprint peak median ${_mb(_median(footprint))}, CV ${(_coefficientOfVariation(footprint) * 100).toStringAsFixed(1)}%${tracedRuns == 0 ? '' : '; $gpuSummary'}.',
+      '- `${entry.key}` (${entry.value.length} runs): '
+      'raster p95 median ${_ms(_median(raster))}, CV $rasterCv; '
+      '$inProcessGpuSummary; '
+      'footprint peak median ${_mb(_median(footprint))}, CV $footprintCv'
+      '$tracedSummary.',
     );
   }
   final rejections = reports
@@ -985,7 +999,8 @@ String _markdown(
         ..writeln();
       for (final report in rejections) {
         out.writeln(
-          '- `${report.scenario}` r${report.repetition}: ${report.gpuUnavailableReason}',
+          '- `${report.scenario}` r${report.repetition}: '
+          '${report.gpuUnavailableReason}',
         );
       }
     }
@@ -1008,13 +1023,15 @@ String _markdown(
       )
       ..writeln();
     for (final report in unstable) {
+      final preMeasureSlope = _signedMb(
+        report.preMeasureMemorySlopeMbPerSecond ?? double.nan,
+      );
+      final cooldownSlope = _signedMb(report.cooldownSlopeMbPerSecond);
       final reasons = <String>[
         if (!report.preMeasureMemoryStable)
-          'pre-measurement footprint not stable '
-              '(${_signedMb(report.preMeasureMemorySlopeMbPerSecond ?? double.nan)}/s)',
+          'pre-measurement footprint not stable ($preMeasureSlope/s)',
         if (!report.cooldownMemoryStable)
-          'cooldown footprint did not settle '
-              '(${_signedMb(report.cooldownSlopeMbPerSecond)}/s)',
+          'cooldown footprint did not settle ($cooldownSlope/s)',
       ];
       out.writeln(
         '- `${report.scenario}` r${report.repetition}: ${reasons.join('; ')}.',
@@ -1055,32 +1072,58 @@ String _markdown(
       final gpuDelta = report.gpu != null && comparison.gpu != null
           ? report.gpu!.utilizationPercent - comparison.gpu!.utilizationPercent
           : null;
+      final gpuBusy = gpuDelta == null
+          ? 'unavailable'
+          : '${gpuDelta >= 0 ? '+' : ''}${gpuDelta.toStringAsFixed(1)} points';
       out.writeln(
-        '- `${report.scenario}`: raster p95 ${_signedMs(rasterDelta)}, GPU busy ${gpuDelta == null ? 'unavailable' : '${gpuDelta >= 0 ? '+' : ''}${gpuDelta.toStringAsFixed(1)} points'}, and peak native footprint ${_signedMb(memoryDelta)} versus `${comparison.scenario}`.',
+        '- `${report.scenario}`: raster p95 ${_signedMs(rasterDelta)}, '
+        'GPU busy $gpuBusy, '
+        'and peak native footprint ${_signedMb(memoryDelta)} '
+        'versus `${comparison.scenario}`.',
       );
     }
   }
   out
     ..writeln(
-      '- `resizeAnimated` measures immutable, bucketed matte generations under continuous size changes. `largeResize` amplifies in-flight memory and allocation-step signals.',
+      '- `resizeAnimated` measures immutable, bucketed matte generations under '
+      'continuous size changes. `largeResize` amplifies in-flight memory and '
+      'allocation-step signals.',
     )
     ..writeln(
-      '- `layerChurn` isolates layer/renderer lifetime; growth without matching resize growth points to lifecycle retention.',
+      '- `layerChurn` isolates layer/renderer lifetime; growth without '
+      'matching resize growth points to lifecycle retention.',
     )
     ..writeln(
-      '- `ancestorTranslatedLayer` should stay close to `baselineMotion` because it reuses the complete layer matte. `translatedSingle` and `scaledRotatedSingle` measure relative shape transforms that invalidate geometry.',
+      '- `ancestorTranslatedLayer` should stay close to `baselineMotion` '
+      'because it reuses the complete layer matte. `translatedSingle` and '
+      '`scaledRotatedSingle` measure relative shape transforms that invalidate '
+      'geometry.',
     )
     ..writeln(
-      '- `largeStatic` measures steady-state cost of a 2048×2048 matte. `fakeStatic` and `fakeLarge` stay on Impeller but bypass Flutter-GPU geometry, isolating the public FakeGlass path without changing renderer backends.',
+      '- `largeStatic` measures steady-state cost of a 2048×2048 matte. '
+      '`fakeStatic` and `fakeLarge` stay on Impeller but bypass Flutter-GPU '
+      'geometry, isolating the public FakeGlass path without changing renderer '
+      'backends.',
     )
     ..writeln(
-      '- Instruments attaches to the exact post-warmup target PID while the app emits adjacent half-second workload intervals. The parser intersects a logged interval with the retained Metal timeline and requires at least 0.45 s of exact overlap. GPU intervals are PID-filtered and clipped to that window. Metal allocation/free events are counted only inside it; raw XML/trace artifacts preserve resource lifetimes and backtraces. Trace-derived data is attribution-only and is never treated as zero or enforced.',
+      '- Instruments attaches to the exact post-warmup target PID while the '
+      'app emits adjacent half-second workload intervals. The parser '
+      'intersects a logged interval with the retained Metal timeline and '
+      'requires at least 0.45 s of exact overlap. GPU intervals are '
+      'PID-filtered and clipped to that window. Metal allocation/free events '
+      'are counted only inside it; raw XML/trace artifacts preserve resource '
+      'lifetimes and backtraces. Trace-derived data is attribution-only and is '
+      'never treated as zero or enforced.',
     )
     ..writeln()
     ..writeln(
-      '_Memory is Mach `phys_footprint`, not Dart heap. Retained memory is the settled native sample minus the post-warm-up pre-measurement sample. Percentiles are per-frame Flutter engine timings from profile-mode Impeller runs. In-process GPU busy is the union of Metal command-buffer execution spans observed by the Runner over the measure window; per-frame GPU divides that union by rendered frames._',
-    );
-  out
+      '_Memory is Mach `phys_footprint`, not Dart heap. Retained memory is the '
+      'settled native sample minus the post-warm-up pre-measurement sample. '
+      'Percentiles are per-frame Flutter engine timings from profile-mode '
+      'Impeller runs. In-process GPU busy is the union of Metal command-buffer '
+      'execution spans observed by the Runner over the measure window; '
+      'per-frame GPU divides that union by rendered frames._',
+    )
     ..writeln()
     ..writeln('### Regression gates')
     ..writeln();
@@ -1149,7 +1192,9 @@ List<String> _violations(
       );
       if (rasterCv > .15 || footprintCv > .15) {
         violations.add(
-          '${entry.key} is not repeatable enough (raster CV ${(rasterCv * 100).toStringAsFixed(1)}%, footprint CV ${(footprintCv * 100).toStringAsFixed(1)}%; limit 15%).',
+          '${entry.key} is not repeatable enough '
+          '(raster CV ${_percent(rasterCv * 100)}, '
+          'footprint CV ${_percent(footprintCv * 100)}; limit 15%).',
         );
       }
       final inProcessGpuFrameTimes = entry.value
@@ -1161,7 +1206,9 @@ List<String> _violations(
         final gpuCv = _coefficientOfVariation(inProcessGpuFrameTimes);
         if (gpuCv > limit) {
           violations.add(
-            '${entry.key} in-process GPU/frame is not repeatable enough (CV ${(gpuCv * 100).toStringAsFixed(1)}%; limit ${(limit * 100).toStringAsFixed(0)}%).',
+            '${entry.key} in-process GPU/frame is not repeatable enough '
+            '(CV ${_percent(gpuCv * 100)}; '
+            'limit ${(limit * 100).toStringAsFixed(0)}%).',
           );
         }
       }
@@ -1171,7 +1218,8 @@ List<String> _violations(
   for (final report in reports) {
     if (report.frameTotalMs.length < 30) {
       violations.add(
-        '${report.scenario} captured only ${report.frameTotalMs.length} frames; at least 30 are required.',
+        '${report.scenario} captured only ${report.frameTotalMs.length} '
+        'frames; at least 30 are required.',
       );
     }
     if (report.footprintMb.length < 10 ||
@@ -1183,17 +1231,20 @@ List<String> _violations(
     }
     if (report.p99Raster > 16.67) {
       violations.add(
-        '${report.scenario} raster p99 ${_ms(report.p99Raster)} exceeds the 16.67 ms frame budget.',
+        '${report.scenario} raster p99 ${_ms(report.p99Raster)} exceeds '
+        'the 16.67 ms frame budget.',
       );
     }
     if (report.retainedFootprintDelta > 64) {
       violations.add(
-        '${report.scenario} retained ${_mb(report.retainedFootprintDelta)}; limit is 64 MB.',
+        '${report.scenario} retained '
+        '${_mb(report.retainedFootprintDelta)}; limit is 64 MB.',
       );
     }
     if (report.maxFootprintStep > 64) {
       violations.add(
-        '${report.scenario} allocated ${_mb(report.maxFootprintStep)} in one sample; limit is 64 MB.',
+        '${report.scenario} allocated ${_mb(report.maxFootprintStep)} '
+        'in one sample; limit is 64 MB.',
       );
     }
   }
@@ -1210,12 +1261,16 @@ List<String> _incompleteScenarios(
     counts.update(report.scenario, (count) => count + 1, ifAbsent: () => 1);
   }
   final expected = expectedScenarios.toSet();
+  String shortfallOf(String scenario) {
+    final count = counts[scenario];
+    final state = count == null ? 'missing' : 'incomplete';
+    return '$scenario is $state: ${count ?? 0} successful reports; '
+        '$minimumRepetitions required.';
+  }
+
   final incomplete = <String>[
     for (final scenario in expectedScenarios)
-      if ((counts[scenario] ?? 0) < minimumRepetitions)
-        '$scenario is ${counts[scenario] == null ? 'missing' : 'incomplete'}: '
-            '${counts[scenario] ?? 0} successful reports; '
-            '$minimumRepetitions required.',
+      if ((counts[scenario] ?? 0) < minimumRepetitions) shortfallOf(scenario),
   ];
   for (final entry in counts.entries) {
     if (!expected.contains(entry.key) && entry.value < minimumRepetitions) {
@@ -1229,6 +1284,7 @@ List<String> _incompleteScenarios(
 }
 
 String _ms(double value) => '${value.toStringAsFixed(2)} ms';
+String _percent(double value) => '${value.toStringAsFixed(1)}%';
 String _mb(double value) => '${value.toStringAsFixed(1)} MB';
 String _signedMs(double value) =>
     '${value >= 0 ? '+' : ''}${value.toStringAsFixed(2)} ms';

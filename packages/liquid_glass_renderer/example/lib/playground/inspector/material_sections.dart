@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:liquid_glass_renderer_example/playground/inspector/grouped_list.dart';
 import 'package:liquid_glass_renderer_example/playground/playground_state.dart';
 
-/// Refraction and lighting controls for the layer-wide settings.
+/// Refraction controls for the layer-wide settings, and the lit rim of a
+/// direct appearance.
 class MaterialSections extends StatelessWidget {
   const MaterialSections({required this.material, super.key});
 
@@ -16,7 +17,7 @@ class MaterialSections extends StatelessWidget {
     return ValueListenableBuilder(
       valueListenable: material,
       builder: (context, value, _) {
-        final settings = value.settings;
+        final settings = value.custom;
         void edit(LiquidGlassSettings next) =>
             material.value = material.value.withSettings(next);
 
@@ -46,28 +47,35 @@ class MaterialSections extends StatelessWidget {
                 ),
                 SliderRow(
                   title: 'Backdrop Shrink',
-                  value: settings.backdropShrink,
+                  value: settings.lens.shrink,
                   min: 0,
                   max: 0.5,
                   format: (v) => v.toStringAsFixed(2),
-                  onChanged: (v) => edit(settings.copyWith(backdropShrink: v)),
+                  onChanged: (v) => edit(
+                    settings.copyWith(lens: settings.lens.copyWith(shrink: v)),
+                  ),
                 ),
                 SliderRow(
                   title: 'Dispersion',
-                  value: dispersionToTrack(settings.dispersion),
+                  value: dispersionToTrack(settings.lens.dispersion),
                   min: -1,
                   max: 1,
                   format: (t) => trackToDispersion(t).toStringAsFixed(3),
-                  onChanged: (t) =>
-                      edit(settings.copyWith(dispersion: trackToDispersion(t))),
+                  onChanged: (t) => edit(
+                    settings.copyWith(
+                      lens: settings.lens.copyWith(
+                        dispersion: trackToDispersion(t),
+                      ),
+                    ),
+                  ),
                 ),
                 SliderRow(
                   title: 'Blur',
-                  value: settings.frost,
+                  value: settings.blur ?? 0,
                   min: 0,
                   max: 30,
-                  format: _points,
-                  onChanged: (v) => edit(settings.copyWith(frost: v)),
+                  format: (v) => settings.blur == null ? 'iOS 27' : _points(v),
+                  onChanged: (v) => edit(settings.copyWith(blur: v)),
                 ),
                 SwitchRow(
                   title: 'Fit Small Shapes',
@@ -77,37 +85,48 @@ class MaterialSections extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
-            InspectorCard(
-              header: 'Lighting',
-              children: [
-                SliderRow(
-                  title: 'Glint',
-                  value: settings.highlight,
-                  min: 0,
-                  max: 2,
-                  format: (v) => v.toStringAsFixed(2),
-                  onChanged: (v) => edit(settings.copyWith(highlight: v)),
-                ),
-                SliderRow(
-                  title: 'Border',
-                  value: settings.contourStrength,
-                  min: 0,
-                  max: 1,
-                  format: (v) => v.toStringAsFixed(2),
-                  onChanged: (v) => edit(settings.copyWith(contourStrength: v)),
-                ),
-                SliderRow(
-                  title: 'Inner Shadow',
-                  value: settings.bevelShadowStrength,
-                  min: 0,
-                  max: 1,
-                  format: (v) => v.toStringAsFixed(2),
-                  onChanged: (v) =>
-                      edit(settings.copyWith(bevelShadowStrength: v)),
-                ),
-              ],
-            ),
+            if (settings.colorModel
+                case final LiquidGlassDirectColorModel direct) ...[
+              const SizedBox(height: 28),
+              InspectorCard(
+                header: 'Lighting',
+                children: [
+                  SliderRow(
+                    title: 'Glint',
+                    value: direct.glintStrength ?? _regularRim.glint,
+                    min: 0,
+                    max: 2,
+                    format: (v) => v.toStringAsFixed(2),
+                    onChanged: (v) => material.value = value.withColorModel(
+                      _rimOf(direct, glint: v),
+                    ),
+                  ),
+                  SliderRow(
+                    title: 'Contour',
+                    value:
+                        direct.contourStrength ??
+                        _regularRim.contourIn(value.brightness),
+                    min: 0,
+                    max: 1,
+                    format: (v) => v.toStringAsFixed(2),
+                    onChanged: (v) => material.value = value.withColorModel(
+                      _rimOf(direct, contour: v),
+                    ),
+                  ),
+                  SliderRow(
+                    title: 'Inner Shadow',
+                    value:
+                        direct.bevelShadowStrength ?? _regularRim.bevelShadow,
+                    min: 0,
+                    max: 1,
+                    format: (v) => v.toStringAsFixed(2),
+                    onChanged: (v) => material.value = value.withColorModel(
+                      _rimOf(direct, bevelShadow: v),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 28),
           ],
         );
@@ -117,6 +136,33 @@ class MaterialSections extends StatelessWidget {
 }
 
 String _points(double value) => '${value.toStringAsFixed(1)} pt';
+
+// The rim a direct color model lights where it names no strength: regular
+// glass's, shown on the sliders until one is moved.
+const _regularRim = (
+  glint: 0.6,
+  bevelShadow: 0.036,
+  contourIn: _regularContour,
+);
+
+double _regularContour(Brightness brightness) =>
+    brightness == Brightness.dark ? 0.88 : 0.43;
+
+// [direct] with the rim strengths given in place of its own.
+LiquidGlassColorModel _rimOf(
+  LiquidGlassDirectColorModel direct, {
+  double? glint,
+  double? contour,
+  double? bevelShadow,
+}) => LiquidGlassColorModel.direct(
+  saturation: direct.saturation,
+  transmissionGamma: direct.transmissionGamma,
+  vibrancy: direct.vibrancy,
+  glintStrength: glint ?? direct.glintStrength,
+  contourStrength: contour ?? direct.contourStrength,
+  contourDirectionality: direct.contourDirectionality,
+  bevelShadowStrength: bevelShadow ?? direct.bevelShadowStrength,
+);
 
 /// Largest dispersion on the slider. At ±2 one channel no longer refracts and
 /// the other refracts twice as far; beyond it the channels cross over.

@@ -1,242 +1,202 @@
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
 import 'package:liquid_glass_renderer/src/rendering/consolidated_fake_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
+import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 
 void main() {
-  testWidgets('Layer -> Glass -> Glass paints shapes in tree order', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'Layer -> Glass -> Glass paints shapes in tree order, and moved draws '
+    'what it draws laid out there',
+    (
+      tester,
+    ) async {
+      useView(tester, const Size(500, 500));
 
-    final captureKey = GlobalKey();
+      final captureKey = GlobalKey();
 
-    await tester.pumpWidget(
-      _buildScene(
-        offset: Offset.zero,
-        captureKey: captureKey,
-      ),
-    );
-    await _pumpUntilAllGlassReady(tester);
-    await tester.pump();
+      await tester.pumpWidget(
+        _buildScene(
+          offset: Offset.zero,
+          captureKey: captureKey,
+        ),
+      );
+      await _pumpUntilAllGlassReady(tester);
+      await tester.pump();
 
-    final layers = tester.allRenderObjects
-        .whereType<RenderLiquidGlassLayer>()
-        .toSet()
-        .toList();
-    expect(layers, hasLength(2));
-    expect(
-      layers.expand((layer) => layer.link.shapes.map((shape) => shape.size)),
-      containsAllInOrder(const [Size(260, 180), Size(180, 120)]),
-      reason:
-          'Nested materials need ordered passes; siblings still share '
-          'a pass. Combining nested shapes would erase the inner material.',
-    );
+      final layers = tester.allRenderObjects
+          .whereType<RenderLiquidGlassLayer>()
+          .toSet()
+          .toList();
+      expect(layers, hasLength(2));
+      expect(
+        layers.expand(
+          (layer) => layer.link.geometries.map((shape) => shape.size),
+        ),
+        containsAllInOrder(const [Size(260, 180), Size(180, 120)]),
+        reason:
+            'Nested materials need ordered passes; siblings still share '
+            'a pass. Combining nested shapes would erase the inner material.',
+      );
 
-    await tester.pumpWidget(
-      _buildScene(
-        offset: const Offset(80, 42),
-        captureKey: captureKey,
-      ),
-    );
-    tester.binding.scheduleFrame();
-    await tester.pump();
+      await tester.pumpWidget(
+        _buildScene(
+          offset: const Offset(80, 42),
+          captureKey: captureKey,
+        ),
+      );
+      tester.binding.scheduleFrame();
+      await tester.pump();
 
-    final moved = await _capture(captureKey);
-    addTearDown(moved.dispose);
-    await expectMacOSGolden(moved, 'goldens/nested_layer_moved.png');
-  }, skip: skipProperGlassTests, tags: 'golden');
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(movedImage, 'goldens/nested_layer_moved.png');
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOut = await _laidOut(
+        tester,
+        _buildScene(offset: const Offset(80, 42), captureKey: captureKey),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
+    },
+    skip: skipProperGlassTests,
+    tags: 'golden',
+  );
 
-  testWidgets('nested layer static destination matches the moved frame', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+  testWidgets(
+    'inner layer follows a moving outer layer and draws what it draws laid '
+    'out there',
+    (tester) async {
+      useView(tester, const Size(500, 500));
 
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildScene(
-        offset: const Offset(80, 42),
-        captureKey: captureKey,
-      ),
-    );
-    await _pumpUntilAllGlassReady(tester);
-    await tester.pump();
+      final captureKey = GlobalKey();
+      await tester.pumpWidget(
+        _buildLayerInLayerScene(
+          offset: Offset.zero,
+          captureKey: captureKey,
+        ),
+      );
+      await _pumpUntilAllGlassReady(tester);
+      await tester.pump();
+      expect(
+        tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet(),
+        hasLength(2),
+      );
+      final initialInnerPaints = _nestedLayerPaintCount(tester);
 
-    final image = await _capture(captureKey);
-    addTearDown(image.dispose);
-    await expectMacOSGolden(image, 'goldens/nested_layer_moved.png');
-  }, skip: skipGoldenTests, tags: 'golden');
+      await tester.pumpWidget(
+        _buildLayerInLayerScene(
+          offset: const Offset(80, 42),
+          captureKey: captureKey,
+        ),
+      );
+      tester.binding.scheduleFrame();
+      await tester.pump();
 
-  testWidgets('inner layer follows a moving outer layer', (tester) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+      expect(
+        _nestedLayerPaintCount(tester),
+        initialInnerPaints,
+        reason:
+            'A nested layer moving with its retained ancestor must only '
+            'refresh its frame-owned coordinates, not repaint its render '
+            'object.',
+      );
 
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildLayerInLayerScene(
-        offset: Offset.zero,
-        captureKey: captureKey,
-      ),
-    );
-    await _pumpUntilAllGlassReady(tester);
-    await tester.pump();
-    expect(
-      tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().toSet(),
-      hasLength(2),
-    );
-    final initialInnerPaints = _nestedLayerPaintCount(tester);
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(movedImage, 'goldens/layer_in_layer_moved.png');
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOut = await _laidOut(
+        tester,
+        _buildLayerInLayerScene(
+          offset: const Offset(80, 42),
+          captureKey: captureKey,
+        ),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
+    },
+    skip: skipProperGlassTests,
+    tags: 'golden',
+  );
 
-    await tester.pumpWidget(
-      _buildLayerInLayerScene(
-        offset: const Offset(80, 42),
-        captureKey: captureKey,
-      ),
-    );
-    tester.binding.scheduleFrame();
-    await tester.pump();
+  testWidgets(
+    'a nested scrolling layer draws, on its first scroll frame and the next, '
+    'what it draws laid out at that offset',
+    (
+      tester,
+    ) async {
+      useView(tester, const Size(500, 500));
 
-    expect(
-      _nestedLayerPaintCount(tester),
-      initialInnerPaints,
-      reason:
-          'A nested layer moving with its retained ancestor must only refresh '
-          'its frame-owned coordinates, not repaint its render object.',
-    );
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final captureKey = GlobalKey();
+      await tester.pumpWidget(
+        _buildScrollingScene(
+          controller: controller,
+          captureKey: captureKey,
+          fake: true,
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
 
-    final moved = await _capture(captureKey);
-    addTearDown(moved.dispose);
-    await expectMacOSGolden(moved, 'goldens/layer_in_layer_moved.png');
-  }, skip: skipProperGlassTests, tags: 'golden');
+      controller.jumpTo(220);
+      await tester.pump();
 
-  testWidgets('layer-in-layer static destination golden', (tester) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildLayerInLayerScene(
-        offset: const Offset(80, 42),
-        captureKey: captureKey,
-      ),
-    );
-    await _pumpUntilAllGlassReady(tester);
-    await tester.pump();
-
-    final image = await _capture(captureKey);
-    addTearDown(image.dispose);
-    await expectMacOSGolden(image, 'goldens/layer_in_layer_moved.png');
-  }, skip: skipGoldenTests, tags: 'golden');
-
-  testWidgets('nested scrolling layer follows its retained ancestor', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final controller = ScrollController();
-    addTearDown(controller.dispose);
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildScrollingScene(
-        controller: controller,
-        captureKey: captureKey,
+      final firstImage = await _capture(captureKey);
+      addTearDown(firstImage.dispose);
+      await expectMacOSGolden(firstImage, 'goldens/nested_scrolling_layer.png');
+      final first = (await rgbaImageOf(tester, firstImage)).bytes;
+      tester.binding.scheduleFrame();
+      await tester.pump();
+      final next = (await boundaryImage(tester, find.byKey(captureKey))).bytes;
+      final laidOutController = ScrollController(initialScrollOffset: 220);
+      addTearDown(laidOutController.dispose);
+      final laidOut = await _laidOut(
+        tester,
+        _buildScrollingScene(
+          controller: laidOutController,
+          captureKey: captureKey,
+          fake: true,
+        ),
+        captureKey,
         fake: true,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-
-    controller.jumpTo(220);
-    await tester.pump();
-    tester.binding.scheduleFrame();
-    await tester.pump();
-
-    final moved = await _capture(captureKey);
-    addTearDown(moved.dispose);
-    await expectMacOSGolden(moved, 'goldens/nested_scrolling_layer.png');
-  }, skip: skipGoldenTests, tags: 'golden');
-
-  testWidgets('nested scrolling layer is correct on the first scroll frame', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final controller = ScrollController();
-    addTearDown(controller.dispose);
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildScrollingScene(
-        controller: controller,
-        captureKey: captureKey,
-        fake: true,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-
-    controller.jumpTo(220);
-    await tester.pump();
-
-    final moved = await _capture(captureKey);
-    addTearDown(moved.dispose);
-    await expectMacOSGolden(moved, 'goldens/nested_scrolling_layer.png');
-  }, skip: skipGoldenTests, tags: 'golden');
-
-  testWidgets('nested scrolling layer static destination golden', (
-    tester,
-  ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final controller = ScrollController(initialScrollOffset: 220);
-    addTearDown(controller.dispose);
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildScrollingScene(
-        controller: controller,
-        captureKey: captureKey,
-        fake: true,
-      ),
-    );
-    await tester.pump();
-    await tester.pump();
-
-    final image = await _capture(captureKey);
-    addTearDown(image.dispose);
-    await expectMacOSGolden(image, 'goldens/nested_scrolling_layer.png');
-  }, skip: skipGoldenTests, tags: 'golden');
+      );
+      for (final moved in [first, next]) {
+        expect(
+          largestDifference(moved, laidOut),
+          lessThanOrEqualTo(1),
+          reason: _laidOutReason,
+        );
+      }
+    },
+    skip: skipGoldenTests,
+    tags: 'golden',
+  );
 
   testWidgets('uniform scroll does not repaint consolidated fake layers', (
     tester,
   ) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useView(tester, const Size(500, 500));
 
     final controller = ScrollController();
     addTearDown(controller.dispose);
@@ -282,36 +242,11 @@ void main() {
     }
   });
 
-  testWidgets('nested glass scroll static destination golden', (tester) async {
-    tester.view
-      ..physicalSize = const Size(500, 500)
-      ..devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    final controller = ScrollController(initialScrollOffset: 220);
-    addTearDown(controller.dispose);
-    final captureKey = GlobalKey();
-    await tester.pumpWidget(
-      _buildNestedGlassScrollingScene(
-        controller: controller,
-        captureKey: captureKey,
-      ),
-    );
-    await _pumpUntilAllGlassReady(tester);
-    await tester.pump();
-
-    final image = await _capture(captureKey);
-    addTearDown(image.dispose);
-    await expectMacOSGolden(image, 'goldens/nested_glass_scrolling_real.png');
-  }, skip: skipGoldenTests, tags: 'golden');
-
   testWidgets(
-    'nested glass is aligned on the first scroll frame without repainting',
+    'nested glass is aligned on the first scroll frame without repainting, '
+    'and draws what it draws laid out there',
     (tester) async {
-      tester.view
-        ..physicalSize = const Size(500, 500)
-        ..devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
+      useView(tester, const Size(500, 500));
 
       final controller = ScrollController();
       addTearDown(controller.dispose);
@@ -328,14 +263,14 @@ void main() {
       final layers = tester.allRenderObjects
           .whereType<RenderLiquidGlassLayer>()
           .toSet()
-          .where((layer) => layer.attached && layer.gpuGeometryRenderer != null)
+          .where((layer) => layer.attached)
           .toList(growable: false);
       expect(layers, hasLength(2));
       final initialPaintCounts = [
         for (final layer in layers) layer.debugPaintCount,
       ];
       final initialRenderCounts = [
-        for (final layer in layers) layer.gpuGeometryRenderer!.debugRenderCount,
+        for (final layer in layers) layer.gpuGeometryRenderer.debugRenderCount,
       ];
       final scrollingLayer = layers.singleWhere(
         (layer) => layer.size == const Size(500, 500),
@@ -359,16 +294,35 @@ void main() {
         expect(
           [
             for (final layer in layers)
-              layer.gpuGeometryRenderer!.debugRenderCount,
+              layer.gpuGeometryRenderer.debugRenderCount,
           ],
           initialRenderCounts,
-          reason: 'Scroll frame at offset $offset must reuse both mattes.',
+          reason: 'Scroll frame at offset $offset must reuse both atlases.',
         );
       }
 
-      final moved = await _capture(captureKey);
-      addTearDown(moved.dispose);
-      await expectMacOSGolden(moved, 'goldens/nested_glass_scrolling_real.png');
+      final movedImage = await _capture(captureKey);
+      addTearDown(movedImage.dispose);
+      await expectMacOSGolden(
+        movedImage,
+        'goldens/nested_glass_scrolling_real.png',
+      );
+      final moved = (await rgbaImageOf(tester, movedImage)).bytes;
+      final laidOutController = ScrollController(initialScrollOffset: 220);
+      addTearDown(laidOutController.dispose);
+      final laidOut = await _laidOut(
+        tester,
+        _buildNestedGlassScrollingScene(
+          controller: laidOutController,
+          captureKey: captureKey,
+        ),
+        captureKey,
+      );
+      expect(
+        largestDifference(moved, laidOut),
+        lessThanOrEqualTo(1),
+        reason: _laidOutReason,
+      );
     },
     skip: skipProperGlassTests,
     tags: 'golden',
@@ -382,29 +336,31 @@ Widget _buildScene({required Offset offset, required GlobalKey captureKey}) {
       child: Stack(
         children: [
           const Positioned.fill(child: _GridBackground()),
-          LiquidGlassLayer(
+          RawGlassLayer(
             settings: settingsWithoutLighting.copyWith(
               refractionHeight: 24,
               refractionAmount: 52,
             ),
-            defaultAppearance: const LiquidGlassAppearance(
+            defaultAppearance: const GlassAppearance(
               tint: Color(0x4020A0FF),
+              colorModel: unlitDirect,
             ),
             child: Center(
               child: Transform.translate(
                 offset: offset,
-                child: const LiquidGlass(
-                  shape: LiquidRoundedSuperellipse(borderRadius: 48),
+                child: const RawGlass(
+                  shape: LiquidRoundedSuperellipse(radius: 48),
                   child: SizedBox(
                     width: 260,
                     height: 180,
                     child: Center(
-                      child: LiquidGlass(
-                        appearance: LiquidGlassAppearance(
+                      child: RawGlass(
+                        appearance: GlassAppearance(
                           tint: Color(0xC0FF6048),
+                          colorModel: unlitDirect,
                         ),
                         shape: LiquidRoundedSuperellipse(
-                          borderRadius: 28,
+                          radius: 28,
                         ),
                         child: ColoredBox(
                           color: Color(0xC0FF6048),
@@ -435,32 +391,34 @@ Widget _buildLayerInLayerScene({
           const Positioned.fill(child: _GridBackground()),
           Transform.translate(
             offset: offset,
-            child: LiquidGlassLayer(
+            child: RawGlassLayer(
               settings: settingsWithoutLighting.copyWith(
                 refractionHeight: 24,
                 refractionAmount: 52,
               ),
-              defaultAppearance: const LiquidGlassAppearance(
+              defaultAppearance: const GlassAppearance(
                 tint: Color(0x4020A0FF),
+                colorModel: unlitDirect,
               ),
               child: Center(
-                child: LiquidGlass(
-                  shape: const LiquidRoundedSuperellipse(borderRadius: 48),
+                child: RawGlass(
+                  shape: const LiquidRoundedSuperellipse(radius: 48),
                   child: SizedBox(
                     width: 260,
                     height: 180,
                     child: Center(
-                      child: LiquidGlassLayer(
+                      child: RawGlassLayer(
                         settings: settingsWithoutLighting.copyWith(
                           refractionHeight: 18,
                           refractionAmount: 36,
                         ),
-                        defaultAppearance: const LiquidGlassAppearance(
+                        defaultAppearance: const GlassAppearance(
                           tint: Color(0xC0FF6048),
+                          colorModel: unlitDirect,
                         ),
-                        child: const LiquidGlass(
+                        child: const RawGlass(
                           shape: LiquidRoundedSuperellipse(
-                            borderRadius: 28,
+                            radius: 28,
                           ),
                           child: ColoredBox(
                             color: Color(0xC0FF6048),
@@ -491,7 +449,7 @@ Widget _buildScrollingScene({
       child: Stack(
         children: [
           const Positioned.fill(child: _GridBackground()),
-          LiquidGlassLayer(
+          RawGlassLayer(
             fake: fake,
             settings: settingsWithoutLighting.copyWith(refractionHeight: 18),
             child: SizedBox.expand(
@@ -500,31 +458,34 @@ Widget _buildScrollingScene({
                 child: Column(
                   children: [
                     const SizedBox(height: 360),
-                    LiquidGlass.withOwnLayer(
+                    RawGlassLayer(
                       fake: fake,
                       settings: settingsWithoutLighting.copyWith(
                         refractionHeight: 18,
                         refractionAmount: 40,
                       ),
-                      appearance: const LiquidGlassAppearance(
+                      defaultAppearance: const GlassAppearance(
                         tint: Color(0x4020A0FF),
+                        colorModel: unlitDirect,
                       ),
-                      shape: const LiquidRoundedSuperellipse(borderRadius: 32),
-                      child: Container(
-                        width: 240,
-                        height: 140,
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0xffff595e), Color(0xff1982c4)],
+                      child: RawGlass(
+                        shape: const LiquidRoundedSuperellipse(radius: 32),
+                        child: Container(
+                          width: 240,
+                          height: 140,
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Color(0xffff595e), Color(0xff1982c4)],
+                            ),
                           ),
-                        ),
-                        alignment: Alignment.center,
-                        child: const Text(
-                          'nested',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            'nested',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -552,14 +513,15 @@ Widget _buildNestedGlassScrollingScene({
       child: Stack(
         children: [
           const Positioned.fill(child: _GridBackground()),
-          LiquidGlassLayer(
+          RawGlassLayer(
             fake: fake,
             settings: settingsWithoutLighting.copyWith(
               refractionHeight: 22,
               refractionAmount: 44,
             ),
-            defaultAppearance: const LiquidGlassAppearance(
+            defaultAppearance: const GlassAppearance(
               tint: Color(0x4020A0FF),
+              colorModel: unlitDirect,
             ),
             child: SizedBox.expand(
               child: CustomScrollView(
@@ -569,44 +531,47 @@ Widget _buildNestedGlassScrollingScene({
                     child: Column(
                       children: [
                         const SizedBox(height: 340),
-                        LiquidGlass(
+                        RawGlass(
                           shape: const LiquidRoundedSuperellipse(
-                            borderRadius: 36,
+                            radius: 36,
                           ),
                           child: SizedBox(
                             width: 300,
                             height: 180,
                             child: Center(
-                              child: LiquidGlass.withOwnLayer(
+                              child: RawGlassLayer(
                                 fake: fake,
                                 settings: settingsWithoutLighting.copyWith(
                                   refractionHeight: 16,
                                   refractionAmount: 32,
                                 ),
-                                appearance: const LiquidGlassAppearance(
+                                defaultAppearance: const GlassAppearance(
                                   tint: Color(0x80FF6048),
+                                  colorModel: unlitDirect,
                                 ),
-                                shape: const LiquidRoundedSuperellipse(
-                                  borderRadius: 24,
-                                ),
-                                child: Container(
-                                  width: 150,
-                                  height: 90,
-                                  decoration: const BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        Color(0xffffca3a),
-                                        Color(0xff1982c4),
-                                      ],
-                                    ),
+                                child: RawGlass(
+                                  shape: const LiquidRoundedSuperellipse(
+                                    radius: 24,
                                   ),
-                                  alignment: Alignment.center,
-                                  child: const Text(
-                                    'nested',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
+                                  child: Container(
+                                    width: 150,
+                                    height: 90,
+                                    decoration: const BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [
+                                          Color(0xffffca3a),
+                                          Color(0xff1982c4),
+                                        ],
+                                      ),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: const Text(
+                                      'nested',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -663,6 +628,28 @@ Future<ui.Image> _capture(GlobalKey key) async {
   return boundary.toImage();
 }
 
+const _laidOutReason =
+    'A frame moved into place draws what the scene built there draws, but '
+    'for a level where the two atlases lie apart in their pages.';
+
+/// The pixels [scene] draws built in place from the start.
+Future<Uint8List> _laidOut(
+  WidgetTester tester,
+  Widget scene,
+  GlobalKey captureKey, {
+  bool fake = false,
+}) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(scene);
+  if (fake) {
+    await tester.pump();
+  } else {
+    await _pumpUntilAllGlassReady(tester);
+  }
+  await tester.pump();
+  return (await boundaryImage(tester, find.byKey(captureKey))).bytes;
+}
+
 Future<void> _pumpUntilAllGlassReady(WidgetTester tester) async {
   for (var frame = 0; frame < 60; frame++) {
     final scopes = tester.widgetList<LiquidGlassRenderScope>(
@@ -670,10 +657,9 @@ Future<void> _pumpUntilAllGlassReady(WidgetTester tester) async {
     );
     final layers = tester.allRenderObjects
         .whereType<RenderLiquidGlassLayer>()
-        .where((layer) => layer.attached)
-        .where((layer) => layer.gpuGeometryRenderer != null);
+        .where((layer) => layer.attached);
     if (scopes.isNotEmpty &&
-        scopes.every((scope) => !scope.useFake) &&
+        scopes.every((scope) => !scope.fake) &&
         layers.isNotEmpty) {
       return;
     }

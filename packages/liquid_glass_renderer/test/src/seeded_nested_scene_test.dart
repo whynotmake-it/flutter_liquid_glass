@@ -1,14 +1,17 @@
-import 'dart:io';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/internal/multi_shader_builder.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_appearance.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_color_model.dart';
+import 'package:liquid_glass_renderer/src/painting/glass_optics.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
-import 'package:liquid_glass_renderer/src/shaders.dart';
+import 'package:liquid_glass_renderer/src/rendering/shader_programs.dart';
+import 'package:liquid_glass_renderer/src/rendering/shaders.dart';
+import 'package:liquid_glass_renderer/src/widgets/liquid_glass_render_scope.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 import 'submitted_scene_binding.dart';
@@ -37,59 +40,22 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
           ..captured = null
           ..captureWidth = 240
           ..captureHeight = 200;
-        tester.view
-          ..physicalSize = const Size(240, 200)
-          ..devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
+        useView(tester, const Size(240, 200));
         final translation = ValueNotifier<Offset>(Offset.zero);
         addTearDown(translation.dispose);
         final opacity = AnimationController(vsync: tester, value: 1);
         addTearDown(opacity.dispose);
 
         await tester.runAsync(
-          () => MultiShaderBuilder.precacheShaders([
-            ShaderKeys.fakeGlassSurface,
-            ShaderKeys.liquidGlassRender,
-            ShaderKeys.liquidGlassMaterialRender,
-            ShaderKeys.liquidGlassTintRender,
+          () => GlassShaderPrograms.precacheShaders([
+            ShaderProgram.fakeGlassSurface.key,
           ]),
         );
 
-        Future<Uint8List> capture({String? label}) async {
-          binding
-            ..captured = null
-            ..captureNextScene = true
-            ..scheduleFrame();
-          await tester.pump();
-          expect(binding.captureNextScene, isFalse);
-          expect(binding.captured, isNotNull);
-          final image = (await tester.runAsync(() => binding.captured!))!;
-          try {
-            expect(image.width, 240);
-            expect(image.height, 200);
-            if (!fake && label != null) {
-              await tester.runAsync(() async {
-                final png = await image.toByteData(
-                  format: ui.ImageByteFormat.png,
-                );
-                await File(
-                  '${Directory.systemTemp.path}/nested-$label.png',
-                ).writeAsBytes(png!.buffer.asUint8List());
-              });
-            }
-            final bytes = (await tester.runAsync(image.toByteData))!;
-            final result = Uint8List.fromList(
-              bytes.buffer.asUint8List(
-                bytes.offsetInBytes,
-                bytes.lengthInBytes,
-              ),
-            );
-            expect(result.length, 240 * 200 * 4);
-            return result;
-          } finally {
-            image.dispose();
-            binding.captured = null;
-          }
+        Future<Uint8List> capture() async {
+          final frame = await binding.nextFramePixels(tester);
+          expect((frame.width, frame.height), (240, 200));
+          return frame.bytes;
         }
 
         // This reference contains no glass or opacity subtree at all.
@@ -116,7 +82,7 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
             );
             expect(scopes.length, greaterThanOrEqualTo(2));
             expect(
-              scopes.every((scope) => !scope.consolidatesFakeBackdrop),
+              scopes.every((scope) => !scope.fake),
               isTrue,
               reason: 'Both nested material passes must actually be real.',
             );
@@ -128,19 +94,19 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
         await mount();
         final originalStatic = await capture();
         translation.value = movedOffset;
-        final originalMoved = await capture(label: 'opaque');
+        final originalMoved = await capture();
         _expectPixels(
           await capture(),
           originalMoved,
           'original moved scene stays stable on the following frame',
         );
         expect(
-          _maxDifference(originalStatic, originalMoved),
+          largestDifference(originalStatic, originalMoved),
           greaterThan(10),
           reason: 'The translation must visibly change the reference scene.',
         );
         expect(
-          _maxDifference(originalStatic, background),
+          largestDifference(originalStatic, background),
           greaterThan(10),
           reason: 'An empty or invisible fixture must not pass.',
         );
@@ -164,10 +130,10 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
             .toList();
         final counts = [
           for (final renderer in renderers)
-            renderer.gpuGeometryRenderer?.debugRenderCount,
+            renderer.gpuGeometryRenderer.debugRenderCount,
         ];
         opacity.value = 0.5;
-        final half = await capture(label: 'half');
+        final half = await capture();
         final expectedHalf = Uint8List(originalMoved.length);
         for (var i = 0; i < expectedHalf.length; i++) {
           expectedHalf[i] =
@@ -206,7 +172,7 @@ void runSeededNestedTests(SubmittedSceneCapture binding) {
         expect(
           [
             for (final renderer in renderers)
-              renderer.gpuGeometryRenderer?.debugRenderCount,
+              renderer.gpuGeometryRenderer.debugRenderCount,
           ],
           counts,
           reason: 'Alpha-only animation must not rebuild nested geometry.',
@@ -235,14 +201,19 @@ Widget _scene(Widget foreground) => MediaQuery(
 );
 
 Widget _nestedForeground(bool fake, ValueNotifier<Offset> translation) =>
-    LiquidGlassLayer(
+    RawGlassLayer(
       fake: fake,
-      settings: const LiquidGlassSettings(
+      settings: const GlassOptics(
         refractionHeight: 18,
-        frost: 4,
-        highlight: 0,
+        blur: 4,
       ),
-      defaultAppearance: const LiquidGlassAppearance(tint: Color(0x4020A0FF)),
+      defaultAppearance: const GlassAppearance(
+        tint: Color(0x4020A0FF),
+        colorModel: GlassColorModel.direct(
+          brightness: Brightness.light,
+          glintStrength: 0,
+        ),
+      ),
       child: Stack(
         children: [
           Positioned(
@@ -252,16 +223,20 @@ Widget _nestedForeground(bool fake, ValueNotifier<Offset> translation) =>
               valueListenable: translation,
               builder: (_, offset, child) =>
                   Transform.translate(offset: offset, child: child),
-              child: const LiquidGlass(
-                shape: LiquidRoundedRectangle(borderRadius: 24),
+              child: const RawGlass(
+                shape: LiquidRoundedRectangle(radius: 24),
                 child: SizedBox(
                   width: 140,
                   height: 110,
                   child: Center(
-                    child: LiquidGlass(
-                      shape: LiquidRoundedRectangle(borderRadius: 16),
-                      appearance: LiquidGlassAppearance(
+                    child: RawGlass(
+                      shape: LiquidRoundedRectangle(radius: 16),
+                      appearance: GlassAppearance(
                         tint: Color(0xC0FF6048),
+                        colorModel: GlassColorModel.direct(
+                          brightness: Brightness.light,
+                          glintStrength: 0,
+                        ),
                       ),
                       child: ColoredBox(
                         color: Color(0xC0FF6048),
@@ -315,15 +290,6 @@ void _expectPixels(
         'max=$maxError at (${worstIndex ~/ 4 % 240},'
         '${worstIndex ~/ 4 ~/ 240}) channel=${worstIndex % 4}.',
   );
-}
-
-int _maxDifference(Uint8List a, Uint8List b) {
-  var result = 0;
-  for (var i = 0; i < a.length; i++) {
-    final difference = (a[i] - b[i]).abs();
-    if (difference > result) result = difference;
-  }
-  return result;
 }
 
 class _Background extends CustomPainter {

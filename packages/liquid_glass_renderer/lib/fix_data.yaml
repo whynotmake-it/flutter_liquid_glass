@@ -1,0 +1,250 @@
+# Format: https://github.com/flutter/flutter/blob/master/docs/contributing/Data-driven-Fixes.md
+# Checked against test_fixes/: run `melos run fix-data` after changing it.
+#
+# What dart fix cannot express is listed under "Upgrading from 1.0.0-dev.2 or
+# dev.3" in README.md.
+version: 1
+transforms:
+  - title: 'Import debugPaintLiquidGlassGeometry from rendering.dart'
+    date: 2026-11-13
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      variable: 'debugPaintLiquidGlassGeometry'
+    changes:
+      - kind: 'replacedBy'
+        newElement:
+          uris: ['rendering.dart']
+          variable: 'debugPaintLiquidGlassGeometry'
+
+  - title: 'Use LiquidGlassLayer.settingsOf'
+    date: 2026-11-13
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      method: 'of'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'replacedBy'
+        newElement:
+          uris: ['liquid_glass_renderer.dart']
+          method: 'settingsOf'
+          inClass: 'LiquidGlassLayer'
+          static: true
+
+  - title: 'Remove useBackdropGroup and backdropKey'
+    date: 2026-11-13
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: ''
+      inClass: 'LiquidGlassLayer'
+    changes:
+      - kind: 'removeParameter'
+        name: 'useBackdropGroup'
+      - kind: 'removeParameter'
+        name: 'backdropKey'
+
+  - title: 'Remove useBackdropGroup and backdropKey'
+    date: 2026-11-13
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'auto'
+      inClass: 'LiquidGlass'
+    changes:
+      - kind: 'removeParameter'
+        name: 'useBackdropGroup'
+      - kind: 'removeParameter'
+        name: 'backdropKey'
+
+  - title: 'Remove useBackdropGroup and backdropKey'
+    date: 2026-11-13
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'withOwnLayer'
+      inClass: 'LiquidGlass'
+    changes:
+      - kind: 'removeParameter'
+        name: 'useBackdropGroup'
+      - kind: 'removeParameter'
+        name: 'backdropKey'
+
+  - title: 'Rename to ios27Regular'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'ios27RegularLight'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27Regular'
+
+  - title: 'Rename to ios27Regular'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'ios27RegularDark'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27Regular'
+
+  - title: 'Remove brightness: the theme gives it'
+    date: 2026-12-01
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'ios27Regular'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'removeParameter'
+        name: 'brightness'
+
+  - title: 'Rename to ios27Regular, which takes its brightness from the theme'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'ios27'
+      inClass: 'LiquidGlassColorModel'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27Regular'
+      - kind: 'removeParameter'
+        name: 'brightness'
+
+  - title: 'Rename to radius'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: ''
+      inClass: 'LiquidRoundedSuperellipse'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'borderRadius'
+        newName: 'radius'
+
+  - title: 'Rename to radius'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: ''
+      inClass: 'LiquidRoundedRectangle'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'borderRadius'
+        newName: 'radius'
+
+  - title: 'Rename to radius'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      method: 'copyWith'
+      inClass: 'LiquidRoundedRectangle'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'borderRadius'
+        newName: 'radius'
+
+  - title: 'Use precacheLiquidGlass'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      method: 'precache'
+      inClass: 'LiquidGlass'
+    changes:
+      - kind: 'replacedBy'
+        newElement:
+          uris: ['liquid_glass_renderer.dart']
+          function: 'precacheLiquidGlass'
+
+  - title: 'Use LiquidGlass'
+    date: 2026-11-17
+    element:
+      uris: ['liquid_glass_renderer.dart']
+      constructor: 'grouped'
+      inClass: 'LiquidGlass'
+    changes:
+      - kind: 'rename'
+        newName: ''
+
+  - title: 'Rename to fadeColor and lineColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'hard'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'fade'
+        newName: 'fadeColor'
+      - kind: 'renameParameter'
+        oldName: 'line'
+        newName: 'lineColor'
+
+  - title: 'Rename to fadeColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'soft'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'fade'
+        newName: 'fadeColor'
+
+  - title: 'Rename to fadeColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'fade'
+      inClass: 'LiquidGlassFrostBand'
+    changes:
+      - kind: 'rename'
+        newName: 'fadeColor'
+
+  - title: 'Rename to lineColor'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'line'
+      inClass: 'LiquidGlassHardFrostBand'
+    changes:
+      - kind: 'rename'
+        newName: 'lineColor'
+
+  - title: 'Rename to contentBlurSigma'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: ''
+      inClass: 'LiquidGlassLayerFrame'
+    changes:
+      - kind: 'renameParameter'
+        oldName: 'blur'
+        newName: 'contentBlurSigma'
+
+  - title: 'Rename to contentBlurSigma'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      field: 'blur'
+      inClass: 'LiquidGlassLayerFrame'
+    changes:
+      - kind: 'rename'
+        newName: 'contentBlurSigma'
+
+  - title: 'Rename to ios27SwitchThumb'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'ios27Knob'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27SwitchThumb'
+
+  - title: 'Rename to ios27SliderThumb'
+    date: 2026-12-15
+    element:
+      uris: ['liquid_glass_renderer.dart', 'painting.dart']
+      constructor: 'ios27Thumb'
+      inClass: 'LiquidGlassSettings'
+    changes:
+      - kind: 'rename'
+        newName: 'ios27SliderThumb'

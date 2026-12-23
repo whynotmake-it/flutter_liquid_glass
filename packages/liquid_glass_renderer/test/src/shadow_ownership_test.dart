@@ -1,32 +1,33 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
-import 'package:liquid_glass_renderer/src/glass_shadow.dart';
-import 'package:liquid_glass_renderer/src/internal/render_liquid_glass_geometry.dart';
-import 'package:liquid_glass_renderer/src/liquid_glass.dart';
+import 'package:liquid_glass_renderer/src/painting/liquid_glass_shadow.dart';
+import 'package:liquid_glass_renderer/src/rendering/liquid_glass.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_layer.dart';
 import 'package:liquid_glass_renderer/src/rendering/liquid_glass_render_object.dart';
+import 'package:liquid_glass_renderer/src/rendering/render_liquid_glass_geometry.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass.dart';
+import 'package:liquid_glass_renderer/src/widgets/raw_glass_layer.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'shared.dart';
 import 'submitted_scene_binding.dart';
 
 late SubmittedSceneBinding _binding;
 
-const _shadow = BoxShadow(
+const _shadow = ShapeShadow(
   color: Color(0x99000000),
   offset: Offset(0, 8),
   blurRadius: 8,
 );
 
-const _sideShadow = BoxShadow(
+const _sideShadow = ShapeShadow(
   color: Color(0x99000000),
   offset: Offset(8, 0),
   blurRadius: 8,
 );
 
-const _negativeSpreadShadow = BoxShadow(
-  color: Color(0xFF000000),
+const _negativeSpreadShadow = ShapeShadow(
   blurRadius: 16,
   spreadRadius: -8,
 );
@@ -39,17 +40,16 @@ enum _Reveal {
 
 Widget _scene({
   required bool grouped,
-  List<BoxShadow> shadows = const [_shadow],
+  List<ShapeShadow> shadows = const [_shadow],
   bool fake = false,
   bool layerVisible = true,
   bool shapeVisible = true,
   bool reparent = false,
   Key? shapeKey,
 }) {
-  final buildGlass = grouped ? LiquidGlass.grouped : LiquidGlass.new;
-  final shape = buildGlass(
+  final shape = RawGlass(
     key: shapeKey,
-    shape: const LiquidRoundedRectangle(borderRadius: 12),
+    shape: const LiquidRoundedRectangle(radius: 12),
     shadows: shadows,
     child: const SizedBox(width: 64, height: 64),
   );
@@ -69,9 +69,10 @@ Widget _scene({
       child: SizedBox.expand(
         child: Offstage(
           offstage: !layerVisible,
-          child: LiquidGlassLayer(
+          child: RawGlassLayer(
             fake: fake,
             settings: settingsWithoutLighting,
+            defaultAppearance: appearanceWithoutLighting,
             child: groupedGlass,
           ),
         ),
@@ -82,12 +83,12 @@ Widget _scene({
 
 Widget _twoShapeScene({
   required bool fake,
-  required List<BoxShadow> shadows,
+  required List<ShapeShadow> shadows,
   required bool curvedClip,
   GlobalKey? clipKey,
 }) {
-  final first = LiquidGlass(
-    shape: const LiquidRoundedRectangle(borderRadius: 12),
+  final first = RawGlass(
+    shape: const LiquidRoundedRectangle(radius: 12),
     shadows: shadows,
     child: const SizedBox(width: 64, height: 64),
   );
@@ -106,17 +107,18 @@ Widget _twoShapeScene({
     home: ColoredBox(
       color: Colors.white,
       child: SizedBox.expand(
-        child: LiquidGlassLayer(
+        child: RawGlassLayer(
           fake: fake,
           settings: settingsWithoutLighting,
+          defaultAppearance: appearanceWithoutLighting,
           child: Stack(
             children: [
               Positioned(left: 32, top: 48, child: clipped),
               Positioned(
                 left: 160,
                 top: 48,
-                child: LiquidGlass(
-                  shape: const LiquidRoundedRectangle(borderRadius: 12),
+                child: RawGlass(
+                  shape: const LiquidRoundedRectangle(radius: 12),
                   shadows: shadows,
                   child: const SizedBox(width: 64, height: 64),
                 ),
@@ -133,8 +135,8 @@ Widget _retainedMotionScene({
   required bool fake,
   required ValueListenable<Offset> offset,
 }) {
-  Widget shape() => const LiquidGlass(
-    shape: LiquidRoundedRectangle(borderRadius: 12),
+  Widget shape() => const RawGlass(
+    shape: LiquidRoundedRectangle(radius: 12),
     shadows: [_shadow],
     child: SizedBox(width: 64, height: 64),
   );
@@ -151,9 +153,10 @@ Widget _retainedMotionScene({
     home: ColoredBox(
       color: Colors.white,
       child: SizedBox.expand(
-        child: LiquidGlassLayer(
+        child: RawGlassLayer(
           fake: fake,
           settings: settingsWithoutLighting,
+          defaultAppearance: appearanceWithoutLighting,
           child: Stack(
             children: [
               Positioned(
@@ -201,18 +204,12 @@ void _expectPixelEqual(
   );
 }
 
+/// The next frame, or with [scene] the first frame of it.
 Future<Uint8List> _capture(WidgetTester tester, [Widget? scene]) async {
-  _binding.captureNextScene = true;
-  if (scene != null) {
-    await tester.pumpWidget(scene);
-  } else {
-    _binding.scheduleFrame();
-    await tester.pump();
-  }
-  final image = await tester.runAsync(() => _binding.captured!);
-  final data = await tester.runAsync(() => image!.toByteData());
-  image!.dispose();
-  return Uint8List.fromList(data!.buffer.asUint8List());
+  if (scene == null) return _binding.nextFrameBytes(tester);
+  _binding.armCapture();
+  await tester.pumpWidget(scene);
+  return (await _binding.capturedPixels(tester)).bytes;
 }
 
 Future<void> _warm(
@@ -220,13 +217,10 @@ Future<void> _warm(
   Widget scene, {
   Size viewport = const Size(160, 160),
 }) async {
-  tester.view
-    ..physicalSize = viewport
-    ..devicePixelRatio = 1;
+  useView(tester, viewport);
   _binding
     ..captureWidth = viewport.width.toInt()
     ..captureHeight = viewport.height.toInt();
-  addTearDown(tester.view.reset);
   await _binding.setSurfaceSize(viewport);
   addTearDown(() => _binding.setSurfaceSize(null));
   await tester.pumpWidget(scene);
@@ -234,9 +228,6 @@ Future<void> _warm(
     await tester.pump(const Duration(milliseconds: 16));
   }
 }
-
-RenderLiquidGlassLayer _layer(WidgetTester tester) =>
-    tester.allRenderObjects.whereType<RenderLiquidGlassLayer>().last;
 
 /// Runs a test body with real blurred shadows: assertions sample pixels only
 /// a blurred shadow can reach, and the default hard-edged test shadows would
@@ -277,12 +268,13 @@ void main() {
             tester,
             _scene(grouped: grouped, shapeKey: shapeKey),
           );
-          expect(find.byType(GlassShadow), findsNothing);
           final glass = tester.allRenderObjects
               .whereType<RenderLiquidGlass>()
-              .where((renderObject) => renderObject.layerShadows.isNotEmpty);
-          expect(glass.last.layerShadows, hasLength(1));
-          expect(glass.last.layerShadows.single, _shadow);
+              .where(
+                (renderObject) => renderObject.shadows?.isNotEmpty ?? false,
+              );
+          expect(glass.last.shadows, hasLength(1));
+          expect(glass.last.shadows!.single, _shadow);
           final visible = await _capture(tester);
           late Uint8List firstReveal;
 
@@ -320,16 +312,17 @@ void main() {
     }
 
     testShadowWidgets(
-      'shadow-only updates reuse ${grouped ? 'grouped' : 'standalone'} matte',
+      'shadow-only updates reuse '
+      '${grouped ? 'grouped' : 'standalone'} geometry',
       (tester) async {
         await _warm(tester, _scene(grouped: grouped, shadows: const []));
-        final layer = _layer(tester);
-        final renderer = layer.gpuGeometryRenderer!;
+        final layer = glassLayerOf(tester);
+        final renderer = layer.gpuGeometryRenderer;
         final initialCount = renderer.debugRenderCount;
-        final initialImage = layer.debugGeometryImage;
+        final initialImage = layer.debugPageImage;
         final initialBytes = await _capture(tester);
         var previousBytes = initialBytes;
-        const shadowSpecs = <List<BoxShadow>>[
+        const shadowSpecs = <List<ShapeShadow>>[
           [_shadow],
           [_sideShadow],
           [],
@@ -341,12 +334,15 @@ void main() {
           );
           expect(bytes, isNot(equals(previousBytes)));
           expect(renderer.debugRenderCount, initialCount);
-          expect(identical(layer.debugGeometryImage, initialImage), isTrue);
+          expect(identical(layer.debugPageImage, initialImage), isTrue);
           final geometry = tester.allRenderObjects
               .whereType<RenderLiquidGlassGeometry>()
               .lastWhere((node) => node.geometry != null)
               .geometry!;
-          expect(geometry.shapes.single.shadows, specs);
+          expect(
+            geometry.shapes.single.shadows,
+            castGlassShadows(specs, Size.zero),
+          );
           previousBytes = bytes;
         }
         expect(previousBytes, orderedEquals(initialBytes));
@@ -357,7 +353,7 @@ void main() {
 
   for (final fake in [true, false]) {
     testShadowWidgets(
-      'negative spread zero-offset shadow stays outside the glass '
+      'grouped and standalone glass cast the same negative-spread shadow '
       '(fake=$fake)',
       (tester) async {
         await _warm(
@@ -487,7 +483,7 @@ void main() {
 
   for (final offset in [Offset.zero, const Offset(8, 0)]) {
     testShadowWidgets(
-      'singleton shadow with offset $offset has no interior leakage',
+      'real glass casts the shadow with offset $offset that fake glass casts',
       (tester) async {
         await _warm(
           tester,
@@ -495,7 +491,7 @@ void main() {
             grouped: false,
             fake: true,
             shadows: [
-              BoxShadow(
+              ShapeShadow(
                 color: const Color(0x99000000),
                 offset: offset,
                 blurRadius: 8,
@@ -509,7 +505,7 @@ void main() {
           _scene(
             grouped: false,
             shadows: [
-              BoxShadow(
+              ShapeShadow(
                 color: const Color(0x99000000),
                 offset: offset,
                 blurRadius: 8,

@@ -1,15 +1,26 @@
-# Liquid Glass playground
+# liquid_glass_renderer examples
 
-A settings playground for `liquid_glass_renderer`. Run it from the repository
-root with:
+Two programs, both run from the repository root. Use `flutter devices` to pick
+an iOS or Android Impeller device instead of `macos`.
+
+`lib/main.dart` is the short program to start from: one `LiquidGlassLayer`
+over a list that scrolls, a glass title, and two shapes in a
+`LiquidGlassBlendGroup` that melt into one when you drag one onto the other.
+Before `runApp` it precaches the shaders.
 
 ```sh
 cd packages/liquid_glass_renderer/example
-fvm flutter run -d macos
+flutter run --enable-impeller --enable-flutter-gpu -d macos
 ```
 
-Use `fvm flutter devices` to pick an iOS or Android Impeller device instead of
-`macos`.
+`lib/playground_main.dart` is the settings playground:
+
+```sh
+cd packages/liquid_glass_renderer/example
+flutter run -t lib/playground_main.dart --enable-impeller --enable-flutter-gpu -d macos
+```
+
+## The playground
 
 The stage fills the window and shows glass over backdrops that page
 horizontally and scroll vertically, so the glass moves over real content: a
@@ -23,23 +34,22 @@ past its top drags it closed. The sheet controls:
 - **Scene**: everyday controls, shapes that merge in a `LiquidGlassBlendGroup`,
   light, dark, clear and tinted glass blending in one layer, and
   `LiquidGlassLoupe`s magnifying the backdrop.
-- **Material**: the Regular, Toolbar, Clear and Loupe presets in light or
+- **Material**: the Regular, Clear and Loupe presets in light or
   dark. The Liquid Glass slider sets
-  `LiquidGlassSettings.tintAmount` and the preset's blur
-  (`ios27RegularFrost`, `ios27ClearFrost`). The loupe ignores it, as on iOS.
+  `LiquidGlassSettings.sliderPosition`, which the preset's frost and haze
+  follow. The loupe ignores it, as on iOS.
 - **FakeGlass** instead of the full renderer, plus **Refraction** and
   **Lighting** controls. **Copy as Dart** puts the current
   `LiquidGlassSettings` on the clipboard.
 
-Interactive glass shows the package's `GlassGlow` under the pointer. All glass
-on the stage, including the settings button, renders in a single
+All glass on the stage, including the settings button, renders in a single
 `LiquidGlassLayer`; each loupe brings its own. The sheet has no glass and only
 exists while it is open.
 
 For a deterministic grid backdrop and a fixed blur (useful for screenshots):
 
 ```sh
-fvm flutter run -d macos \
+flutter run -t lib/playground_main.dart -d macos \
   --dart-define=LIQUID_GLASS_EXAMPLE_TEST_BACKGROUND=true \
   --dart-define=LIQUID_GLASS_EXAMPLE_TEST_BLUR=0
 ```
@@ -48,8 +58,7 @@ Other entry points:
 
 - `integration_test/benchmark_test.dart`: the benchmark harness, see
   [`tool/README.md`](tool/README.md).
-- `--dart-define=LIQUID_GLASS_EXAMPLE_PERFORMANCE_PROBE=true` logs frame timing
-  windows, and `--dart-define=LIQUID_GLASS_DEBUG_GEOMETRY=true` paints the
+- `--dart-define=LIQUID_GLASS_DEBUG_GEOMETRY=true` on the playground paints the
   geometry textures instead of glass.
 
 The photographic backdrops in `assets/backdrops/` are AI-generated for this
