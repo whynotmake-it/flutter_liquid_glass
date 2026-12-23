@@ -3,5 +3,5 @@ Controls@500       reads 5  passes 18  images 0  backdrop 0
 Controls@1000      reads 5  passes 14  images 0  backdrop 0
 Photos@100         reads 2  passes 7  images 0  backdrop 0
 Motion@300         reads 3  passes 14  images 0  backdrop 0
-iPad Controls@500  reads 5  passes 14  images 0  backdrop 0
+iPad Controls@500  reads 5  passes 11  images 1  backdrop 0
 iPad Photos@100    reads 2  passes 7  images 0  backdrop 0
