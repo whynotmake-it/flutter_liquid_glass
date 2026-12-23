@@ -885,6 +885,34 @@ void main() {
     expect(barShown(tester), 1);
   });
 
+  for (final stays in [false, true]) {
+    testWidgets('a page pushed '
+        '${stays ? 'over a dialog' : 'as a menu goes'} over a page that hides '
+        'the bar brings the bar back with its push', (tester) async {
+      await pumpBar(tester, _bar(), home: const _Page());
+      unawaited(
+        navigator.currentState!.push(
+          RawDialogRoute<void>(
+            pageBuilder: (_, _, _) => const Center(child: Text('Alert')),
+          ),
+        ),
+      );
+      await tester.pumpMotionFrames(4);
+      await tester.settleMotion();
+      expect(lineShown(tester), 2);
+      if (!stays) navigator.currentState!.pop();
+      unawaited(
+        navigator.currentState!.push(
+          GlassPageRoute<void>(builder: (_) => _plain),
+        ),
+      );
+      await tester.pumpMotionFrames(10);
+      expect(barShown(tester), greaterThan(0.5));
+      await tester.settleMotion();
+      expect(barShown(tester), 1);
+    });
+  }
+
   testWidgets('a page that hides the bar it stands beside keeps it hidden '
       'under a page over them both', (tester) async {
     GlassTestWindows.iPhone.apply(tester);

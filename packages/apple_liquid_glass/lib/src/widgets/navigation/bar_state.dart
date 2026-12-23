@@ -773,8 +773,16 @@ final class _Bar(final GlassBarHost host, final GlassBarKind kind) {
     final layout = host._shown?._layouts[kind] ?? const [];
     final moved = stood != null && !listEquals(stood, layout);
     if (pending.isEmpty && (resized || moved)) {
-      motion.setLayout(host._now, layout, animated: false);
-      _islandsHeadTo(layout, null, host._now);
+      // An item that changes its width during a change heads to its new place
+      // on the change's own springs, as all the others go on to theirs.
+      final spec = resized || motion.isSettled ? null : motion.spec;
+      motion.setLayout(
+        host._now,
+        layout,
+        animated: spec != null,
+        transition: spec,
+      );
+      _islandsHeadTo(layout, spec, host._now);
     }
     if (_navigation && host._swiped != null) host._drift();
     _raised();
@@ -1189,7 +1197,7 @@ final class _Bar(final GlassBarHost host, final GlassBarKind kind) {
     final more = _moreIdOf(page);
     final moreSpec = GlassBarButtonSpec(
       more,
-      widths[more] ?? 0,
+      widths[more] ?? _MoreGlyph._width,
       GlassBarButtonKind.icon,
     );
     List<int> priorities(List<List<(Object, _Button)>> run) => [

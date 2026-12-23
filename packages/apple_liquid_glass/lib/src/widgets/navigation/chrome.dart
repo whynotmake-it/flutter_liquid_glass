@@ -212,6 +212,19 @@ final class GlassTabBarHiding({
   GlassContainerSlot? get slot => floats ? turns.ofPages : null;
 
   final _askers = <Object>{};
+  final _pages = <VoidCallback>[];
+
+  /// Adds a page with the bar, which hears with [pageCame] of each one that
+  /// comes after it, until [leave].
+  void enter(VoidCallback pageCame) {
+    for (final came in List.of(_pages)) {
+      came();
+    }
+    _pages.add(pageCame);
+  }
+
+  /// Takes out the page that [enter] added with [pageCame].
+  void leave(VoidCallback pageCame) => _pages.remove(pageCame);
 
   /// Hides the bar while [asker] asks with [hidden] true, or another asker
   /// does.

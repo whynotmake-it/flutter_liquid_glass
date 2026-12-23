@@ -1772,6 +1772,51 @@ void main() {
       expect(_barUnions(tester).single, glass);
     }
   });
+
+  testWidgets('an item that changes its width during a change of the bar '
+      'leaves the change on its way', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    final width = ValueNotifier<double>(0);
+    addTearDown(width.dispose);
+    final navigator = GlobalKey<NavigatorState>();
+    Widget page({required bool changed}) => _app(
+      navigator,
+      _page(
+        'Home',
+        trailing: [
+          GlassBarItem.custom(
+            key: const ValueKey('late'),
+            child: ValueListenableBuilder(
+              valueListenable: width,
+              builder: (context, width, _) =>
+                  SizedBox(width: width, height: 22),
+            ),
+          ),
+          if (changed)
+            for (var i = 0; i < 3; i++)
+              GlassBarItem(
+                key: ValueKey(i),
+                icon: const SizedBox.square(dimension: 22),
+                onPressed: () {},
+              ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(page(changed: false));
+    await tester.settleMotion();
+    await tester.pumpWidget(page(changed: true));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(glassPumpStep);
+    }
+    final before = _barUnions(tester).single.width;
+    width.value = 24;
+    await tester.pump(glassPumpStep);
+    final after = _barUnions(tester).single.width;
+    await tester.settleMotion();
+    final rest = _barUnions(tester).single.width;
+    expect(rest - before, greaterThan(20));
+    expect(after - before, lessThan((rest - before) / 2));
+  });
 }
 
 extension on GlassBarItem {

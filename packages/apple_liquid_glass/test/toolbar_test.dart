@@ -2074,4 +2074,46 @@ void main() {
       );
     });
   });
+
+  testWidgets('a toolbar that gets more items than fit turns into them on its '
+      'springs', (tester) async {
+    GlassTestWindows.iPhone.apply(tester);
+    Widget page(int count) => _app(
+      GlassPageScaffold(
+        toolbar: GlassToolbar(
+          items: [
+            for (var i = 0; i < count; i++)
+              GlassBarItem(
+                key: ValueKey(i),
+                icon: const SizedBox.square(dimension: 22),
+                semanticLabel: '$i',
+                onPressed: () {},
+              ),
+          ],
+        ),
+        child: const SizedBox.expand(),
+      ),
+    );
+    Rect glass() => tester
+        .probeGlassContainer()
+        .unions
+        .where((union) => union.isShown)
+        .map((union) => union.rect)
+        .reduce((a, b) => a.expandToInclude(b));
+
+    await tester.pumpWidget(page(2));
+    await tester.settleMotion();
+    final before = glass();
+    await tester.pumpWidget(page(14));
+    final widths = <double>[];
+    for (var i = 0; i < 4; i++) {
+      widths.add(glass().width);
+      await tester.pump(glassPumpStep);
+    }
+    await tester.settleMotion();
+    expect(find.bySemanticsLabel('More'), findsOneWidget);
+    final rest = glass().width;
+    expect(widths.first, lessThan((before.width + rest) / 2));
+    expect(widths.last, lessThan(rest - 20));
+  });
 }

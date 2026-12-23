@@ -241,11 +241,16 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
   ModalRoute<Object?>? _route;
   bool _hidesTabBar = false;
 
+  // Whether the tab the page is in shows, and whether the page draws.
+  bool _tabShown = true;
+  bool _follows = true;
+
   void _askTabBar() {
     final tabBar = GlassChrome.maybeOf(context)?.nearestTabBar;
     if (!identical(tabBar, _tabBar)) {
-      _tabBar?.ask(this, hidden: false);
+      _leaveTabBar();
       _tabBar = tabBar;
+      tabBar?.enter(_askAgain);
     }
     final route = ModalRoute.of(context);
     if (!identical(route, _route)) {
@@ -253,11 +258,23 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
       _route = route;
       route?.animation?.addStatusListener(_routeMoved);
     }
+    if (widget.hidesTabBar) {
+      _tabShown = GlassTabShown.of(context);
+      _follows = followsMotion(context);
+    }
+    _askAgain();
+  }
+
+  // A page that takes the place of a menu over this one, or comes over a
+  // dialog there, leaves this page's build alone, and may come while this
+  // page is out of the tree on its way to another place in it.
+  void _askAgain() {
+    final route = _route;
     _hidesTabBar =
         widget.hidesTabBar &&
-        GlassTabShown.of(context) &&
+        _tabShown &&
         (route == null ||
-            identical(route.navigator, tabBar?.navigator) ||
+            identical(route.navigator, _tabBar?.navigator) ||
             !_isCovered(route));
     _tellTabBar();
   }
@@ -265,14 +282,13 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
   // Whether a page covers the page of [route]. A dialog or a menu over it
   // leaves it showing, unless they stand over a page that hides it whole.
   bool _isCovered(ModalRoute<Object?> route) {
-    final hidden = !followsMotion(context);
     if (route.isCurrent) return false;
     Route<Object?>? top;
     route.navigator?.popUntil((present) {
       top = present;
       return true;
     });
-    return hidden || top is PageRoute;
+    return !_follows || top is PageRoute;
   }
 
   // A pop leaves the popped page's build alone: its route's animation tells
@@ -284,10 +300,14 @@ class _GlassPageScaffoldState() extends State<GlassPageScaffold> {
     hidden: _hidesTabBar && !routeLeaves(_route),
   );
 
+  void _leaveTabBar() => _tabBar
+    ?..ask(this, hidden: false)
+    ..leave(_askAgain);
+
   @override
   void dispose() {
     _route?.animation?.removeStatusListener(_routeMoved);
-    _tabBar?.ask(this, hidden: false);
+    _leaveTabBar();
     _barRoom.removeListener(_barRoomMoved);
     _lift.dispose();
     _searching.dispose();
